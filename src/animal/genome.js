@@ -57,7 +57,7 @@ export function grow(seed, wish = {}) {
   const spread = column ? 1.05 : upright ? lerp(1.2, 1.12, stout) : side ? 2.35 : 3.1
   const reach = H * spread
   const share = column ? [.5, .4, .1] : upright ? (form === 'strider' ? [.31, .38, .31] : [lerp(.34, .4, stout), .36, lerp(.3, .24, stout)]) : side ? [.42, .4, .18] : [.36, .38, .26]
-  const footLength = H * (column ? .13 : upright ? lerp(.13, .16, stout) : side ? .34 : .06)
+  const footLength = H * (column ? .13 : upright ? lerp(.1, .14, stout) : side ? .34 : .06)
   const thick = H * (column ? .125 : upright ? lerp(.05, .085, stout) : side ? .1 : .055)
   const toes = column ? r.int(3, 5) : arch ? 1 : form === 'strider' ? r.int(2, 3) : r.pick([1, 2, 2, 3, 3, 4])
   const hoof = toes === 1 && !arch
@@ -65,7 +65,7 @@ export function grow(seed, wish = {}) {
   // The trunk. Girdles are the places where a pair of legs joins the spine, from the back to the front.
   const gap = H * (pairs === 1 ? 0 : column ? r.range(1.0, 1.2) : upright ? (pairs === 2 ? lerp(r.range(1.02, 1.2), r.range(.95, 1.15), stout) : pairs === 3 ? r.range(.82, .95) : r.range(.72, .82))
     : side ? (pairs === 2 ? r.range(2.2, 2.8) : r.range(1.5, 1.8)) : r.range(.5, .62))
-  const depth = H * (column ? r.range(.36, .44) : upright ? lerp(.2, .36, clamp(stout + r.range(-.15, .15), 0, 1)) : side ? r.range(.42, .58) : r.range(.3, .42)) * (form === 'strider' ? .95 : 1)
+  const depth = H * (column ? r.range(.42, .5) : upright ? lerp(.25, .42, clamp(stout + r.range(-.15, .15), 0, 1)) : side ? r.range(.42, .58) : r.range(.3, .42)) * (form === 'strider' ? .95 : 1)
   const width = depth * (side ? r.range(1.0, 1.35) : arch ? r.range(1.1, 1.5) : r.range(.68, .86))
   const hipOut = width * (column ? .62 : upright ? .56 : .72)
   const footOut = column ? hipOut * 1.02 : upright ? hipOut * (form === 'strider' ? .8 : 1.02) : side ? hipOut + H * r.range(1.15, 1.4) : hipOut + H * r.range(1.55, 1.95)
@@ -85,7 +85,7 @@ export function grow(seed, wish = {}) {
       lean: column ? .06 : upright ? (kind === 'fore' ? .1 : lerp(.42, .26, stout)) : side ? .5 : -.5,
       toe: footLength * (kind === 'fore' && upright ? .9 : 1),
       thigh: thick * (kind === 'hind' ? 1.12 : 1), shank: thick * .74, bony: thick * (hoof ? .5 : column ? .92 : .56),
-      sole: H * (column ? .1 : upright ? lerp(.032, .055, stout) : side ? .06 : .022), toes, hoof
+      sole: H * (column ? .1 : upright ? lerp(.026, .048, stout) : side ? .06 : .022), toes, hoof
     })
   }
 

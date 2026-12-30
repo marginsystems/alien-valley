@@ -1,0 +1,301 @@
+// Flesh on the bones. Muscles are round cones and ellipsoids that melt into one another, and the skin is the
+// surface of that field. One closed skin, finer at the head and the feet, with its own shading data and weights.
+import {Vector3, CatmullRomCurve3} from 'three'
+import {seeded, clamp, lerp, smooth} from './random.js'
+
+const KEY = 14 // numbers per shape
+
+export function sculpt(plan, walker, rig) {
+  const H = plan.height, D = plan.depth, W = plan.width / 2, r = seeded(plan.seed ^ 0x77aa), head = plan.head, L = head.length
+  const upright = plan.stance === 'upright', column = plan.stance === 'column', sprawl = plan.stance === 'sprawl', arch = plan.stance === 'arch'
+  const shapes = [], info = []
+  // kind 0: round cone a -> b, radii ra rb, squeezed sideways by sx. kind 1: ellipsoid. kind 2: trunk. kind 3: a chain of points.
+  const cone = (a, b, ra, rb, k = .5, o = {}) => { shapes.push([0, a.x, a.y, a.z, b.x, b.y, b.z, ra, rb, k * Math.min(ra, rb) * 2, o.sx ?? 1, 0, 0, 0]); info.push(o) }
+  const egg = (c, rx, ry, rz, k = .5, o = {}) => { shapes.push([1, c.x, c.y, c.z, rx, ry, rz, 0, 0, k * Math.min(rx, ry, rz) * 2, o.tilt ?? 0, 0, 0, 0]); info.push(o) }
+  const chains = [], chain = (points, radii, k, o = {}) => { chains.push({n: points.length, p: Float32Array.from(points.flatMap(p => [p.x, p.y, p.z])), r: Float32Array.from(radii), sx: o.sx ?? 1}); shapes.push([3, chains.length - 1, 0, 0, 0, 0, 0, 0, 0, k, 0, 0, 0, 0]); info.push(o) }
+  // A smooth way through a few joints.
+  const round = (points, m) => { const c = new CatmullRomCurve3(points, false, 'centripetal'); return Array.from({length: m + 1}, (_, i) => c.getPoint(i / m)) }
+  const at = (x, y, z) => new Vector3(x, y, z), mix = (a, b, t) => a.clone().lerp(b, t), off = (p, x, y, z) => at(p.x + x, p.y + y, p.z + z)
+
+  // ---- trunk ----
+  const spine = walker.spine.map(s => s.p), z0 = spine[0].z, z1 = spine[spine.length - 1].z, first = walker.girdles[0], last = walker.girdles[walker.girdles.length - 1]
+  const tailR = Math.max(plan.tail.thick / 2, D * .07), neckR = plan.neck.thick * .62
+  const lean = plan.agile && plan.stout < .45
+  let marks
+  if (plan.pairs === 1) {
+    const f = z1, b = z0
+    marks = [[b, tailR * .95, tailR * 1.05, tailR * .85], [lerp(b, 0, .5), D * .2, D * .34, W * .62], [0, D * .26, D * .46, W * .92], [f * .38, D * .25, D * .6, W * 1.0], [f * .66, D * .24, D * .66, W * .92], [f * .87, D * .2, D * .46, W * .68], [f, neckR * .85, neckR * 1.05, neckR * .72]]
+  } else {
+    const zh = first.z, zf = last.z, d = zf - zh
+    marks = [[z0, tailR * .95, tailR * 1.1, tailR * .85], [lerp(z0, zh, .5), D * .2, D * .4, W * .66], [zh, D * .25, D * (lean ? .44 : .56), W * .9]]
+    const belly = column ? .72 : lean ? .46 : sprawl ? .4 : arch ? .5 : lerp(.56, .68, plan.stout)
+    for (let i = 1; i <= 3; i++) { const t = i / 4; marks.push([zh + d * t, D * lerp(.25, .27, t), D * lerp(belly, belly + (lean ? .16 : .05), t), W * (sprawl ? 1.06 : lerp(1.02, .98, t)) * (lean ? .93 : 1)]) }
+    marks.push([zf, D * .29, D * (sprawl || arch ? .44 : lean ? .68 : .7), W * (sprawl || arch ? .95 : .9)], [lerp(zf, z1, .5), D * .25, D * (sprawl || arch ? .4 : .58), W * (upright || column ? .74 : .85)], [z1, neckR * .95, neckR * 1.2, neckR * .8])
+  }
+  const N = 96, table = new Float32Array((N + 1) * 4)
+  for (let i = 0; i <= N; i++) {
+    const z = lerp(z0, z1, i / N); let k = 0; while (k < marks.length - 2 && z > marks[k + 1][0]) k++
+    const a = marks[k], b = marks[k + 1], t = clamp((z - a[0]) / (b[0] - a[0]), 0, 1)
+    // Smooth through the marks without overshoot.
+    const slope = (m, j) => { const p = marks[m - 1], q = marks[m], n = marks[m + 1]; if (!p || !n) return 0; const u = (q[j] - p[j]) / (q[0] - p[0]), v = (n[j] - q[j]) / (n[0] - q[0]); return u * v <= 0 ? 0 : 2 * u * v / (u + v) }
+    const h = b[0] - a[0], t2 = t * t, t3 = t2 * t, y = k < marks.length ? 0 : 0
+    for (let j = 1; j <= 3; j++) table[i * 4 + j] = a[j] * (2 * t3 - 3 * t2 + 1) + slope(k, j) * h * (t3 - 2 * t2 + t) + b[j] * (3 * t2 - 2 * t3) + slope(k + 1, j) * h * (t3 - t2) + y
+    let s = 0; while (s < spine.length - 2 && z > spine[s + 1].z) s++
+    table[i * 4] = lerp(spine[s].y, spine[s + 1].y, (z - spine[s].z) / (spine[s + 1].z - spine[s].z))
+  }
+  shapes.push([2, 0, 0, 0, 0, 0, 0, 0, 0, D * .3, 0, 0, 0, 0]); info.push({body: true})
+
+  // ---- legs, left side only: the right side is its mirror ----
+  const claws = [], legs = walker.legs.filter(l => l.side > 0)
+  for (const l of legs) {
+    const g = l.g, {hip, knee, ankle, ball, tip} = l, T = g.thigh, S = g.shank, B = g.bony, [a, b] = g.bone, id = {leg: walker.legs.indexOf(l)}
+    const spineY = g.p.y, o = {...id, limb: true}
+    if (upright || column) {
+      const fat = column ? 1.12 : 1, inn = hip.x * .8
+      if (g.kind === 'hind') {
+        const rump = at(inn * .95, spineY - D * .02, hip.z - D * .1), sit = at(inn * .95, hip.y + D * .02, hip.z - a * (column ? .3 : .42))
+        cone(off(hip, -hip.x * .08, D * .06, 0), knee, T * 1.7 * fat, S * 1.22 * fat, .55, o)            // thigh
+        cone(rump, mix(hip, knee, .55), T * 1.45, T * 1.1, .7, o)                                        // glutes
+        cone(sit, off(mix(knee, ankle, .16), 0, 0, -S * .55), T * 1.15 * fat, S * .62, .7, o)             // hamstrings, down to the back of the shin
+        cone(off(hip, 0, 0, a * .22), off(knee, 0, S * .25, S * .3), T * 1.0, S * .72, .6, o)             // front of the thigh
+        cone(knee, ankle, S * 1.06, B * 1.02, .5, o)                                                     // shin
+        cone(off(mix(knee, ankle, .08), 0, 0, -S * .45), off(mix(knee, ankle, .58), 0, 0, -B * .42), S * .84, B * .72, .7, o) // calf
+        cone(off(mix(knee, ankle, .5), 0, 0, -B * .5), off(ankle, 0, B * .1, -B * .62), B * .5, B * .62, .6, o)              // tendon and heel
+        egg(off(knee, 0, 0, S * .42), S * .72, S * .82, S * .62, .5, o)                                   // kneecap
+      } else {
+        const blade = at(inn * .92, spineY + D * .12, hip.z - D * .16)
+        cone(blade, off(hip, 0, 0, T * .2), T * 1.15, T * 1.4 * fat, .8, o)                               // shoulder blade
+        cone(off(hip, 0, 0, T * .15), knee, T * 1.42 * fat, S * 1.12 * fat, .55, o)                       // upper arm
+        cone(off(blade, 0, -D * .18, -D * .1), off(knee, 0, S * .15, -S * .15), T * 1.02, S * .86, .7, o)  // triceps
+        cone(knee, ankle, S * 1.02, B * .98, .5, o)                                                       // forearm
+        cone(off(mix(knee, ankle, .06), 0, 0, S * .3), off(mix(knee, ankle, .5), 0, 0, B * .25), S * .82, B * .74, .7, o)
+        cone(at(hip.x * .25, hip.y - D * .1, hip.z + T * .8), off(hip, -hip.x * .1, -T * .4, T * .5), T * 1.05, T * 1.0, .8, o) // breast
+        egg(ankle, B * 1.18, B * 1.25, B * 1.2, .5, o)                                                    // wrist
+      }
+      cone(ankle, off(ball, 0, 0, -B * .1), B * (column ? 1.1 : .94), B * (column ? 1.22 : .9), .5, o)
+      egg(off(ball, 0, g.sole * .1, 0), B * 1.1, B * 1.0, B * 1.12, .5, o)
+    } else if (sprawl) {
+      const root = at(hip.x * .45, hip.y + T * .1, hip.z)
+      cone(root, hip, T * 1.35, T * 1.25, .8, o); cone(hip, knee, T * 1.2, S * 1.0, .6, o)
+      cone(off(hip, 0, 0, -T * .5), off(mix(hip, knee, .7), 0, 0, -S * .3), T * .85, S * .7, .7, o)
+      cone(knee, ankle, S * 1.02, B * .95, .5, o); cone(off(mix(knee, ankle, .1), S * .1, 0, -S * .25), mix(knee, ankle, .6), S * .75, B * .7, .7, o)
+      cone(ankle, ball, B * .95, B * .85, .6, o); egg(off(ball, 0, 0, 0), B * 1.15, g.sole * 1.05, B * 1.15, .6, o)
+    } else {
+      const root = at(hip.x * .35, hip.y + T * .05, hip.z * .9)
+      cone(root, hip, T * 1.25, T * 1.2, .8, o); cone(hip, mix(hip, knee, .55), T * 1.15, T * .95, .5, o); cone(mix(hip, knee, .55), knee, T * .95, S * .82, .5, o)
+      egg(knee, S * .95, S * .95, S * .95, .5, o)
+      cone(knee, mix(knee, ankle, .4), S * .82, S * .88, .5, o); cone(mix(knee, ankle, .4), ankle, S * .88, B * .8, .5, o); egg(ankle, B * .92, B * .92, B * .92, .5, o)
+      cone(ankle, off(ball, 0, g.sole * .6, 0), B * .8, g.sole * .95, .5, o)
+    }
+    // Toes. They fan out, press flat and end in claws, or there is one hoof.
+    const fwd = tip.clone().sub(ball).setY(0).normalize(), out = at(fwd.z, 0, -fwd.x), long = g.toe, toe = {...o, toe: true}
+    if (arch) claws.push({points: [off(ball, 0, g.sole * 1.6, 0), off(ball, fwd.x * g.sole * .25, g.sole * .5, fwd.z * g.sole * .25), at(ball.x + fwd.x * g.sole * .1, 0, ball.z + fwd.z * g.sole * .1)], r: g.sole * .92, leg: id.leg, seg: 2})
+    else if (g.hoof) {
+      cone(off(ball, 0, g.sole * .7, 0), at(ball.x + fwd.x * long * .3, g.sole * .95, ball.z + fwd.z * long * .3), B * .95, B * .92, .5, toe)
+      cone(at(ball.x - fwd.x * long * .02, g.sole * .62, ball.z - fwd.z * long * .02), at(ball.x + fwd.x * long * .46, g.sole * .56, ball.z + fwd.z * long * .46), B * 1.06, B * .9, .25, {...toe, horn: true, floor: true})
+    } else if (column) {
+      const R = B * 1.32; cone(at(ball.x - fwd.x * R * .25, g.sole * .95, ball.z - fwd.z * R * .25), at(ball.x + fwd.x * R * .28, g.sole * .85, ball.z + fwd.z * R * .28), R, R * .96, .4, {...toe, floor: true})
+      for (let i = 0; i < g.toes; i++) { const q = (i - (g.toes - 1) / 2) * .52, d = fwd.clone().multiplyScalar(Math.cos(q)).addScaledVector(out, Math.sin(q)); egg(at(ball.x + d.x * R * 1.14, g.sole * .42, ball.z + d.z * R * 1.14), R * .2, R * .27, R * .2, .14, {...toe, horn: true}) }
+    } else {
+      const n = g.toes, wide = sprawl ? .62 : n === 2 ? .3 : .42, thin = g.sole * (n > 3 ? .8 : .95)
+      cone(off(ball, 0, g.sole * .25, 0), at(ball.x + fwd.x * long * .3, g.sole * .82, ball.z + fwd.z * long * .3), B * .92, B * .82, .7, toe)
+      for (let i = 0; i < n; i++) {
+        const q = n === 1 ? 0 : (i / (n - 1) - .5) * 2 * wide, d = fwd.clone().multiplyScalar(Math.cos(q)).addScaledVector(out, Math.sin(q)), m = long * (1 - Math.abs(q) * .28), s = B * .42 * Math.sign(q || 1) * (n === 1 ? 0 : Math.abs(q) / wide)
+        const p0 = at(ball.x + out.x * s, g.sole * .8, ball.z + out.z * s), p1 = at(p0.x + d.x * m * .55, thin * .98, p0.z + d.z * m * .55), p2 = at(p0.x + d.x * m * .94, thin * .74, p0.z + d.z * m * .94)
+        cone(p0, p1, thin * 1.02, thin * .92, .5, toe); cone(p1, p2, thin * .92, thin * .72, .5, toe)
+        egg(p1, thin * 1.0, thin * .98, thin * 1.0, .4, toe) // knuckle
+        const c = thin * (sprawl ? 1.9 : 1.55); claws.push({points: [at(p2.x - d.x * thin * .2, thin * .9, p2.z - d.z * thin * .2), at(p2.x + d.x * c * .62, thin * .98, p2.z + d.z * c * .62), at(p2.x + d.x * c * 1.25, thin * .12, p2.z + d.z * c * 1.25)], r: thin * .62, leg: id.leg, seg: 3})
+      }
+    }
+  }
+
+  // ---- neck ----
+  const neck = walker.neck, n = plan.neck.n, H0 = walker.head.base, dir = walker.head.dir.clone(), up = walker.head.up.clone()
+  const skullR = L * head.skull * .5, neckEnd = Math.min(neckR * .82, skullR * .92)
+  const way = round([spine[spine.length - 2].clone().lerp(neck[0], .5), ...neck.map(p => p.clone())], n * 3), thickAt = t => lerp(neckR, neckEnd, Math.pow(clamp(t, 0, 1), .65))
+  chain(way, way.map((p, i) => thickAt((i / way.length - .12) / .88)), neckR * .7, {neck: true, sx: .8})
+  // Muscle along the nape and the throat.
+  chain(way.map((p, i) => { const q = way[Math.min(way.length - 1, i + 1)].clone().sub(way[Math.max(0, i - 1)]).normalize(); return p.clone().add(at(0, q.z, -q.y).multiplyScalar(thickAt(i / way.length) * .42)) }), way.map((p, i) => thickAt(i / way.length) * lerp(.78, .7, i / way.length)), neckR * .5, {neck: true, sx: .72})
+  if (plan.extras.dewlap && !arch) { const m = plan.extras.dewlap * D; for (let i = 0; i < n; i++) cone(off(neck[i], 0, -neckR * (.8 - i / n * .3) - m * .25, neckR * .2), off(neck[i + 1], 0, -neckR * .62 - m * lerp(.3, .1, (i + 1) / n), 0), m * .42, m * .34, 1, {neck: true, sx: .32, soft: true}) }
+
+  // ---- head, in its own frame: x left, y up, z to the nose, all in lengths of the head ----
+  const P = (x, y, z) => at(0, 0, 0).copy(H0).addScaledVector(up, y * L).addScaledVector(dir, z * L).setX(x * L)
+  const hs = head.skull, hb = head.broad, sn = head.snout, sw = head.snoutWide / head.snout, face = {head: true}, long = upright || column
+  cone(P(0, .0, .06), P(0, hs * .08, .3), L * hs * .5, L * hs * .47, .5, {...face, sx: hb / hs})                        // skull
+  cone(P(0, hs * .02, .28), P(0, -.05, .84), L * hs * .4, L * sn * .5, .6, {...face, sx: sw * .95})                      // muzzle
+  egg(P(0, -.045, .87), L * sn * .52 * sw, L * sn * .5, L * .12, .5, face)                                              // nose
+  cone(P(0, -hs * .34, .12), P(0, -.05 - sn * .42, .83), L * hs * .2, L * sn * .24, .5, {...face, jaw: true, sx: hb / hs * 1.25}) // lower jaw
+  cone(P(hb * .3, -hs * .2, .1), P(hb * .27, -hs * .3, .36), L * hs * .24, L * hs * .15, .7, face)                       // jaw muscle
+  cone(P(hb * .3, hs * .02, .3), P(sn * sw * .3, -.02, .68), L * hs * .13, L * sn * .17, .7, face)                       // cheekbone
+  if (head.beak) { cone(P(0, -.02, .7), P(0, -.1, 1.02), L * sn * .5, L * sn * .1, .35, {...face, sx: .7, horn: true}); cone(P(0, .0, .6), P(0, -.03, .86), L * sn * .46, L * sn * .3, .4, {...face, sx: .75, horn: true}) }
+
+  const x = plan.extras
+  if (x.horns === 'crest') { const t = x.hornLength / L; cone(P(0, hs * .3, .42), P(0, hs * .5 + t * .28, .02 - t * .25), L * .05, L * .05, 1, {...face, sx: .6}); cone(P(0, hs * .3, .12), P(0, hs * .42 + t * .24, -.02 - t * .2), L * .1, L * .07, 1, {...face, sx: .4}) }
+  if (x.ridge === 'knobs') { const zs = z0 + D * .2, n = Math.round(clamp((z1 - zs) / (D * .16), 6, 18)); for (let i = 0; i < n; i++) for (const row of [0, 1, 2]) { const z = lerp(zs, z1 - D * .1, (i + (row & 1) * .5) / n), a = [.0, .55, 1.0][row], k = clamp(Math.round((z - z0) / (z1 - z0) * 96), 0, 96); let s = 0; while (s < spine.length - 2 && z > spine[s + 1].z) s++; const cy = lerp(spine[s].y, spine[s + 1].y, (z - spine[s].z) / (spine[s + 1].z - spine[s].z)), m = D * lerp(.05, .035, row / 2) * r.range(.8, 1.2); void k; egg(at(Math.sin(a) * W * .82, cy + Math.cos(a) * D * .255, z), m, m * .8, m * 1.35, .35, {knob: true}) } }
+
+  // ---- tail ----
+  const tail = walker.tail
+  if (plan.tail.n) {
+    const pts = round([spine[1].clone().lerp(tail[0].p, .6), ...tail.map(q => q.p.clone())], plan.tail.n * 3), f = t => Math.max(tailR * (plan.tail.heavy ? Math.pow(1 - t, .85) * .95 + .05 : lerp(1, .42, t)), H * .007)
+    chain(pts, pts.map((p, i) => f(clamp((i / (pts.length - 1) - .06) / .94, 0, 1))), tailR * .8, {tail: true, sx: plan.tail.heavy ? .82 : 1})
+  }
+  if (plan.extras.club) { const t = tail[plan.tail.n].p; egg(t, D * .2, D * .15, D * .24, .4, {tail: true, horn: true}); egg(off(t, D * .13, 0, 0), D * .12, D * .1, D * .13, .4, {tail: true, horn: true}) }
+
+  // ---- the field ----
+  const count = shapes.length, data = new Float32Array(count * KEY); shapes.forEach((s, i) => data.set(s, i * KEY))
+  const soft = H * .012, dz = (z1 - z0) / N
+  function one(i, x, y, z) {
+    const o = i * KEY
+    if (data[o] === 0) {
+      const ax = data[o + 1], ay = data[o + 2], az = data[o + 3], bx = data[o + 4] - ax, by = data[o + 5] - ay, bz = data[o + 6] - az, px = x - ax, py = y - ay, pz = z - az
+      let t = (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz); t = t < 0 ? 0 : t > 1 ? 1 : t
+      const sx = data[o + 10], qx = (px - bx * t) / sx, qy = py - by * t, qz = pz - bz * t, d = Math.sqrt(qx * qx + qy * qy + qz * qz) - (data[o + 7] + (data[o + 8] - data[o + 7]) * t)
+      return sx < 1 ? d * lerp(1, sx, .5) : d
+    }
+    if (data[o] === 1) {
+      const rx = data[o + 4], ry = data[o + 5], rz = data[o + 6], qx = (x - data[o + 1]) / rx, qy = (y - data[o + 2]) / ry, qz = (z - data[o + 3]) / rz
+      const a = Math.sqrt(qx * qx + qy * qy + qz * qz), b = Math.sqrt(qx * qx / (rx * rx) + qy * qy / (ry * ry) + qz * qz / (rz * rz)); return a < 1e-6 ? -Math.min(rx, ry, rz) : a * (a - 1) / b
+    }
+    if (data[o] === 3) {
+      const {n, p, r, sx} = chains[data[o + 1]]; let best = 1e9
+      for (let i = 0; i < n - 1; i++) {
+        const q = i * 3, bx = p[q + 3] - p[q], by = p[q + 4] - p[q + 1], bz = p[q + 5] - p[q + 2], px = x - p[q], py = y - p[q + 1], pz = z - p[q + 2]
+        let t = (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz); t = t < 0 ? 0 : t > 1 ? 1 : t
+        const qx = (px - bx * t) / sx, qy = py - by * t, qz = pz - bz * t, d = Math.sqrt(qx * qx + qy * qy + qz * qz) - (r[i] + (r[i + 1] - r[i]) * t); if (d < best) best = d
+      }
+      return sx < 1 ? best * (1 + sx) * .5 : best
+    }
+    const c = clamp(z, z0, z1), f = (c - z0) / dz, i0 = Math.min(N - 1, f | 0), t = f - i0, j = i0 * 4, k = j + 4
+    const cy = table[j] + (table[k] - table[j]) * t, dy = y - cy, h = dy > 0 ? table[j + 1] + (table[k + 1] - table[j + 1]) * t : table[j + 2] + (table[k + 2] - table[j + 2]) * t, w = table[j + 3] + (table[k + 3] - table[j + 3]) * t
+    // Flat flanks: a little squarer than an ellipse.
+    const qx = Math.pow(Math.abs(x) / w, 2.25), qy = Math.pow(Math.abs(dy) / h, 2.1), a = Math.pow(qx + qy, 1 / 2.17), m = Math.sqrt(x * x + dy * dy), d = a < 1e-5 ? -Math.min(w, h) : m * (1 - 1 / a)
+    const over = z - c; return over ? Math.sqrt(Math.max(d, 0) ** 2 + over * over) + Math.min(d, 0) : d
+  }
+  // Details cut into the union: mouth, nostrils, lids, ribs, folds.
+  const eyes = []
+  const inHead = (x, y, z, o) => { const ry = y - H0.y, rz = z - H0.z; o[0] = x / L; o[1] = (ry * up.y + rz * up.z) / L; o[2] = (ry * dir.y + rz * dir.z) / L; return o }
+  const h3 = [0, 0, 0], ribs = (upright || column) && !lean ? .3 : 1, folds = plan.skin.kind === 'hide' ? 1 : plan.skin.kind === 'smooth' ? .35 : .15
+  const chestZ = plan.pairs === 1 ? z1 * .5 : lerp(first.z, last.z, .68), mouthLine = z => lerp(-hs * .3, -.05 - sn * .2, smooth(.3, .85, z))
+  const nostril = [sn * sw * .3, .0, .925]
+  function detail(d, x, y, z) {
+    if (Math.abs(d) > H * .05) return d
+    inHead(x, y, z, h3); const [hx, hy, hz] = h3
+    if (hz > -.15 && Math.abs(hy) < .6 && hx < .7) {
+      const e = hy - mouthLine(hz)
+      if (hz > .3) d += L * (head.beak ? .012 : .02) * Math.exp(-((e / .013) ** 2)) * smooth(.34, .46, hz)      // mouth
+      if (!head.beak || hz < .8) d -= L * .012 * Math.exp(-(((Math.abs(e) - .03) / .02) ** 2)) * smooth(.4, .55, hz) // lips
+      const nx = hx - nostril[0], ny = hy - nostril[1] + .02, nz = hz - nostril[2] + .03, q = (nx * nx + ny * ny * 2.2 + nz * nz * .8) / .0011
+      d += L * .034 * Math.exp(-q) - L * .012 * Math.exp(-(((Math.sqrt(q) - 1.7) / .7) ** 2))                    // nostril and its rim
+      for (const o of eyes) {
+        const ex = x - o.p.x, ey = y - o.p.y, ez = z - o.p.z, s = Math.sqrt(ex * ex + ey * ey + ez * ez)
+        if (s > o.r * 2.6) continue
+        const lid = s - o.r * 1.2, k = o.r * .7, h = Math.max(k - Math.abs(d - lid), 0) / k; d = Math.min(d, lid) - h * h * k * .25
+        // The opening is an almond that lies along the head.
+        const a = (ex * o.out.x + ey * o.out.y + ez * o.out.z) / o.r, b = (ex * o.up.x + ey * o.up.y + ez * o.up.z) / o.r, c = (ex * o.along.x + ey * o.along.y + ez * o.along.z) / o.r
+        const u = Math.sqrt(((b - .04 + c * .1) / (o.high * (1 - .28 * Math.min(1, c * c)))) ** 2 + (c / .98) ** 2), cut = a < -.1 ? 9 : (1 - u) * o.r * .62, kk = o.r * .1
+        const g = Math.max(kk - Math.abs(d - cut), 0) / kk; if (a > -.1) d = Math.max(d, cut) + g * g * kk * .25
+        d += o.r * .1 * Math.exp(-(((s / o.r - 1.62) / .12) ** 2)) * smooth(-.4, .5, b + .2) // crease above the lid
+      }
+    } else if (z > z0 && z < z1) {
+      const f = clamp((z - z0) / dz, 0, N - .001), j = (f | 0) * 4, cy = table[j], dy = (y - cy) / D, flank = smooth(-.62, -.3, dy) * (1 - smooth(-.02, .2, dy)) * smooth(W * .45, W * .75, x)
+      const chest = Math.exp(-(((z - chestZ) / (D * .85)) ** 2))
+      if (flank > 0) d -= D * .0075 * ribs * chest * flank * (.5 + .5 * Math.sin((z + dy * D * .35) / (D * .085) * 2)) // ribs
+      d -= D * .014 * Math.exp(-((x / (D * .035)) ** 2)) * smooth(.12, .22, dy) * (.55 + .45 * Math.sin(z / (D * .1) * 2)) * (plan.stout < .7 ? 1 : .5) // spine
+      if (folds > .3 && !sprawl) d += D * .004 * folds * Math.exp(-(((z - z1 + D * .1) / (D * .3)) ** 2)) * Math.sin(z / (D * .07) + dy * 3.5) * smooth(.15, -.25, dy) // neck folds
+    }
+    return d
+  }
+  const all = Array.from({length: count}, (_, i) => i)
+  function field(x, y, z, list, m) {
+    x = Math.sqrt(x * x + soft * soft) - soft * .15
+    let d = 1e9
+    for (let q = 0; q < m; q++) {
+      const i = list[q], e = one(i, x, y, z)
+      if (d > 1e8) { d = e; continue }
+      const k = data[i * KEY + 9], g = k - Math.abs(d - e)
+      d = (e < d ? e : d) - (g > 0 ? g * g / k * .25 : 0)
+    }
+    return d
+  }
+  const flatFeet = []; info.forEach((o, i) => { if (o.floor) flatFeet.push(i) })
+  const full = (x, y, z, list = all, m = count) => { let d = detail(field(x, y, z, list, m), Math.abs(x), y, z); if (y < H * .02) d = Math.max(d, -y) * 1; return d } // soles are flat
+
+  // ---- eyes, set where the skin of the bare skull is ----
+  for (let e = 0; e < head.eyes; e++) {
+    const rad = L * head.eye * (e ? .72 : 1), ez = head.eyeAt - e * .15 + (sprawl ? .02 : 0), ey = hs * (long ? .2 : .26) + e * .04
+    const out = at(.93, 0, 0).addScaledVector(up, long ? .16 : .32).addScaledVector(dir, .3).normalize(), p = P(.0, ey, ez), s = out.clone()
+    let t = L * .8; for (let i = 0; i < 80; i++) { const d = field(p.x + s.x * t, p.y + s.y * t, p.z + s.z * t, all, count); if (d < L * .002) break; t -= Math.max(d * .7, L * .001); if (t < 0) break }
+    const c = p.clone().addScaledVector(s, Math.max(t, L * .05) - rad * .42), along = dir.clone().addScaledVector(out, -dir.dot(out)).normalize(), eUp = new Vector3().crossVectors(along, out).multiplyScalar(-1); if (eUp.y < 0) eUp.negate()
+    eyes.push({p: c, r: rad, out, up: eUp, along, high: sprawl || arch ? .74 : .66})
+  }
+
+  // ---- surface ----
+  const cell = H * (column ? .0105 : sprawl ? .019 : arch ? .0125 : .0102) * (plan.pairs > 2 ? 1.1 : 1), low = at(0, 0, 0), high = at(0, 0, 0)
+  low.set(0, 1e9, 1e9); high.set(-1e9, -1e9, -1e9)
+  for (const c of chains) for (let i = 0; i < c.n; i++) { const [a, b, q] = c.p.subarray(i * 3, i * 3 + 3), R = c.r[i]; high.x = Math.max(high.x, a + R); low.y = Math.min(low.y, b - R); high.y = Math.max(high.y, b + R); low.z = Math.min(low.z, q - R); high.z = Math.max(high.z, q + R) }
+  for (const s of shapes) { if (s[0] > 1) continue; const R = s[0] ? 0 : Math.max(s[7], s[8]) * Math.max(1, s[10])
+    for (const q of s[0] ? [[s[1] - s[4], s[2] - s[5], s[3] - s[6]], [s[1] + s[4], s[2] + s[5], s[3] + s[6]]] : [[s[1], s[2], s[3]], [s[4], s[5], s[6]]]) { low.y = Math.min(low.y, q[1] - R); low.z = Math.min(low.z, q[2] - R); high.x = Math.max(high.x, q[0] + R); high.y = Math.max(high.y, q[1] + R); high.z = Math.max(high.z, q[2] + R) } }
+  low.z = Math.min(low.z, z0 - D * .2); high.z = Math.max(high.z, z1); high.y = Math.max(high.y, spine[0].y + D * .5); low.y = Math.max(low.y, -.02 * H)
+  low.subScalar(cell * 3); high.addScalar(cell * 3); low.x = 0; low.y = Math.max(low.y, -.03 * H)
+  const boxes = []
+  { // head: one third of the cell size, a box that holds it
+    const q = [P(0, -.42, -.12), P(0, .5, -.12), P(0, -.42, 1.12), P(0, .5, 1.12)], a = at(0, Math.min(...q.map(v => v.y)), Math.min(...q.map(v => v.z))), b = at(L * Math.max(.62, hb * .95), Math.max(...q.map(v => v.y)), Math.max(...q.map(v => v.z)))
+    boxes.push({low: a, high: b, cell: L * .0085, fine: true})
+  }
+  if (!arch) for (const l of legs) { const R = l.g.toe * (column ? 1.6 : 1.25) + l.g.bony * 1.5, c = l.ball.clone().add(l.tip).multiplyScalar(.5); boxes.push({low: at(c.x - R, -.03 * H, c.z - R), high: at(c.x + R, l.ball.y + l.g.bony * 1.6, c.z + R), cell: cell * (column ? .62 : sprawl ? .42 : .5), fine: true}) }
+  // Boxes of neighbouring feet must not overlap.
+  const mesh = {position: [], index: []}
+  const inside = (b, x, y, z, m) => x < b.high.x - m && (b.low.x <= 0 || x > b.low.x + m) && y < b.high.y - m && (y > b.low.y + m || b.low.y < 0) && z > b.low.z + m && z < b.high.z - m
+  function region(box) {
+    const c = box.cell, sx = Math.max(0, box.low.x), centre = sx === 0, x0 = centre ? -.5 * c : sx, nx = Math.ceil((box.high.x - x0) / c) + 2, ny = Math.ceil((box.high.y - box.low.y) / c) + 2, nz = Math.ceil((box.high.z - box.low.z) / c) + 2, y0 = box.low.y, zz = box.low.z
+    const val = new Float32Array(nx * ny * nz).fill(1), dist = new Float32Array(count)
+    // Coarse blocks first, then finer ones with only the shapes that reach them.
+    const visit = (bx, by, bz, Q, from, m0) => {
+      const half = Q * c * .5 * 1.7321, cx = Math.abs(x0 + (bx + Q / 2) * c), cy = y0 + (by + Q / 2) * c, cz = zz + (bz + Q / 2) * c
+      let near = 1e9; for (let q = 0; q < m0; q++) { const d = one(from[q], cx, cy, cz); dist[q] = d; if (d < near) near = d }
+      if (near > half * 1.35 + H * .045) return
+      const list = new Int32Array(m0); let m = 0; for (let q = 0; q < m0; q++) if (dist[q] < Math.max(near, -half) + half * 2.4 + data[from[q] * KEY + 9]) list[m++] = from[q]
+      const ex = Math.min(nx, bx + Q), ey = Math.min(ny, by + Q), ez = Math.min(nz, bz + Q), mid = field(cx, cy, cz, list, m)
+      if (mid < -half * 1.35 - H * .03) { for (let k = bz; k < ez; k++) for (let j = by; j < ey; j++) val.fill(-1, bx + nx * (j + ny * k), ex + nx * (j + ny * k)); return }
+      if (Q > 6) { const h = Q / 2; for (let k = bz; k < ez; k += h) for (let j = by; j < ey; j += h) for (let i = bx; i < ex; i += h) visit(i, j, k, h, list, m); return }
+      for (let k = bz; k < ez; k++) for (let j = by; j < ey; j++) for (let i = bx; i < ex; i++) val[i + nx * (j + ny * k)] = full(x0 + i * c, y0 + j * c, zz + k * c, list, m)
+    }
+    for (let k = 0; k < nz; k += 40) for (let j = 0; j < ny; j += 40) for (let i = 0; i < nx; i += 40) visit(i, j, k, 40, all, count)
+    // Surface nets.
+    const id = new Int32Array(nx * ny * nz).fill(-1), base = mesh.position.length / 3, corner = new Float32Array(8), centreCells = []
+    for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const o = i + nx * (j + ny * k); let mask = 0
+      corner[0] = val[o]; corner[1] = val[o + 1]; corner[2] = val[o + nx]; corner[3] = val[o + nx + 1]; const p = o + nx * ny; corner[4] = val[p]; corner[5] = val[p + 1]; corner[6] = val[p + nx]; corner[7] = val[p + nx + 1]
+      for (let q = 0; q < 8; q++) if (corner[q] < 0) mask |= 1 << q
+      if (mask === 0 || mask === 255) continue
+      let sX = 0, sY = 0, sZ = 0, e = 0
+      const edge = (u, v) => { const a = corner[u], b = corner[v]; if (a < 0 === b < 0) return; const t = a / (a - b); sX += (u & 1) + ((v & 1) - (u & 1)) * t; sY += (u >> 1 & 1) + ((v >> 1 & 1) - (u >> 1 & 1)) * t; sZ += (u >> 2) + ((v >> 2) - (u >> 2)) * t; e++ }
+      edge(0, 1); edge(2, 3); edge(4, 5); edge(6, 7); edge(0, 2); edge(1, 3); edge(4, 6); edge(5, 7); edge(0, 4); edge(1, 5); edge(2, 6); edge(3, 7)
+      id[o] = mesh.position.length / 3
+      mesh.position.push(centre && i === 0 ? 0 : x0 + (i + sX / e) * c, y0 + (j + sY / e) * c, zz + (k + sZ / e) * c)
+    }
+    const keep = (o1, o2, o3, o4) => {
+      for (const v of [o1, o2, o3, o4]) { const x = mesh.position[v * 3], y = mesh.position[v * 3 + 1], z = mesh.position[v * 3 + 2]
+        if (box.fine) { if (!inside(box, x, y, z, c * .5)) return false; for (const b of boxes) if (b !== box && b.rank < box.rank && inside(b, x, y, z, b.cell)) return false } else for (const b of boxes) if (inside(b, x, y, z, cell * 1.6)) return false }
+      return true
+    }
+    const quad = (a, b, d, e, flip) => { const p = id[a], q = id[b], s = id[d], t = id[e]; if (p < 0 || q < 0 || s < 0 || t < 0 || !keep(p, q, s, t)) return; if (flip) mesh.index.push(p, s, q, q, s, t); else mesh.index.push(p, q, s, q, t, s) }
+    const X = 1, Y = nx, Z = nx * ny
+    for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const o = i + nx * (j + ny * k), v = val[o] < 0
+      if (v !== val[o + X] < 0) quad(o - Y - Z, o - Z, o - Y, o, !v)
+      if (v !== val[o + Y] < 0) quad(o - X - Z, o - X, o - Z, o, !v)
+      if (v !== val[o + Z] < 0) quad(o - X - Y, o - Y, o - X, o, !v)
+    }
+    return base
+  }
+  boxes.forEach((b, i) => { b.rank = i }); const main = {low, high, cell}
+  for (const b of [main, ...boxes]) region(b)
+
+  // Drop unused points.
+  const used = new Int32Array(mesh.position.length / 3).fill(-1); let total = 0
+  for (const i of mesh.index) if (used[i] < 0) used[i] = total++
+  const pos = new Float32Array(total * 3); used.forEach((v, i) => { if (v >= 0) for (let q = 0; q < 3; q++) pos[v * 3 + q] = mesh.position[i * 3 + q] })
+  const index = mesh.index.map(i => used[i])
+  return {pos, index, total, eyes, claws, info, shapes, one, field, full, all, count, data, P, table, N, dz, z0, z1, dir, up, H0, neckR, tailR, chestZ, inHead, mouthLine, nostril, flatFeet, cell, r}
+}
