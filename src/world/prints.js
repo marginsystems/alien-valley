@@ -66,7 +66,7 @@ vec4 printsAt(vec2 p, vec3 world) {
     // The wall towards the low sun shades the floor.
     vec2 sun = uSunDirection.xz / flatSun, k = vec2(dot(sun, s), dot(sun, f));
     for (float t = .12; t < .5; t += .15)
-      printShade = max(printShade, .85 * fresh * smoothstep(-.02, .09, (pressed(q + k * t, b.z, toes, reach, side) - h) * b.y - t * rise));
+      printShade = max(printShade, .68 * fresh * smoothstep(-.02, .09, (pressed(q + k * t, b.z, toes, reach, side) - h) * b.y - t * rise));
   }
   sum.z = clamp(sum.z, -.36, .16);
   return sum;
