@@ -15,21 +15,21 @@ const watch = () => {
   // Bytes a dot for the formats three.js asks for. An unknown one is counted as four and named.
   const dot = { 0x8229: 1, 0x822B: 2, 0x8051: 3, 0x8058: 4, 0x8C41: 3, 0x8C43: 4, 0x822D: 2, 0x822F: 4, 0x881A: 8, 0x822E: 4, 0x8230: 8, 0x8814: 16, 0x8C3A: 4, 0x8C3D: 4, 0x8059: 4, 0x81A5: 2, 0x81A6: 4, 0x8CAC: 4, 0x88F0: 4, 0x8CAD: 8, 0x8236: 4, 0x8D70: 16, 0x8D7C: 4, 0x8232: 1, 0x8D62: 2, 0x1908: 4, 0x1907: 3, 0x1903: 1, 0x8227: 2 };
   const each = f => dot[f] ?? (book.odd[`0x${f.toString(16)}`] = (book.odd[`0x${f.toString(16)}`] ?? 0) + 1, 4);
-  const set = (thing, kind, bytes) => { if (!thing) return; const old = sizes.get(thing); if (old) { book.now -= old[1]; book.kinds[old[0]] -= old[1]; } sizes.set(thing, [kind, bytes]); book.now += bytes; book.kinds[kind] = (book.kinds[kind] ?? 0) + bytes; if (book.now > book.top) { book.top = book.now; book.topAt = performance.now(); } };
+  const what = window.shapes = new Map(), set = (thing, kind, bytes, shape = '') => { if (!thing) return; what.set(thing, [bytes, shape || kind]); const old = sizes.get(thing); if (old) { book.now -= old[1]; book.kinds[old[0]] -= old[1]; } sizes.set(thing, [kind, bytes]); book.now += bytes; book.kinds[kind] = (book.kinds[kind] ?? 0) + bytes; if (book.now > book.top) { book.top = book.now; book.topAt = performance.now(); } };
   const before = (name, f) => { const plain = P[name]; P[name] = function (...a) { f.apply(this, a); return plain.apply(this, a); }; };
   const texture = t => bound[`${unit}/${t >= 0x8515 && t <= 0x851A ? 0x8513 : t}`];
   before('activeTexture', u => { unit = u; }); before('bindTexture', (t, x) => { bound[`${unit}/${t}`] = x; });
   before('bindBuffer', (t, b) => { bound[`b${t}`] = b; }); before('bindRenderbuffer', (t, r) => { room = r; });
   before('bindVertexArray', () => { delete bound.b34963; });
   const levels = (n, w, h, d, deep) => { let s = 0; for (let i = 0; i < n; i++) s += Math.max(1, w >> i) * Math.max(1, h >> i) * (deep ? Math.max(1, d >> i) : d); return s; };
-  before('texStorage2D', (t, n, f, w, h) => set(texture(t), 'textures', levels(n, w, h, 1) * each(f) * (t === 0x8513 ? 6 : 1)));
-  before('texStorage3D', (t, n, f, w, h, d) => set(texture(t), 'textures', levels(n, w, h, d, t === 0x806F) * each(f)));
-  before('texImage2D', (t, level, f, w, h) => { if (typeof h === 'number' && level === 0) set(texture(t), 'textures', w * h * each(f)); });
+  before('texStorage2D', (t, n, f, w, h) => set(texture(t), 'textures', levels(n, w, h, 1) * each(f) * (t === 0x8513 ? 6 : 1), `${w} x ${h}${t === 0x8513 ? ' x 6' : ''}, ${n} levels, ${each(f)} bytes a dot`));
+  before('texStorage3D', (t, n, f, w, h, d) => set(texture(t), 'textures', levels(n, w, h, d, t === 0x806F) * each(f), `${w} x ${h} x ${d}, ${n} levels, ${each(f)} bytes a dot`));
+  before('texImage2D', (t, level, f, w, h) => { if (typeof h === 'number' && level === 0) set(texture(t), 'textures', w * h * each(f), `${w} x ${h}, ${each(f)} bytes a dot`); });
   before('texImage3D', (t, level, f, w, h, d) => { if (level === 0) set(texture(t), 'textures', w * h * d * each(f)); });
   before('renderbufferStorage', (t, f, w, h) => set(room, 'targets', w * h * each(f)));
   before('renderbufferStorageMultisample', (t, n, f, w, h) => set(room, 'targets', w * h * each(f) * Math.max(1, n)));
   before('bufferData', (t, d) => set(bound[`b${t}`], 'geometry', typeof d === 'number' ? d : d?.byteLength ?? 0));
-  for (const n of ['deleteTexture', 'deleteBuffer', 'deleteRenderbuffer']) before(n, x => { const old = sizes.get(x); if (old) { book.now -= old[1]; book.kinds[old[0]] -= old[1]; sizes.delete(x); } });
+  for (const n of ['deleteTexture', 'deleteBuffer', 'deleteRenderbuffer']) before(n, x => { const old = sizes.get(x); if (old) { book.now -= old[1]; book.kinds[old[0]] -= old[1]; sizes.delete(x); what.delete(x); } });
 };
 const launch = chromium.launch.bind(chromium);
 chromium.launch = async o => { const b = await launch(o), page = b.newPage.bind(b); b.newPage = async p => { const q = await page({ ...p, deviceScaleFactor: sharp }); await q.addInitScript(watch); return q; }; return b; };
@@ -45,6 +45,12 @@ function processes() {
 // A server packs scripts, styles and tables on the way; pictures and .bin files go as they are.
 const packed = ([name, bytes]) => /\.(js|css|json)$/.test(name) && existsSync(`dist/${name}`) ? gzipSync(readFileSync(`dist/${name}`)).length : bytes;
 execSync('npx vite build', { stdio: 'ignore' });
+// What an empty page with a picture of the same size takes in this browser: the browser's own share of every number below.
+{
+  const b = await launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), q = await b.newPage(); await q.setContent('<canvas width=1055 height=487></canvas>');
+  await q.evaluate(() => { const g = document.querySelector('canvas').getContext('webgl2'); g.clearColor(1, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); }); await q.waitForTimeout(1500);
+  const p = processes(); console.log(`An empty page: process of the page ${p.renderer?.top} MB, graphics process ${p['gpu-process']?.top} MB`); await b.close();
+}
 // The page's process over time, looked at ten times a second.
 const course = []; const clock = setInterval(() => { const p = processes(); course.push([Date.now(), p.renderer?.now ?? 0, p['gpu-process']?.now ?? 0]); }, 100);
 const { page, errors, close } = await open(`?valley=1&quality=${quality}&mute`, { width: +option('width', 844), height: +option('height', 390), phone: true });
@@ -74,5 +80,7 @@ const held = await page.evaluate(() => {
   }
   return [whole, Object.entries(sums).sort((a, b) => b[1][0] - a[1][0]).slice(0, 40)];
 });
+const large = await page.evaluate(() => { const sums = {}; for (const [b, s] of shapes.values()) if (s.includes(' x ')) { (sums[s] ??= [0, 0])[0] += b; sums[s][1]++; } return Object.entries(sums).sort((a, b) => b[1][0] - a[1][0]).slice(0, 24); });
+console.log('\ntextures by size:'); for (const [k, [n, many]] of large) console.log(`  ${mb(n).padStart(7)} MB ${String(many).padStart(3)} times ${k}`);
 console.log(`\narrays the page holds: ${mb(held[0])} MB`); for (const [k, [n, many]] of held[1]) console.log(`  ${mb(n).padStart(7)} MB ${String(many).padStart(5)} ${k}`);
 console.log('errors', errors.length, errors.slice(0, 2)); await close(); process.exit(0);
