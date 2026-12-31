@@ -44,11 +44,15 @@ export class Creature {
 export class Nursery {
   constructor({plain = false} = {}) {
     this.plain = plain; this.jobs = new Map(); this.id = 0
-    try { this.worker = new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}); this.worker.onmessage = ({data}) => { this.jobs.get(data.id)?.(data); this.jobs.delete(data.id) }; this.worker.onerror = () => { this.worker = null } } catch { this.worker = null }
+    try {
+      this.worker = new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}); this.worker.onmessage = ({data}) => { this.jobs.get(data.id)?.done(data); this.jobs.delete(data.id) }
+      // Where a page may not start one, the page itself does the work, also what was already asked for.
+      this.worker.onerror = () => { this.worker = null; for (const [id, j] of this.jobs) this.here(j.seed, j.wish).then(j.done); this.jobs.clear() }
+    } catch { this.worker = null }
   }
   grow(seed, wish = {}) {
-    const id = ++this.id
-    if (this.worker) return new Promise(done => { this.jobs.set(id, done); this.worker.postMessage({id, seed, wish, plain: this.plain}) })
-    return Promise.all([import('./genome.js'), import('./assemble.js')]).then(([{grow}, {assemble}]) => { const plan = grow(seed, wish); return {plan, body: assemble(plan, new Walker(plan, flat))} })
+    if (!this.worker) return this.here(seed, wish)
+    const id = ++this.id; return new Promise(done => { this.jobs.set(id, {done, seed, wish}); this.worker.postMessage({id, seed, wish, plain: this.plain}) })
   }
+  async here(seed, wish) { const {raise} = await import('./raise.js'); return raise({seed, wish, plain: this.plain}) }
 }
