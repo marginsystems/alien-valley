@@ -4,32 +4,32 @@ import * as T from 'three'
 import {createScreen} from './screen.js'
 import {createMotion} from './motion.js'
 import {createToolSound} from './sound.js'
+import {buildHand} from './build.js'
+import {pods} from '../pod/index.js'
 
 export async function createTool({renderer, scene, camera, world, quality = 1}) {
-  const screen = createScreen({anisotropy: Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 1)}), motion = createMotion()
-  const group = new T.Group(), hold = new T.Object3D(), local = new T.Matrix4(); group.name = 'scanner'; group.matrixAutoUpdate = false
-  const body = new T.MeshStandardMaterial({color: 0x5d5c50, roughness: .65}), dark = new T.MeshStandardMaterial({color: 0x1d1e1e, roughness: .8}), lcd = new T.MeshStandardMaterial({color: 0xffffff, map: screen.texture, roughness: .3, emissive: 0xffffff, emissiveMap: screen.texture, emissiveIntensity: .18})
-  const box = (m, w, h, d, x, y, z) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.receiveShadow = true; group.add(b); return b }
-  box(body, .16, .115, .055, 0, 0, 0); box(dark, .13, .088, .004, 0, .006, .0285); box(dark, .045, .13, .05, 0, -.115, -.005); box(dark, .05, .05, .05, .03, .01, -.05)
-  const lens = new T.Mesh(new T.PlaneGeometry(.12, .08), lcd); lens.position.set(0, .006, .0308); group.add(lens)
-  // Squeezed into the nearest slice of depth: it covers walls it would poke into, its own parts still sort.
-  const front = m => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z = mix(-gl_Position.w, gl_Position.z, .08);') }; return m }
-  for (const m of [body, dark, lcd]) front(m)
+  const screen = createScreen({anisotropy: Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 1)}), motion = createMotion(), hand = await buildHand({renderer, world, sheet: screen.texture}), {group} = hand, U = hand.uniforms
+  const hold = new T.Object3D(), local = new T.Matrix4(), eye = new T.Vector3(), win = new T.Color(), toWin = new T.Vector3(), room = new T.Color(); group.name = 'scanner'; group.matrixAutoUpdate = false
   group.traverse(o => { o.frustumCulled = false; o.renderOrder = -10 })
   const own = group.updateMatrixWorld
   group.updateMatrixWorld = function (force) { if (camera.parent === null) camera.updateMatrixWorld(); group.matrix.multiplyMatrices(camera.matrixWorld, local); group.matrixWorldNeedsUpdate = true; own.call(group, force) }
   scene.add(group)
-  let sound = null
+  let sound = null, now = 0, lamp = .3
   const tool = {
-    group,
-    update(dt, state) {
-      motion.update(dt, state); screen.update(dt); const a = motion.at
+    group, triangles: hand.triangles,
+    update(dt, state = {}) {
+      now += dt; if (camera.isPerspectiveCamera) motion.fit(Math.tan(camera.fov * Math.PI / 360) / camera.zoom, camera.aspect); motion.update(dt, state); screen.update(dt); const a = motion.at
       hold.position.set(a.x, a.y, a.z); hold.rotation.set(a.pitch, a.yaw, a.roll, 'YXZ'); hold.updateMatrix(); local.copy(hold.matrix)
+      // The light where it is held: the open sky, or window and lamp of a pod.
+      group.updateMatrixWorld(true); eye.setFromMatrixPosition(group.matrixWorld); U.uLit.value = 1; U.uWin.value.setRGB(0, 0, 0); U.uRoom.value.setRGB(0, 0, 0)
+      for (const pod of pods) { if (!pod.glow(eye, win, toWin, room)) continue; U.uLit.value = pod.lit(eye); U.uWin.value.copy(win); U.uWinAt.value.copy(toWin); U.uRoom.value.copy(room) }
+      const beat = {warn: Math.sin(now * 12.6) > 0 ? 3.2 : .15, scan: .6 + .5 * Math.sin(now * 9), done: 1.6}[screen.mode] ?? .12; lamp += (beat - lamp) * (1 - Math.exp(-dt * 22)); U.uLampK.value = lamp
+      U.uDust.value += ((state.storm ?? 0) - U.uDust.value) * (1 - Math.exp(-dt * .15)); hand.shade(world.light.sunDirection.value)
     },
     show(d) { screen.show(d) },
     sound(ctx, out) { sound?.dispose(); sound = createToolSound(ctx, out) },
     click() { sound?.click() }, tick(share) { sound?.tick(share) }, done() { sound?.done() }, warn() { sound?.warn() },
-    dispose() { scene.remove(group); group.traverse(o => o.geometry?.dispose()); for (const m of [body, dark, lcd]) m.dispose(); screen.dispose(); sound?.dispose(); sound = null }
+    dispose() { scene.remove(group); hand.dispose(); screen.dispose(); sound?.dispose(); sound = null }
   }
   tool.update(0, {})
   return tool
