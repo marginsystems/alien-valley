@@ -25,7 +25,7 @@ const day = async (g, step) => { if (!g.world.day) return; await g.world.prepare
 
 window.takes = {
   out: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90 }, play(a, g, t, dt) {
-    const door = out(g, 9), m = near(g, of(g, 'grazer'))[0]
+    const door = out(g, 9), m = near(g, of(g, 'strider'))[0]
     if (t < 2.2) return; a.go(...door); const k = ease(4, 6.4, t), f = m.a.focus; a.see(door[0] + (f.x - door[0]) * k + (1 - k) * Math.sin(g.home.heading) * 9, 33 * 0 + g.player.eye.y - .1 + (f.y - g.player.eye.y + .1) * k, door[1] + (f.z - door[1]) * k + (1 - k) * Math.cos(g.home.heading) * 9, dt, 3)
   }},
   strider: {secs: 10, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'strider')[0]; const x = m.w.x - 9, z = m.w.z + 4; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 5, () => a.body(near(g, of(g, 'strider'))[0], 1 / 60, 4)) }, play(a, g, t, dt) {
