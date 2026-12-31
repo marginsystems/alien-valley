@@ -158,7 +158,14 @@ function calm() {
   const inside = []; for (let i = 0; i < w * h; i++) if (Math.abs(plain.mean[i] - none.mean[i]) > 6 && plain.off[i] < 1.5) inside.push(skin.off[i]); inside.sort((a, b) => a - b)
   return {pixels: inside.length, mean: +(inside.reduce((a, b) => a + b, 0) / inside.length).toFixed(2), worst: +(inside[Math.floor(inside.length * .99)] || 0).toFixed(2)}
 }
-window.bench = {calm, dress, shot, eye, raise, visit, settle, size, renderer, scene, camera, get now() { return now }}
+// Does the shadow wobble with the flesh? The body itself is not drawn, so every changed pixel is shadow.
+function wobble() {
+  const w = renderer.domElement.width, h = renderer.domElement.height, gl = renderer.getContext(), {mesh, skin, plan} = animal, m = mesh.material, take = y => { skin.update(0, {jiggle: V(0, y, 0)}); renderer.render(scene, camera); const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px }
+  m.colorWrite = m.depthWrite = false; const a = take(0), b = take(-.12 * plan.height), c = take(0); m.colorWrite = m.depthWrite = true
+  const differ = (p, q) => { let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) > 12) n++; return n }
+  return {changed: differ(a, b), back: differ(a, c)}
+}
+window.bench = {calm, wobble, dress, shot, eye, raise, visit, settle, size, renderer, scene, camera, get now() { return now }}
 const ask = new URLSearchParams(location.search)
 if (ask.has('look')) { dress(ask.get('look')); shot({at: ask.get('at') || 'whole', far: +(ask.get('far') || 5), sunAt: +(ask.get('sun') || 60)}) }
 window.ready = true
