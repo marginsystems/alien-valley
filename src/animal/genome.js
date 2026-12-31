@@ -148,7 +148,8 @@ export function grow(seed, wish = {}) {
   const agile = form === 'runner' || (form === 'grazer' && stout < .6)
   const topFroude = column ? .62 : form === 'strider' ? 4 : agile ? 5.2 : form === 'grazer' ? 2.6 : form === 'hexer' ? 2.6 : side ? 1.5 : form === 'strand' ? 1.7 : 1.5
   const speed = f => Math.sqrt(f * G * leg)
-  const name = r.pick(A) + (r.chance(.6) ? r.pick(B) : '') + r.pick(C)
+  // Endings nobody can say get a vowel: Ithx becomes Ithax, Nokk Nokak.
+  const name = (r.pick(A) + (r.chance(.6) ? r.pick(B) : '') + r.pick(C)).replace(/(th|[kbsmn])(th|[knxlr])$/, (end, a, b) => /^(nk|nth|nn|sk)$/.test(end) ? end : a + 'a' + b)
   const trunk = depth * width * (gap * (pairs - 1) + depth * 1.6) * .75
   const mass = 1000 * (trunk + pairs * 2 * reach * thick * thick * 2.2 + headLength ** 3 * .1 + tailLength * tailThick ** 2 * 1.1)
   return {
