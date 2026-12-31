@@ -163,7 +163,8 @@ export function sculpt(plan, walker, rig) {
   if (x.horns === 'brow') { const a = P(hb * .3, hs * .2, .36), b = P(hb * .42, hs * .52, .37); sleeve(a, mix(a, b, .5), .07, .052) }
   if (x.horns === 'nose') { const a = P(0, .02, .74), b = P(0, .12 + hl * .3, .77); sleeve(a, mix(a, b, .62), .1, .078) }
   if (x.ears) { const e = x.ears, a = P(hb * .26, hs * .2, .1), b = P(hb * .4, hs * .31, .1); sleeve(a, b, e * .22, e * .115, 1.2) }
-  if (x.ridge === 'knobs') { const zs = z0 + D * .2, n = Math.round(clamp((z1 - zs) / (D * .16), 6, 18)); for (let i = 0; i < n; i++) for (const row of [0, 1, 2]) { const z = lerp(zs, z1 - D * .1, (i + (row & 1) * .5) / n), a = [.0, .55, 1.0][row], k = clamp(Math.round((z - z0) / (z1 - z0) * 96), 0, 96); let s = 0; while (s < spine.length - 2 && z > spine[s + 1].z) s++; const cy = lerp(spine[s].y, spine[s + 1].y, (z - spine[s].z) / (spine[s + 1].z - spine[s].z)), m = D * lerp(.05, .035, row / 2) * r.range(.8, 1.2); void k; egg(at(Math.sin(a) * W * .82, cy + Math.cos(a) * D * .255, z), m, m * .8, m * 1.35, .35, {knob: true}) } }
+  // On two legs the body is thin behind the hips: there (i counts from the tail) the knobs follow it down.
+  if (x.ridge === 'knobs') { const zs = z0 + D * .2, n = Math.round(clamp((z1 - zs) / (D * .16), 6, 18)); for (let i = 0; i < n; i++) for (const row of [0, 1, 2]) { const z = lerp(zs, z1 - D * .1, (i + (row & 1) * .5) / n), a = [.0, .55, 1.0][row], k = clamp(Math.round((z - z0) / (z1 - z0) * N), 0, N) * 4, slim = plan.pairs === 1 && i < n * .5; let s = 0; while (s < spine.length - 2 && z > spine[s + 1].z) s++; const cy = lerp(spine[s].y, spine[s + 1].y, (z - spine[s].z) / (spine[s + 1].z - spine[s].z)), m = D * lerp(.05, .035, row / 2) * r.range(.8, 1.2); egg(at(Math.sin(a) * (slim ? Math.min(W * .82, table[k + 3] * .82) : W * .82), cy + Math.cos(a) * (slim ? Math.min(D * .255, table[k + 1]) : D * .255), z), m, m * .8, m * 1.35, .35, {knob: true}) } }
 
   // ---- tail ----
   const tail = walker.tail
@@ -214,13 +215,14 @@ export function sculpt(plan, walker, rig) {
   const face01 = o => smooth(-.42, -.18, o[2]) * smooth(.85, .6, Math.abs(o[1])) * smooth(1.0, .7, o[0])
   const inHead = (x, y, z, o) => { const ry = y - H0.y, rz = z - H0.z; o[0] = x / L; o[1] = (ry * up.y + rz * up.z) / L; o[2] = (ry * dir.y + rz * dir.z) / L; return o }
   let lines = null // what shows through the skin, see relief.js
+  let far = H * .05, wide = 2.6 // details reach no farther from the plain shape, and lids no farther from the eye (in radii)
   const crest = plan.extras.ridge === 'spines' || plan.extras.ridge === 'plates' || plan.extras.ridge === 'sail'
   const h3 = [0, 0, 0], ribs = column ? .3 : upright && !lean ? lerp(1.1, .3, plan.stout) : 1, folds = plan.skin.kind === 'hide' ? 1 : plan.skin.kind === 'smooth' ? .35 : .15
   const chestZ = plan.pairs === 1 ? z1 * .5 : lerp(first.z, last.z, .68), front = sn * Math.max(.6, sw), // The line of the mouth. In front it rises to a cleft under the nose and falls to the sides.
     mouthLine = (z, x = 1) => lerp(-hs * .33, -.05 - sn * .24, smooth(head.gape - .05, .88, z)) - .02 * smooth(.14, 0, z - head.gape) + (head.beak || bill ? 0 : (.2 * sn * Math.exp(-((x / (front * .17)) ** 2)) - .05 * sn) * smooth(.82, .96, z)), gape = head.gape
   const nostril = bill ? [sn * sw * .2, top(.86) + sn * .16, .72] : [sn * Math.max(1, sw * .92) * .25, top(.9) + sn * .02 + .02, .98]
   function detail(d, x, y, z) {
-    if (d > H * .05 || d < -H * .05) return d
+    if (d > far || d < -far) return d
     inHead(x, y, z, h3); const hx = h3[0], hy = h3[1], hz = h3[2], atHead = hz > -.15 && Math.abs(hy) < .6 && hx < .7
     if (!atHead && (d > H * .036 || d < -H * .036)) return d
     if (lines) d -= lines.at(x, y, z)
@@ -233,7 +235,7 @@ export function sculpt(plan, walker, rig) {
       d += L * .046 * hole * Math.exp(-q * q * .6 - q * .4) - L * .012 * Math.exp(-(((Math.sqrt(q) - 1.7) / .7) ** 2))                    // nostril and its rim
       for (const o of eyes) {
         const ex = x - o.p.x, ey = y - o.p.y, ez = z - o.p.z, s = Math.sqrt(ex * ex + ey * ey + ez * ez)
-        if (s > o.r * 2.6) continue
+        if (s > o.r * wide) continue
         const lid = s - o.r * 1.17, k = o.r * o.blend, h = Math.max(k - Math.abs(d - lid), 0) / k; d = Math.min(d, lid) - h * h * k * .25
         // The opening is an almond that lies along the head.
         const a = (ex * o.out.x + ey * o.out.y + ez * o.out.z) / o.r, b = (ex * o.up.x + ey * o.up.y + ez * o.up.z) / o.r, c = (ex * o.along.x + ey * o.along.y + ez * o.along.z) / o.r
@@ -346,6 +348,7 @@ export function sculpt(plan, walker, rig) {
     eyes.push({p: c, r: rad, blend: lerp(1, 1.7, smooth(.06, .074, rad / L)), out, up: eUp, along, high: sprawl || arch ? .66 : .56})
   }
 
+  if (eyes[0].r > H * .06) { far = eyes[0].r * 1.25; wide = 2.95 } // a large eye in a large head sits deeper than that
   lines = relief(plan, walker, {field: (x, y, z) => field(x, y, z, all, count), P, up, dir, eyes, nostril: head.beak ? null : nostril, mouthLine, neckR, chestZ, cell, toes})
 
   // ---- surface ----
