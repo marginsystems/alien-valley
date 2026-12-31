@@ -51,24 +51,24 @@ export function grow(seed, wish = {}) {
       : arch ? .32 * Math.pow(3.6, r.next())
         : form === 'strider' ? .7 * Math.pow(3, r.next()) : .55 * Math.pow(3.4, r.next()))
   const big = clamp((Math.log(H) - Math.log(.3)) / (Math.log(6.5) - Math.log(.3)), 0, 1)
-  const stout = column ? 1 : clamp(r.bell(-.15, .85) + big * .35 - (form === 'runner' ? .3 : 0), 0, 1)
+  const stout = column ? 1 : clamp(r.bell(.1, 1) + big * .3 - (form === 'runner' ? .35 : 0), 0, 1)
 
   // Legs. `bone` is thigh, shin, foot bone. Heavy animals keep them straight, runners stand on long foot bones.
-  const spread = column ? 1.05 : upright ? lerp(1.2, 1.12, stout) : side ? 2.35 : 3.1
+  const spread = column ? 1.05 : upright ? lerp(1.2, 1.12, stout) : side ? 1.78 : 2.62
   const reach = H * spread
   const share = column ? [.5, .4, .1] : upright ? (form === 'strider' ? [.31, .38, .31] : [lerp(.34, .4, stout), .36, lerp(.3, .24, stout)]) : side ? [.42, .4, .18] : [.36, .38, .26]
-  const footLength = H * (column ? .13 : upright ? lerp(.1, .14, stout) : side ? .34 : .06)
-  const thick = H * (column ? .125 : upright ? lerp(.05, .085, stout) : side ? .1 : .055)
+  const footLength = H * (column ? .13 : upright ? lerp(.1, .14, stout) : side ? .3 : .06)
+  const thick = H * (column ? .112 : upright ? lerp(.05, .085, stout) : side ? .125 : .082)
   const toes = column ? r.int(3, 5) : arch ? 1 : form === 'strider' ? r.int(2, 3) : r.pick([1, 2, 2, 3, 3, 4])
   const hoof = toes === 1 && !arch
 
   // The trunk. Girdles are the places where a pair of legs joins the spine, from the back to the front.
-  const gap = H * (pairs === 1 ? 0 : column ? r.range(1.0, 1.2) : upright ? (pairs === 2 ? lerp(r.range(1.02, 1.2), r.range(.95, 1.15), stout) : pairs === 3 ? r.range(.82, .95) : r.range(.72, .82))
-    : side ? (pairs === 2 ? r.range(2.2, 2.8) : r.range(1.5, 1.8)) : r.range(.5, .62))
-  const depth = H * (column ? r.range(.42, .5) : upright ? lerp(.25, .42, clamp(stout + r.range(-.15, .15), 0, 1)) : side ? r.range(.42, .58) : r.range(.3, .42)) * (form === 'strider' ? .95 : 1)
-  const width = depth * (side ? r.range(1.0, 1.35) : arch ? r.range(1.1, 1.5) : r.range(.68, .86))
-  const hipOut = width * (column ? .62 : upright ? .56 : .72)
-  const footOut = column ? hipOut * 1.02 : upright ? hipOut * (form === 'strider' ? .8 : 1.02) : side ? hipOut + H * r.range(1.15, 1.4) : hipOut + H * r.range(1.55, 1.95)
+  const gap = H * (pairs === 1 ? 0 : column ? r.range(1.05, 1.25) * (pairs === 3 ? .85 : 1) : upright ? (pairs === 2 ? lerp(r.range(1.02, 1.2), r.range(.95, 1.15), stout) : pairs === 3 ? r.range(.82, .95) : r.range(.72, .82))
+    : side ? (pairs === 2 ? r.range(2.2, 2.8) : r.range(1.5, 1.8)) : r.range(.42, .52))
+  const depth = H * (column ? r.range(.56, .66) : upright ? lerp(.4, .58, clamp(stout + r.range(-.15, .2), 0, 1)) : side ? r.range(.72, .92) : r.range(.46, .62)) * (form === 'strider' ? .95 : 1)
+  const width = depth * (side ? r.range(1.0, 1.35) : arch ? r.range(1.1, 1.5) : r.range(.66, .82))
+  const hipOut = width * (column ? .37 : upright ? .37 : side ? .5 : .55)
+  const footOut = column ? hipOut * 1.0 : upright ? hipOut * (form === 'strider' ? .85 : 1.0) : side ? hipOut + H * r.range(.78, .95) : hipOut + H * r.range(1.25, 1.55)
   const girdles = []
   for (let i = 0; i < pairs; i++) {
     const at = pairs === 1 ? 0 : i / (pairs - 1), front = i === pairs - 1 && pairs > 1
@@ -80,11 +80,11 @@ export function grow(seed, wish = {}) {
       hipOut: hipOut * (front && upright ? .9 : 1), hipDrop: depth * (column ? .22 : upright ? .2 : .05),
       footOut: footOut * (upright && pairs === 3 && middle ? 1.38 : upright && pairs === 4 ? [1, 1.36, 1, 1.36][i] : middle ? 1.12 : 1) * mul, // neighbours walk in different lanes
       // Arched and sprawling legs fan out so that neighbours have room.
-      footZ: arch ? (at - .5) * 1.7 * H : side ? (front ? .3 : -.1) * H : kind === 'hind' && pairs > 1 ? -.03 * H : 0,
+      footZ: arch ? (at - .5) * 1.7 * H : side ? (front ? .22 : -.1) * H : column ? -.03 * H : kind === 'fore' ? -.085 * H : pairs > 1 ? -.1 * H : 0,
       bone: share.map(s => s * reach * mul * (kind === 'fore' && upright ? .945 : 1)), // front legs carry straighter
       lean: column ? .06 : upright ? (kind === 'fore' ? .1 : lerp(.42, .26, stout)) : side ? .5 : -.5,
       toe: footLength * (kind === 'fore' && upright ? .9 : 1),
-      thigh: thick * (kind === 'hind' ? 1.12 : 1), shank: thick * .74, bony: thick * (hoof ? .5 : column ? .92 : .56),
+      thigh: thick * (middle && upright ? .86 : kind === 'hind' ? 1.12 : 1), shank: thick * (arch ? .72 : .74), bony: thick * (hoof ? .5 : column ? .8 : arch ? .5 : .56),
       sole: H * (column ? .1 : upright ? lerp(.026, .048, stout) : side ? .06 : .022), toes, hoof
     })
   }
@@ -108,15 +108,21 @@ export function grow(seed, wish = {}) {
     grain: (kind === 'hide' ? .02 : .011) * Math.pow(H, .7), dust: r.range(.25, .7), seed: r.int(1, 1e6)
   }
 
+  // Five kinds of skull. `profile` lifts the bridge of the nose, `gape` is where the mouth ends.
+  const face = r.pick(side ? ['wedge', 'wedge', 'broad'] : arch ? ['wedge', 'broad', 'bill'] : column ? ['ram', 'broad', 'long'] : form === 'strider' ? ['bill', 'wedge', 'long', 'ram'] : ['long', 'ram', 'ram', 'broad', 'wedge', 'bill'])
+  const F = {
+    long: {skull: [.36, .44], broad: [.34, .42], snout: [.17, .22], wide: [.9, 1.1], profile: [0, .03], gape: [.52, .62], eyeAt: [.36, .42]},
+    ram: {skull: [.44, .54], broad: [.36, .44], snout: [.26, .34], wide: [.75, .95], profile: [.06, .13], gape: [.6, .72], eyeAt: [.3, .37]},
+    broad: {skull: [.4, .5], broad: [.54, .7], snout: [.24, .3], wide: [1.5, 2.0], profile: [-.03, .02], gape: [.4, .5], eyeAt: [.34, .42]},
+    wedge: {skull: [.38, .48], broad: [.48, .6], snout: [.13, .18], wide: [1.05, 1.4], profile: [-.04, 0], gape: [.34, .44], eyeAt: [.4, .48]},
+    bill: {skull: [.4, .5], broad: [.36, .46], snout: [.12, .16], wide: [1.5, 2.3], profile: [-.05, -.01], gape: [.46, .56], eyeAt: [.28, .36]}
+  }[face], pick = k => r.range(...F[k]), snout = pick('snout')
   const headShape = {
-    length: headLength,
-    skull: r.range(.36, .5) * (side ? 1.05 : 1), // height at the back of the head, share of its length
-    broad: r.range(.36, .52) * (side || arch ? 1.25 : 1),
-    snout: r.range(.17, .3), snoutWide: r.range(.17, .3) * (side ? 1.3 : 1),
-    eyes: r.chance(.22) ? 2 : 1, // pairs
-    eye: r.range(.062, .085) * lerp(1.25, .62, big), eyeAt: r.range(.36, .46),
-    beak: r.chance(form === 'strider' ? .45 : .14),
-    tilt: side || arch ? .05 : r.range(.15, .5) // nose below level
+    face, length: headLength, skull: pick('skull'), broad: pick('broad'), snout, snoutWide: snout * pick('wide'), profile: pick('profile'), gape: pick('gape'),
+    eyes: r.chance(.25) ? 2 : 1, // pairs
+    eye: r.range(.05, .068) * lerp(1.22, .62, big) * (side || arch ? 1.1 : 1), eyeAt: pick('eyeAt'), brow: r.range(.4, 1),
+    beak: face === 'bill' && r.chance(.7), tusks: (face === 'ram' || face === 'broad') && r.chance(.45) ? r.range(.18, .42) : 0,
+    tilt: side || arch ? .05 : r.range(.2, .6) // nose below level
   }
   const horns = side || arch ? r.pick(['none', 'none', 'brow']) : r.pick(['none', 'brow', 'swept', 'swept', 'nose', 'crest', 'crest'])
   const ridge = r.pick(['none', 'none', 'spines', 'plates', 'sail', 'knobs'])

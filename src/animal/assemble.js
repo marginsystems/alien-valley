@@ -29,28 +29,31 @@ export function assemble(plan, walker) {
   let weight = new Float32Array(total * nb)
   const joints = []; for (const l of walker.legs) if (l.side > 0) joints.push([l.knee, l.g.shank * 1.5, l.g.knee], [l.ankle, l.g.bony * 1.6, -l.g.knee], [l.ball, l.g.bony * 1.3, 0], [v(l.hip.x * .7, l.hip.y - l.g.thigh * (upright ? 1.4 : .6), l.hip.z + l.g.thigh * (l.g.kind === 'fore' ? -1.2 : 1.4)), l.g.thigh * 1.3, 0])
   const h = [0, 0, 0], dirV = v(0, 0, 0), ab = v(0, 0, 0), ap = v(0, 0, 0)
-  const legBone = bones.map(b => b.part === 'leg')
+  // Bones as plain numbers: which, start, way, thickness, kind (-1 grows forward, 1 left leg, 2 right leg).
+  const some = bones.map((b, i) => i).filter(i => thick[i]), nl = some.length, ln = new Float64Array(nl * 9)
+  some.forEach((i, q) => { const {a, b} = segs[i], k = bones[i]; ln.set([i, a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z, thick[i], k.part === 'leg' ? (k.side > 0 ? 1 : 2) : k.part === 'spine' || k.part === 'neck' || k.part === 'head' ? -1 : 0], q * 9) })
   for (let i = 0; i < total; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], {c, n} = near(x, y, z)
     f.inHead(x, y, z, h); const onHead = h[2] > -.05 && Math.abs(h[1]) < .55 && Math.abs(h[0]) < .6, e = onHead ? L * .0035 : H * .0035
-    let nx = f.full(x + e, y, z, c, n) - f.full(x - e, y, z, c, n), ny = f.full(x, y + e, z, c, n) - f.full(x, y - e, z, c, n), nz = f.full(x, y, z + e, c, n) - f.full(x, y, z - e, c, n)
+    const n0 = f.full(x + e, y - e, z - e, c, n), n1 = f.full(x - e, y - e, z + e, c, n), n2 = f.full(x - e, y + e, z - e, c, n), n3 = f.full(x + e, y + e, z + e, c, n)
+    let nx = n0 - n1 - n2 + n3, ny = n2 + n3 - n0 - n1, nz = n1 + n3 - n0 - n2
     if (x === 0) nx = 0; const q = 1 / (Math.hypot(nx, ny, nz) || 1); nx *= q; ny *= q; nz *= q
     normal[i * 3] = nx; normal[i * 3 + 1] = ny; normal[i * 3 + 2] = nz
     // Open sky: how much flesh stands in the way along the normal.
     let shut = 0; for (const [s, w] of [[.018, .34], [.05, .32], [.12, .26], [.22, .2]]) { const d = s * H; shut += w * clamp((d - f.field(x + nx * d, y + ny * d, z + nz * d, c, n)) / d, 0, 1) }
     const open = Math.pow(clamp(1 - shut * 1.15, 0, 1), 1.25)
     // Nearest bone, weights, direction of growth.
-    let best = 0, legness = 0, sum = 0; dirV.set(0, 0, 0)
-    for (let b = 0; b < nb; b++) {
-      if (!thick[b]) continue
-      const s = segs[b]; ab.subVectors(s.b, s.a); ap.set(x - s.a.x, y - s.a.y, z - s.a.z); let t = ap.dot(ab) / ab.lengthSq(); t = clamp(t, 0, 1)
-      const dx = ap.x - ab.x * t, dy = ap.y - ab.y * t, dz = ap.z - ab.z * t, d = Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz), thick[b] * .12)
-      let w = Math.pow(thick[b] / d, 5); if (bones[b].part === 'leg' && bones[b].side < 0) w *= .5 * (1 - smooth(0, D * .12, x)) * 2 * .5 + .0
-      if (bones[b].part === 'leg' && bones[b].side > 0 && x < D * .12) w *= lerp(.5, 1, smooth(0, D * .12, x))
-      weight[i * nb + b] = w; sum += w; if (legBone[b]) legness += w
-      const g = w * (bones[b].part === 'spine' || bones[b].part === 'neck' || bones[b].part === 'head' ? -1 : 1) / ab.length(); dirV.addScaledVector(ab, g)
-      if (w > weight[i * nb + best]) best = b
+    let legness = 0, sum = 0; dirV.set(0, 0, 0)
+    let gx = 0, gy = 0, gz = 0; const side0 = .5 * (1 - smooth(0, D * .12, x)), side1 = x < D * .12 ? lerp(.5, 1, smooth(0, D * .12, x)) : 1
+    for (let q = 0; q < nl; q++) {
+      const o = q * 9, b = ln[o], ax = ln[o + 1], ay = ln[o + 2], az = ln[o + 3], bx = ln[o + 4], by = ln[o + 5], bz = ln[o + 6], th = ln[o + 7], kind = ln[o + 8], px = x - ax, py = y - ay, pz = z - az, bb = bx * bx + by * by + bz * bz
+      let t = (px * bx + py * by + pz * bz) / bb; t = t < 0 ? 0 : t > 1 ? 1 : t
+      const dx = px - bx * t, dy = py - by * t, dz = pz - bz * t, r2 = th * th / Math.max(dx * dx + dy * dy + dz * dz, th * th * .0144); if (r2 < .008) continue
+      let w = r2 * r2 * Math.sqrt(r2); if (kind > 1) w *= side0; else if (kind > 0) w *= side1
+      weight[i * nb + b] = w; sum += w; if (kind > 0) legness += w
+      const g = w * (kind < 0 ? -1 : 1) / Math.sqrt(bb); gx += bx * g; gy += by * g; gz += bz * g
     }
+    dirV.set(gx, gy, gz)
     for (let b = 0; b < nb; b++) weight[i * nb + b] /= sum; legness /= sum
     // Jaw and lids.
     if (onHead) {
@@ -65,7 +68,7 @@ export function assemble(plan, walker) {
         part[i * 4 + 1] = Math.max(part[i * 4 + 1], smooth(1.22, 1.02, s) * smooth(-.3, .1, a))
       })
       const lipE = Math.abs(h[1] - f.mouthLine(h[2])), ns = Math.hypot(Math.abs(h[0]) - f.nostril[0], h[1] - f.nostril[1] + .02, h[2] - f.nostril[2] + .03)
-      part[i * 4 + 1] = Math.max(part[i * 4 + 1], smooth(.02, .004, lipE) * smooth(.36, .5, h[2]) * .8, smooth(.055, .02, ns), smooth(.8, .92, h[2]) * .35 * (plan.head.beak ? 0 : 1))
+      part[i * 4 + 1] = Math.max(part[i * 4 + 1], smooth(.02, .004, lipE) * smooth(plan.head.gape, plan.head.gape + .1, h[2]) * .8, smooth(.055, .02, ns), smooth(.8, .92, h[2]) * .35 * (plan.head.beak ? 0 : 1))
     }
     // Horn where the nearest shape is horn.
     let d0 = 1e9, d1 = 1e9, soft = 0; for (let q = 0; q < n; q++) { const o = f.info[c[q]], d = one(c[q], Math.abs(x), y, z); if (o.horn) d1 = Math.min(d1, d); else d0 = Math.min(d0, d); if (o.soft && d < H * .01) soft = 1 }
@@ -131,6 +134,7 @@ export function assemble(plan, walker) {
   if (x.horns === 'brow') bothSides([P(hb * .3, hs * .2, .36), P(hb * .42, hs * .52, .37), P(hb * .5, hs * .6 + hl * .35, .42 + hl * .16)], t => L * .046 * Math.pow(1 - t, .8) + L * .003, {bone: hd, rings: 18, sides: 12, long: x.hornLength * .5})
   if (x.horns === 'nose') hard([P(0, .02, .74), P(0, .12 + hl * .3, .77), P(0, .14 + hl * .75, .68 + hl * .05)], t => L * .07 * Math.pow(1 - t, .7) + L * .004, {bone: hd, rings: 24, sides: 16, long: x.hornLength * .8, flat: .8})
 
+  if (plan.head.tusks) { const t = plan.head.tusks, w = plan.head.snoutWide * .5, y = f.mouthLine(.76); bothSides([P(w * .62, y - .01, .7), P(w * 1.12, y - .02 + t * .1, .74 + t * .25), P(w * 1.25, y + t * .62, .76 + t * .42)], q => L * .03 * Math.pow(1 - q, .6) + L * .002, {bone: rig.ids.jaw, rings: 16, sides: 12, long: t * L}) }
   // Along the back. Parts here ride on the bones of the spine and the tail.
   const chain = [...rig.ids.tail.slice().reverse(), ...rig.ids.spine, ...rig.ids.neck], links = chain.map(b => segs[b])
   const ride = p => { const w = chain.map((b, i) => { const s = links[i], q = s.a.clone().add(s.b).multiplyScalar(.5); return [b, Math.pow(1 / Math.max(.02 * H, Math.hypot(p.z - q.z, (p.y - q.y) * .5)), 4)] }).sort((a, b) => b[1] - a[1]).slice(0, 4), s = w.reduce((a, q) => a + q[1], 0); return w.map(q => [q[0], q[1] / s]) }

@@ -8,11 +8,11 @@ const KEY = 14 // numbers per shape
 export function sculpt(plan, walker, rig) {
   const H = plan.height, D = plan.depth, W = plan.width / 2, r = seeded(plan.seed ^ 0x77aa), head = plan.head, L = head.length
   const upright = plan.stance === 'upright', column = plan.stance === 'column', sprawl = plan.stance === 'sprawl', arch = plan.stance === 'arch'
-  const shapes = [], info = []
+  const shapes = [], info = [], near1 = sx => sx < 1 ? 2 * sx / (1 + sx) : 1 // a flattened shape is nearer than its field says
   // kind 0: round cone a -> b, radii ra rb, squeezed sideways by sx. kind 1: ellipsoid. kind 2: trunk. kind 3: a chain of points.
-  const cone = (a, b, ra, rb, k = .5, o = {}) => { shapes.push([0, a.x, a.y, a.z, b.x, b.y, b.z, ra, rb, k * Math.min(ra, rb) * 2, o.sx ?? 1, 0, 0, 0]); info.push(o) }
-  const egg = (c, rx, ry, rz, k = .5, o = {}) => { shapes.push([1, c.x, c.y, c.z, rx, ry, rz, 0, 0, k * Math.min(rx, ry, rz) * 2, o.tilt ?? 0, 0, 0, 0]); info.push(o) }
-  const chains = [], chain = (points, radii, k, o = {}) => { chains.push({n: points.length, p: Float32Array.from(points.flatMap(p => [p.x, p.y, p.z])), r: Float32Array.from(radii), sx: o.sx ?? 1}); shapes.push([3, chains.length - 1, 0, 0, 0, 0, 0, 0, 0, k, 0, 0, 0, 0]); info.push(o) }
+  const cone = (a, b, ra, rb, k = .5, o = {}) => { shapes.push([0, a.x, a.y, a.z, b.x, b.y, b.z, ra, rb, k * Math.min(ra, rb) * 2, o.sx ?? 1, near1(o.sx ?? 1), 0, 0]); info.push(o) }
+  const egg = (c, rx, ry, rz, k = .5, o = {}) => { shapes.push([1, c.x, c.y, c.z, rx, ry, rz, 0, 0, k * Math.min(rx, ry, rz) * 2, o.tilt ?? 0, 1, 0, 0]); info.push(o) }
+  const chains = [], chain = (points, radii, k, o = {}) => { chains.push({n: points.length, p: Float32Array.from(points.flatMap(p => [p.x, p.y, p.z])), r: Float32Array.from(radii), sx: o.sx ?? 1}); shapes.push([3, chains.length - 1, 0, 0, 0, 0, 0, 0, 0, k, 0, near1(o.sx ?? 1), 0, 0]); info.push(o) }
   // A smooth way through a few joints.
   const round = (points, m) => { const c = new CatmullRomCurve3(points, false, 'centripetal'); return Array.from({length: m + 1}, (_, i) => c.getPoint(i / m)) }
   const at = (x, y, z) => new Vector3(x, y, z), mix = (a, b, t) => a.clone().lerp(b, t), off = (p, x, y, z) => at(p.x + x, p.y + y, p.z + z)
@@ -27,10 +27,10 @@ export function sculpt(plan, walker, rig) {
     marks = [[b, tailR * .95, tailR * 1.05, tailR * .85], [lerp(b, 0, .5), D * .2, D * .34, W * .62], [0, D * .26, D * .46, W * .92], [f * .38, D * .25, D * .6, W * 1.0], [f * .66, D * .24, D * .66, W * .92], [f * .87, D * .2, D * .46, W * .68], [f, neckR * .85, neckR * 1.05, neckR * .72]]
   } else {
     const zh = first.z, zf = last.z, d = zf - zh
-    marks = [[z0, tailR * .95, tailR * 1.1, tailR * .85], [lerp(z0, zh, .5), D * .2, D * .4, W * .66], [zh, D * .25, D * (lean ? .44 : .56), W * .9]]
-    const belly = column ? .72 : lean ? .46 : sprawl ? .4 : arch ? .5 : lerp(.56, .68, plan.stout)
+    marks = [[z0, tailR * .95, tailR * 1.1, tailR * .85], [lerp(z0, zh, .5), D * .2, D * .4, W * .66], [zh, D * .25, D * (column ? .7 : lean ? .5 : .62), W * .94]]
+    const belly = column ? .74 : lean ? .56 : sprawl ? .42 : arch ? .5 : lerp(.66, .78, plan.stout)
     for (let i = 1; i <= 3; i++) { const t = i / 4; marks.push([zh + d * t, D * lerp(.25, .27, t), D * lerp(belly, belly + (lean ? .16 : .05), t), W * (sprawl ? 1.06 : lerp(1.02, .98, t)) * (lean ? .93 : 1)]) }
-    marks.push([zf, D * .29, D * (sprawl || arch ? .44 : lean ? .68 : .7), W * (sprawl || arch ? .95 : .9)], [lerp(zf, z1, .5), D * .25, D * (sprawl || arch ? .4 : .58), W * (upright || column ? .74 : .85)], [z1, neckR * .95, neckR * 1.2, neckR * .8])
+    marks.push([zf, D * .29, D * (sprawl || arch ? .46 : lean ? .74 : .78), W * (sprawl || arch ? .95 : .9)], [lerp(zf, z1, .5), D * .25, D * (sprawl || arch ? .42 : .68), W * (upright || column ? .78 : .88)], [z1, neckR * 1.05, neckR * 1.5, neckR * .92])
   }
   const N = 96, table = new Float32Array((N + 1) * 4)
   for (let i = 0; i <= N; i++) {
@@ -43,7 +43,7 @@ export function sculpt(plan, walker, rig) {
     let s = 0; while (s < spine.length - 2 && z > spine[s + 1].z) s++
     table[i * 4] = lerp(spine[s].y, spine[s + 1].y, (z - spine[s].z) / (spine[s + 1].z - spine[s].z))
   }
-  shapes.push([2, 0, 0, 0, 0, 0, 0, 0, 0, D * .3, 0, 0, 0, 0]); info.push({body: true})
+  shapes.push([2, 0, 0, 0, 0, 0, 0, 0, 0, D * .3, 0, 1, 0, 0]); info.push({body: true})
 
   // ---- legs, left side only: the right side is its mirror ----
   const claws = [], legs = walker.legs.filter(l => l.side > 0)
@@ -51,13 +51,14 @@ export function sculpt(plan, walker, rig) {
     const g = l.g, {hip, knee, ankle, ball, tip} = l, T = g.thigh, S = g.shank, B = g.bony, [a, b] = g.bone, id = {leg: walker.legs.indexOf(l)}
     const spineY = g.p.y, o = {...id, limb: true}
     if (upright || column) {
-      const fat = column ? 1.12 : 1, inn = hip.x * .8
+      const fat = column ? 1.05 : 1, inn = hip.x * .8
       if (g.kind === 'hind') {
-        const rump = at(inn * .95, spineY - D * .02, hip.z - D * .1), sit = at(inn * .95, hip.y + D * .02, hip.z - a * (column ? .3 : .42))
-        cone(off(hip, -hip.x * .08, D * .06, 0), knee, T * 1.7 * fat, S * 1.22 * fat, .55, o)            // thigh
+        const mid = plan.pairs > 2 && l.g !== walker.girdles[0], rump = at(inn * .95, Math.min(spineY - D * .02, spineY + D * .2 - T * (mid ? 1.5 : 1.3)), hip.z - D * .1), sit = at(inn * .95, hip.y + D * .02, hip.z - a * (column ? .3 : .42))
+        cone(off(hip, -hip.x * .08, D * .06, 0), knee, T * (column ? 1.42 : 1.6), S * 1.2 * fat, .8, o)            // thigh
         cone(rump, mix(hip, knee, .55), T * 1.45, T * 1.1, .7, o)                                        // glutes
         cone(sit, off(mix(knee, ankle, .16), 0, 0, -S * .55), T * 1.15 * fat, S * .62, .7, o)             // hamstrings, down to the back of the shin
         cone(off(hip, 0, 0, a * .22), off(knee, 0, S * .25, S * .3), T * 1.0, S * .72, .6, o)             // front of the thigh
+        cone(off(knee, -hip.x * .1, T * .5, T * .1), at(inn * .9, spineY - D * .42, hip.z + D * .5), T * .62, T * .5, 1.3, o)   // the fold from the knee to the belly
         cone(knee, ankle, S * 1.06, B * 1.02, .5, o)                                                     // shin
         cone(off(mix(knee, ankle, .08), 0, 0, -S * .45), off(mix(knee, ankle, .58), 0, 0, -B * .42), S * .84, B * .72, .7, o) // calf
         cone(off(mix(knee, ankle, .5), 0, 0, -B * .5), off(ankle, 0, B * .1, -B * .62), B * .5, B * .62, .6, o)              // tendon and heel
@@ -66,13 +67,13 @@ export function sculpt(plan, walker, rig) {
         const blade = at(inn * .92, spineY + D * .12, hip.z - D * .16)
         cone(blade, off(hip, 0, 0, T * .2), T * 1.15, T * 1.4 * fat, .8, o)                               // shoulder blade
         cone(off(hip, 0, 0, T * .15), knee, T * 1.42 * fat, S * 1.12 * fat, .55, o)                       // upper arm
-        cone(off(blade, 0, -D * .18, -D * .1), off(knee, 0, S * .15, -S * .15), T * 1.02, S * .86, .7, o)  // triceps
+        cone(off(blade, 0, -D * .2, -D * .16), off(knee, 0, S * .15, -S * .15), T * 1.08, S * .86, .9, o)  // triceps
         cone(knee, ankle, S * 1.02, B * .98, .5, o)                                                       // forearm
         cone(off(mix(knee, ankle, .06), 0, 0, S * .3), off(mix(knee, ankle, .5), 0, 0, B * .25), S * .82, B * .74, .7, o)
         cone(at(hip.x * .25, hip.y - D * .1, hip.z + T * .8), off(hip, -hip.x * .1, -T * .4, T * .5), T * 1.05, T * 1.0, .8, o) // breast
         egg(ankle, B * 1.18, B * 1.25, B * 1.2, .5, o)                                                    // wrist
       }
-      cone(ankle, off(ball, 0, 0, -B * .1), B * (column ? 1.1 : .94), B * (column ? 1.22 : .9), .5, o)
+      cone(ankle, off(ball, 0, 0, -B * .1), B * (column ? 1.06 : .94), B * (column ? 1.1 : .9), .5, o)
       egg(off(ball, 0, g.sole * .1, 0), B * 1.1, B * 1.0, B * 1.12, .5, o)
     } else if (sprawl) {
       const root = at(hip.x * .45, hip.y + T * .1, hip.z)
@@ -82,10 +83,11 @@ export function sculpt(plan, walker, rig) {
       cone(ankle, ball, B * .95, B * .85, .6, o); egg(off(ball, 0, 0, 0), B * 1.15, g.sole * 1.05, B * 1.15, .6, o)
     } else {
       const root = at(hip.x * .35, hip.y + T * .05, hip.z * .9)
-      cone(root, hip, T * 1.25, T * 1.2, .8, o); cone(hip, mix(hip, knee, .55), T * 1.15, T * .95, .5, o); cone(mix(hip, knee, .55), knee, T * .95, S * .82, .5, o)
-      egg(knee, S * .95, S * .95, S * .95, .5, o)
-      cone(knee, mix(knee, ankle, .4), S * .82, S * .88, .5, o); cone(mix(knee, ankle, .4), ankle, S * .88, B * .8, .5, o); egg(ankle, B * .92, B * .92, B * .92, .5, o)
-      cone(ankle, off(ball, 0, g.sole * .6, 0), B * .8, g.sole * .95, .5, o)
+      cone(root, hip, T * 1.3, T * 1.25, .8, o)
+      const bow = (p, q, k) => { const m = mix(p, q, .5), d = q.clone().sub(p); return m.addScaledVector(at(-d.y * Math.sign(d.x || 1), Math.abs(d.x), 0).normalize(), d.length() * k) }
+      chain(round([hip, bow(hip, knee, .05), knee], 8), Array.from({length: 9}, (_, i) => lerp(T * 1.12, S * .8, i / 8) * (1 + .16 * Math.sin(i / 8 * Math.PI))), T * .5, o); egg(knee, S * 1.02, S * 1.02, S * 1.02, .6, o)
+      chain(round([knee, bow(knee, ankle, .045), ankle], 8), Array.from({length: 9}, (_, i) => lerp(S * .84, B * .82, i / 8) * (1 + .13 * Math.sin(i / 8 * Math.PI))), S * .5, o); egg(ankle, B * 1.05, B * 1.05, B * 1.05, .6, o)
+      cone(ankle, off(ball, 0, g.sole * .6, 0), B * .84, g.sole * .95, .5, o)
     }
     // Toes. They fan out, press flat and end in claws, or there is one hoof.
     const fwd = tip.clone().sub(ball).setY(0).normalize(), out = at(fwd.z, 0, -fwd.x), long = g.toe, toe = {...o, toe: true}
@@ -94,7 +96,7 @@ export function sculpt(plan, walker, rig) {
       cone(off(ball, 0, g.sole * .7, 0), at(ball.x + fwd.x * long * .3, g.sole * .95, ball.z + fwd.z * long * .3), B * .95, B * .92, .5, toe)
       cone(at(ball.x - fwd.x * long * .02, g.sole * .62, ball.z - fwd.z * long * .02), at(ball.x + fwd.x * long * .46, g.sole * .56, ball.z + fwd.z * long * .46), B * 1.06, B * .9, .25, {...toe, horn: true, floor: true})
     } else if (column) {
-      const R = B * 1.32; cone(at(ball.x - fwd.x * R * .25, g.sole * .95, ball.z - fwd.z * R * .25), at(ball.x + fwd.x * R * .28, g.sole * .85, ball.z + fwd.z * R * .28), R, R * .96, .4, {...toe, floor: true})
+      const R = B * 1.2; cone(at(ball.x - fwd.x * R * .25, g.sole * .95, ball.z - fwd.z * R * .25), at(ball.x + fwd.x * R * .28, g.sole * .85, ball.z + fwd.z * R * .28), R, R * .96, .4, {...toe, floor: true})
       for (let i = 0; i < g.toes; i++) { const q = (i - (g.toes - 1) / 2) * .52, d = fwd.clone().multiplyScalar(Math.cos(q)).addScaledVector(out, Math.sin(q)); egg(at(ball.x + d.x * R * 1.14, g.sole * .42, ball.z + d.z * R * 1.14), R * .2, R * .27, R * .2, .14, {...toe, horn: true}) }
     } else {
       const n = g.toes, wide = sprawl ? .62 : n === 2 ? .3 : .42, thin = g.sole * (n > 3 ? .8 : .95)
@@ -112,31 +114,44 @@ export function sculpt(plan, walker, rig) {
   // ---- neck ----
   const neck = walker.neck, n = plan.neck.n, H0 = walker.head.base, dir = walker.head.dir.clone(), up = walker.head.up.clone()
   const skullR = L * head.skull * .5, neckEnd = Math.min(neckR * .82, skullR * .92)
-  const way = round([spine[spine.length - 2].clone().lerp(neck[0], .5), ...neck.map(p => p.clone())], n * 3), thickAt = t => lerp(neckR, neckEnd, Math.pow(clamp(t, 0, 1), .65))
+  const way = round([spine[spine.length - 2].clone().lerp(neck[0], .5), ...neck.map(p => p.clone())], n * 3), thickAt = t => lerp(neckR * (sprawl || arch ? 1.05 : 1.32), neckEnd, Math.pow(clamp(t, 0, 1), .6))
   chain(way, way.map((p, i) => thickAt((i / way.length - .12) / .88)), neckR * .7, {neck: true, sx: .8})
   // Muscle along the nape and the throat.
   chain(way.map((p, i) => { const q = way[Math.min(way.length - 1, i + 1)].clone().sub(way[Math.max(0, i - 1)]).normalize(); return p.clone().add(at(0, q.z, -q.y).multiplyScalar(thickAt(i / way.length) * .42)) }), way.map((p, i) => thickAt(i / way.length) * lerp(.78, .7, i / way.length)), neckR * .5, {neck: true, sx: .72})
-  if (plan.extras.dewlap && !arch) { const m = plan.extras.dewlap * D; for (let i = 0; i < n; i++) cone(off(neck[i], 0, -neckR * (.8 - i / n * .3) - m * .25, neckR * .2), off(neck[i + 1], 0, -neckR * .62 - m * lerp(.3, .1, (i + 1) / n), 0), m * .42, m * .34, 1, {neck: true, sx: .32, soft: true}) }
+  if (plan.extras.dewlap && !arch) { const m = plan.extras.dewlap * D; for (let i = 0; i < n; i++) cone(off(neck[i], 0, -neckR * (.8 - i / n * .3) - m * .25, neckR * .2), off(neck[i + 1], 0, -neckR * .62 - m * lerp(.3, .1, (i + 1) / n), 0), m * .42, m * .34, 1, {neck: true, sx: .42, soft: true}) }
 
   // ---- head, in its own frame: x left, y up, z to the nose, all in lengths of the head ----
   const P = (x, y, z) => at(0, 0, 0).copy(H0).addScaledVector(up, y * L).addScaledVector(dir, z * L).setX(x * L)
   const hs = head.skull, hb = head.broad, sn = head.snout, sw = head.snoutWide / head.snout, face = {head: true}, long = upright || column
-  cone(P(0, .0, .06), P(0, hs * .08, .3), L * hs * .5, L * hs * .47, .5, {...face, sx: hb / hs})                        // skull
-  cone(P(0, hs * .02, .28), P(0, -.05, .84), L * hs * .4, L * sn * .5, .6, {...face, sx: sw * .95})                      // muzzle
-  egg(P(0, -.045, .87), L * sn * .52 * sw, L * sn * .5, L * .12, .5, face)                                              // nose
-  cone(P(0, -hs * .34, .12), P(0, -.05 - sn * .42, .83), L * hs * .2, L * sn * .24, .5, {...face, jaw: true, sx: hb / hs * 1.25}) // lower jaw
-  cone(P(hb * .3, -hs * .2, .1), P(hb * .27, -hs * .3, .36), L * hs * .24, L * hs * .15, .7, face)                       // jaw muscle
-  cone(P(hb * .3, hs * .02, .3), P(sn * sw * .3, -.02, .68), L * hs * .13, L * sn * .17, .7, face)                       // cheekbone
-  if (head.beak) { cone(P(0, -.02, .7), P(0, -.1, 1.02), L * sn * .5, L * sn * .1, .35, {...face, sx: .7, horn: true}); cone(P(0, .0, .6), P(0, -.03, .86), L * sn * .46, L * sn * .3, .4, {...face, sx: .75, horn: true}) }
+  const gapeAt = head.gape, pr = head.profile, bill = head.face === 'bill', broad = head.face === 'broad'
+  const top = z => lerp(hs * .1, -.04, smooth(.2, .9, z)) + pr * Math.sin(Math.PI * clamp((z - .3) / .62, 0, 1))     // bridge of the nose
+  cone(P(0, .0, .06), P(0, hs * .08, .3), L * hs * .48, L * hs * .45, .5, {...face, sx: hb / hs})                       // skull
+  {
+    const z = [.26, .4, .55, .7, .82, .93], end = sn * .5, rad = q => lerp(hs * .4, end, smooth(.2, .82, q)) * (q > .85 ? .8 : 1)
+    const wide = q => lerp(hb / hs, sw, smooth(.3, .72, q)); void wide
+    chain(z.map(q => P(0, top(q) - rad(q) * .12, q)), z.map(q => L * rad(q)), L * hs * .3, {...face, sx: clamp(sw * .82, .55, 1)})
+    if (sw > 1) for (const e of [.5, 1]) cone(P(0, -.0, .42), P(end * (sw - 1) * e, top(.86) - end * .15, bill ? .9 : .84), L * hs * .3, L * end * .92, .8, face) // broad mouths
+  }
+  if (!bill) { egg(P(0, top(.9) - sn * .12, .9), L * sn * .44 * Math.max(1, sw * .92), L * sn * .36, L * .085, .6, face) }  // nose pad
+  chain([P(0, -hs * .36, .1), P(0, -hs * .36, .34), P(0, -.05 - sn * .46, .6), P(0, -.05 - sn * .42, .84)], [L * hs * .19, L * hs * .17, L * sn * .25, L * sn * .2], L * hs * .2, {...face, jaw: true, sx: clamp(hb / hs * 1.1, .8, 1)})
+  if (sw > 1.2) cone(P(hb * .22, -hs * .34, .3), P(sn * .5 * (sw - .8), -.05 - sn * .4, .82), L * hs * .15, L * sn * .2, .8, {...face, jaw: true})
+  cone(P(hb * .3, -hs * .16, .1), P(hb * .29, -hs * .3, .36), L * hs * .22, L * hs * .14, .7, face)                      // jaw muscle
+  cone(P(hb * .24, -hs * .16, .28), P(sn * Math.min(sw, 1.2) * .2, -.045, Math.min(.72, gapeAt + .06)), L * hs * .24, L * sn * .3, 1, face)  // cheek
+  cone(P(hb * .34, hs * .0, .22), P(sn * sw * .34, top(.7) - sn * .22, .68), L * hs * .11, L * sn * .13, .7, face)        // cheekbone
+  cone(P(hb * .36, hs * .3, head.eyeAt - .13), P(hb * .25 + sn * sw * .08, hs * .24 + pr * .3, head.eyeAt + .15), L * lerp(.035, .06, head.brow), L * .022, .6, face) // brow
+  if (head.beak) { cone(P(0, top(.7) - sn * .2, .7), P(0, -.1, 1.02), L * sn * .5, L * sn * .1, .35, {...face, sx: .7, horn: true}); if (sw > 1) for (const e of [.5, 1]) cone(P(0, top(.7) - sn * .2, .7), P(sn * .5 * (sw - 1) * e, -.08, .95), L * sn * .46, L * sn * .22, .4, {...face, horn: true}) }
 
   const x = plan.extras
-  if (x.horns === 'crest') { const t = x.hornLength / L; cone(P(0, hs * .3, .42), P(0, hs * .5 + t * .28, .02 - t * .25), L * .05, L * .05, 1, {...face, sx: .6}); cone(P(0, hs * .3, .12), P(0, hs * .42 + t * .24, -.02 - t * .2), L * .1, L * .07, 1, {...face, sx: .4}) }
+  if (x.horns === 'crest') { // a casque: a keel that rises from the nose and leans back
+    const t = clamp(x.hornLength / L, .35, .8), keel = [[.6, hs * .16 + pr], [.38, hs * .42 + t * .1], [.14, hs * .46 + t * .3], [-.1 - t * .12, hs * .42 + t * .46], [-.26 - t * .28, hs * .3 + t * .52]], foot = [[.6, hs * .1 + pr], [.38, hs * .3], [.16, hs * .36], [.02, hs * .3], [-.06, hs * .2]], R = [.03, .1, .15, .12, .045]
+    for (const u of [0, .34, .67, 1]) chain(keel.map((k, i) => P(0, lerp(foot[i][1], k[1], u), lerp(foot[i][0], k[0], u))), R.map(v => L * v * lerp(1.1, 1, u)), L * .09, {...face, sx: lerp(.5, .3, u)})
+  }
   if (x.ridge === 'knobs') { const zs = z0 + D * .2, n = Math.round(clamp((z1 - zs) / (D * .16), 6, 18)); for (let i = 0; i < n; i++) for (const row of [0, 1, 2]) { const z = lerp(zs, z1 - D * .1, (i + (row & 1) * .5) / n), a = [.0, .55, 1.0][row], k = clamp(Math.round((z - z0) / (z1 - z0) * 96), 0, 96); let s = 0; while (s < spine.length - 2 && z > spine[s + 1].z) s++; const cy = lerp(spine[s].y, spine[s + 1].y, (z - spine[s].z) / (spine[s + 1].z - spine[s].z)), m = D * lerp(.05, .035, row / 2) * r.range(.8, 1.2); void k; egg(at(Math.sin(a) * W * .82, cy + Math.cos(a) * D * .255, z), m, m * .8, m * 1.35, .35, {knob: true}) } }
 
   // ---- tail ----
   const tail = walker.tail
   if (plan.tail.n) {
-    const pts = round([spine[1].clone().lerp(tail[0].p, .6), ...tail.map(q => q.p.clone())], plan.tail.n * 3), f = t => Math.max(tailR * (plan.tail.heavy ? Math.pow(1 - t, .85) * .95 + .05 : lerp(1, .42, t)), H * .007)
+    const pts = round([spine[1].clone().lerp(tail[0].p, .6), ...tail.map(q => q.p.clone())], plan.tail.n * 3), f = t => Math.max(tailR * (plan.tail.heavy ? Math.pow(1 - t, .85) * .95 + .05 : lerp(1, .42, t)), H * (sprawl ? .022 : .012), plan.extras.club ? D * .07 * t : 0)
     chain(pts, pts.map((p, i) => f(clamp((i / (pts.length - 1) - .06) / .94, 0, 1))), tailR * .8, {tail: true, sx: plan.tail.heavy ? .82 : 1})
   }
   if (plan.extras.club) { const t = tail[plan.tail.n].p; egg(t, D * .2, D * .15, D * .24, .4, {tail: true, horn: true}); egg(off(t, D * .13, 0, 0), D * .12, D * .1, D * .13, .4, {tail: true, horn: true}) }
@@ -173,17 +188,18 @@ export function sculpt(plan, walker, rig) {
   }
   // Details cut into the union: mouth, nostrils, lids, ribs, folds.
   const eyes = []
+  const face01 = o => smooth(-.42, -.18, o[2]) * smooth(.85, .6, Math.abs(o[1])) * smooth(1.0, .7, o[0])
   const inHead = (x, y, z, o) => { const ry = y - H0.y, rz = z - H0.z; o[0] = x / L; o[1] = (ry * up.y + rz * up.z) / L; o[2] = (ry * dir.y + rz * dir.z) / L; return o }
   const h3 = [0, 0, 0], ribs = (upright || column) && !lean ? .3 : 1, folds = plan.skin.kind === 'hide' ? 1 : plan.skin.kind === 'smooth' ? .35 : .15
-  const chestZ = plan.pairs === 1 ? z1 * .5 : lerp(first.z, last.z, .68), mouthLine = z => lerp(-hs * .3, -.05 - sn * .2, smooth(.3, .85, z))
-  const nostril = [sn * sw * .3, .0, .925]
+  const chestZ = plan.pairs === 1 ? z1 * .5 : lerp(first.z, last.z, .68), mouthLine = z => lerp(-hs * .33, -.05 - sn * .24, smooth(head.gape - .05, .88, z)) - .02 * smooth(.14, 0, z - head.gape), gape = head.gape
+  const nostril = [sn * sw * (bill ? .2 : .27), top(.86) + sn * (bill ? .16 : .1), bill ? .72 : .9]
   function detail(d, x, y, z) {
     if (Math.abs(d) > H * .05) return d
     inHead(x, y, z, h3); const [hx, hy, hz] = h3
     if (hz > -.15 && Math.abs(hy) < .6 && hx < .7) {
       const e = hy - mouthLine(hz)
-      if (hz > .3) d += L * (head.beak ? .012 : .02) * Math.exp(-((e / .013) ** 2)) * smooth(.34, .46, hz)      // mouth
-      if (!head.beak || hz < .8) d -= L * .012 * Math.exp(-(((Math.abs(e) - .03) / .02) ** 2)) * smooth(.4, .55, hz) // lips
+      d += L * (head.beak ? .01 : .017) * Math.exp(-((e / .011) ** 2)) * smooth(gape - .06, gape + .05, hz)      // mouth
+      if (!head.beak || hz < .8) d -= L * .007 * Math.exp(-(((Math.abs(e) - .026) / .018) ** 2)) * smooth(gape, gape + .12, hz) // lips
       const nx = hx - nostril[0], ny = hy - nostril[1] + .02, nz = hz - nostril[2] + .03, q = (nx * nx + ny * ny * 2.2 + nz * nz * .8) / .0011
       d += L * .034 * Math.exp(-q) - L * .012 * Math.exp(-(((Math.sqrt(q) - 1.7) / .7) ** 2))                    // nostril and its rim
       for (const o of eyes) {
@@ -196,12 +212,14 @@ export function sculpt(plan, walker, rig) {
         const g = Math.max(kk - Math.abs(d - cut), 0) / kk; if (a > -.1) d = Math.max(d, cut) + g * g * kk * .25
         d += o.r * .1 * Math.exp(-(((s / o.r - 1.62) / .12) ** 2)) * smooth(-.4, .5, b + .2) // crease above the lid
       }
-    } else if (z > z0 && z < z1) {
+    }
+    const free = 1 - face01(h3)
+    if (free > 0 && z > z0 && z < z1) {
       const f = clamp((z - z0) / dz, 0, N - .001), j = (f | 0) * 4, cy = table[j], dy = (y - cy) / D, flank = smooth(-.62, -.3, dy) * (1 - smooth(-.02, .2, dy)) * smooth(W * .45, W * .75, x)
       const chest = Math.exp(-(((z - chestZ) / (D * .85)) ** 2))
-      if (flank > 0) d -= D * .0075 * ribs * chest * flank * (.5 + .5 * Math.sin((z + dy * D * .35) / (D * .085) * 2)) // ribs
-      d -= D * .014 * Math.exp(-((x / (D * .035)) ** 2)) * smooth(.12, .22, dy) * (.55 + .45 * Math.sin(z / (D * .1) * 2)) * (plan.stout < .7 ? 1 : .5) // spine
-      if (folds > .3 && !sprawl) d += D * .004 * folds * Math.exp(-(((z - z1 + D * .1) / (D * .3)) ** 2)) * Math.sin(z / (D * .07) + dy * 3.5) * smooth(.15, -.25, dy) // neck folds
+      if (flank > 0) d -= free * D * .0075 * ribs * chest * flank * (.5 + .5 * Math.sin((z + dy * D * .35) / (D * .085) * 2)) // ribs
+      d -= free * D * .011 * Math.exp(-((x / (D * .035)) ** 2)) * smooth(.12, .22, dy) * (.55 + .45 * Math.sin(z / (D * .1) * 2)) * (plan.stout < .7 ? 1 : .5) // spine
+      if (folds > .3 && !sprawl) d += free * D * .004 * folds * Math.exp(-(((z - z1 + D * .1) / (D * .3)) ** 2)) * Math.sin(z / (D * .07) + dy * 3.5) * smooth(.15, -.25, dy) // neck folds
     }
     return d
   }
@@ -226,11 +244,11 @@ export function sculpt(plan, walker, rig) {
     const out = at(.93, 0, 0).addScaledVector(up, long ? .16 : .32).addScaledVector(dir, .3).normalize(), p = P(.0, ey, ez), s = out.clone()
     let t = L * .8; for (let i = 0; i < 80; i++) { const d = field(p.x + s.x * t, p.y + s.y * t, p.z + s.z * t, all, count); if (d < L * .002) break; t -= Math.max(d * .7, L * .001); if (t < 0) break }
     const c = p.clone().addScaledVector(s, Math.max(t, L * .05) - rad * .42), along = dir.clone().addScaledVector(out, -dir.dot(out)).normalize(), eUp = new Vector3().crossVectors(along, out).multiplyScalar(-1); if (eUp.y < 0) eUp.negate()
-    eyes.push({p: c, r: rad, out, up: eUp, along, high: sprawl || arch ? .74 : .66})
+    eyes.push({p: c, r: rad, out, up: eUp, along, high: sprawl || arch ? .66 : .56})
   }
 
   // ---- surface ----
-  const cell = H * (column ? .0105 : sprawl ? .019 : arch ? .0125 : .0102) * (plan.pairs > 2 ? 1.1 : 1), low = at(0, 0, 0), high = at(0, 0, 0)
+  const cell = H * (column ? .0105 : sprawl ? .0165 : arch ? .0125 : .0102) * (plan.pairs > 2 ? 1.1 : 1), low = at(0, 0, 0), high = at(0, 0, 0)
   low.set(0, 1e9, 1e9); high.set(-1e9, -1e9, -1e9)
   for (const c of chains) for (let i = 0; i < c.n; i++) { const [a, b, q] = c.p.subarray(i * 3, i * 3 + 3), R = c.r[i]; high.x = Math.max(high.x, a + R); low.y = Math.min(low.y, b - R); high.y = Math.max(high.y, b + R); low.z = Math.min(low.z, q - R); high.z = Math.max(high.z, q + R) }
   for (const s of shapes) { if (s[0] > 1) continue; const R = s[0] ? 0 : Math.max(s[7], s[8]) * Math.max(1, s[10])
@@ -239,7 +257,7 @@ export function sculpt(plan, walker, rig) {
   low.subScalar(cell * 3); high.addScalar(cell * 3); low.x = 0; low.y = Math.max(low.y, -.03 * H)
   const boxes = []
   { // head: one third of the cell size, a box that holds it
-    const q = [P(0, -.42, -.12), P(0, .5, -.12), P(0, -.42, 1.12), P(0, .5, 1.12)], a = at(0, Math.min(...q.map(v => v.y)), Math.min(...q.map(v => v.z))), b = at(L * Math.max(.62, hb * .95), Math.max(...q.map(v => v.y)), Math.max(...q.map(v => v.z)))
+    const tall = x.horns === 'crest' ? .75 + clamp(x.hornLength / L, .35, .8) * .6 : .5, q = [P(0, -.42, -.12), P(0, tall, -.12 - (tall > .5 ? .5 : 0)), P(0, -.42, 1.12), P(0, tall, 1.12)], a = at(0, Math.min(...q.map(v => v.y)), Math.min(...q.map(v => v.z))), b = at(L * Math.max(.62, hb * .95), Math.max(...q.map(v => v.y)), Math.max(...q.map(v => v.z)))
     boxes.push({low: a, high: b, cell: L * .0085, fine: true})
   }
   if (!arch) for (const l of legs) { const R = l.g.toe * (column ? 1.6 : 1.25) + l.g.bony * 1.5, c = l.ball.clone().add(l.tip).multiplyScalar(.5); boxes.push({low: at(c.x - R, -.03 * H, c.z - R), high: at(c.x + R, l.ball.y + l.g.bony * 1.6, c.z + R), cell: cell * (column ? .62 : sprawl ? .42 : .5), fine: true}) }
@@ -252,7 +270,7 @@ export function sculpt(plan, walker, rig) {
     // Coarse blocks first, then finer ones with only the shapes that reach them.
     const visit = (bx, by, bz, Q, from, m0) => {
       const half = Q * c * .5 * 1.7321, cx = Math.abs(x0 + (bx + Q / 2) * c), cy = y0 + (by + Q / 2) * c, cz = zz + (bz + Q / 2) * c
-      let near = 1e9; for (let q = 0; q < m0; q++) { const d = one(from[q], cx, cy, cz); dist[q] = d; if (d < near) near = d }
+      let near = 1e9; for (let q = 0; q < m0; q++) { let d = one(from[q], cx, cy, cz); if (d > 0) d *= data[from[q] * KEY + 11]; dist[q] = d; if (d < near) near = d }
       if (near > half * 1.35 + H * .045) return
       const list = new Int32Array(m0); let m = 0; for (let q = 0; q < m0; q++) if (dist[q] < Math.max(near, -half) + half * 2.4 + data[from[q] * KEY + 9]) list[m++] = from[q]
       const ex = Math.min(nx, bx + Q), ey = Math.min(ny, by + Q), ez = Math.min(nz, bz + Q), mid = field(cx, cy, cz, list, m)
