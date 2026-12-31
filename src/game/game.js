@@ -87,7 +87,7 @@ export class Game {
 
   say(text, secs, once) { if (once) { if (this.told.has(once)) return; this.told.add(once) } this.hud?.tell(text, secs) }
 
-  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).catch(() => {}) }
+  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).then(() => this.prepare(2)).catch(() => {}) }
   toggleDoor() { this.shut = !this.shut; this.pod.door(!this.shut); this.tool.click?.() }
   atDoor() { const p = this.player.pos, {x, z, heading} = this.home, dx = p.x - (x + Math.sin(heading) * 1.7), dz = p.z - (z + Math.cos(heading) * 1.7); return this.inside > .5 || Math.hypot(dx, dz) < 3.2 }
 
@@ -159,7 +159,7 @@ export class Game {
       // Shapes in the dust, past the window.
       // Lightning deep in the dust while something walks past the window: for a moment it is a black shape.
       this.dark = (this.dark ?? 0) - dt; const across = q => Math.abs((q.w.x - pod.stand.x) * Math.cos(pod.stand.heading) - (q.w.z - pod.stand.z) * Math.sin(pod.stand.heading)), o = this.passers.find(q => across(q) < 5.5)
-      if (!this.eased && this.passers.some(q => q.kind.form === 'giant' && across(q) < 9.5)) { this.eased = true; storm.ease?.(9); if (!this.known.has(this.passers[0].kind) && this.inside > .5) this.say('Something is out there. Scan it through the glass.', 6) }
+      if (!this.eased && this.passers.some(q => q.kind.form === 'giant' && across(q) < 11.5)) { this.eased = true; storm.ease?.(9); if (!this.known.has(this.passers[0].kind) && this.inside > .5) this.say('Something is out there. Scan it through the glass.', 6) }
       if (o && this.dark <= 0) { const {heading: h} = pod.stand, w = o.a.walker; this.dark = this.r.range(2.2, 3.4); storm.flash?.(1, w.x + Math.sin(h) * 20, w.z + Math.cos(h) * 20) }
       if (this.passed > 9 && this.lastShape !== this.storms) { this.lastShape = this.storms; this.pass(); this.eased = false }
     } else if (storm.phase === 'passing' && this.sky?.stay && thick < .5) this.sky = null
@@ -177,7 +177,7 @@ export class Game {
   }
   pass() {
     const list = this.storms === 1 ? ['giant'] : this.storms === 2 ? ['giant', 'strand'] : ['runner', 'giant'], {stand} = this.pod, s = Math.sin(stand.heading), c = Math.cos(stand.heading)
-    list.forEach((form, i) => { const k = this.valley.species.find(x => x.form === form), far = form === 'giant' ? 11.5 : 7, side = i % 2 ? -1 : 1, off = form === 'giant' ? 19 : 15, x = stand.x + s * far + c * off * side, z = stand.z + c * far - s * off * side, heading = Math.atan2(-c * side, s * side); const a = this.born(k, {x, z, heading}); if (a) this.passers.push({a, w: a.walker, kind: k, do: 'pass', fear: 0, heading}) })
+    list.forEach((form, i) => { const k = this.valley.species.find(x => x.form === form), far = form === 'giant' ? 14.5 : 7, side = i % 2 ? -1 : 1, off = form === 'giant' ? 20 : 15, x = stand.x + s * far + c * off * side, z = stand.z + c * far - s * off * side, heading = Math.atan2(-c * side, s * side); const a = this.born(k, {x, z, heading}); if (a) this.passers.push({a, w: a.walker, kind: k, do: 'pass', fear: 0, heading}) })
   }
 
   // The page is drawn at the start of the next step, in calm light: what the storm does to the light comes after it.

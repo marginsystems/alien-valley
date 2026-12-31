@@ -21,7 +21,7 @@ const renderer = new T.WebGLRenderer({canvas, antialias: true, preserveDrawingBu
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(64, 1, .03, 4000)
 let sharp = film ? +(ask.get('dpr') ?? 1) : Math.min(devicePixelRatio, touch ? 1.25 : 1.5)
-function size() { renderer.setPixelRatio(sharp); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect > 1 ? 64 : 74; camera.updateProjectionMatrix() }
+function size() { renderer.setPixelRatio(sharp); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect > 1 ? 64 : 74; camera.updateProjectionMatrix(); document.documentElement.style.setProperty('--zoom', clamp(Math.min(innerHeight / 820, innerWidth / 1300), 1, 1.6).toFixed(3)) }
 addEventListener('resize', size); size()
 
 let number = Math.max(1, +(ask.get('valley') ?? 1) | 0)

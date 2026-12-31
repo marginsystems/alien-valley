@@ -38,3 +38,4 @@ body.film #veil, body.film #title { display: none }
 #line { position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; rotate: -90deg; overflow: visible }
 #line circle { fill: none; stroke: rgba(20, 14, 8, .34); stroke-width: 2.5 }
 #line circle:last-child { stroke: rgb(255, 244, 226); stroke-dasharray: 100; stroke-dashoffset: 100 }
+#tag, #low, #news, #found, #pod, .row, #title #keysline { zoom: var(--zoom, 1) }
