@@ -21,24 +21,25 @@ vec4 cells(vec2 p, vec2 period, float loose, float salt) {
 }`
 
 const reliefs = {
-  // Elephant and rhino: cushions between grooves, finer grooves on the cushions, and long wrinkles that
-  // cross them on both diagonals. The same turned by a quarter, so it needs no direction.
+  // Elephant and rhino: a net of narrow grooves around flat cushions, finer nets on the cushions, and long
+  // wrinkles that wander across. Many borders are missing, so the net never looks like a honeycomb.
   hide: {across: 20, steep: 150, body: /* glsl */`
+    float groove(float d, float w) { d /= w; return 1. / (1. + d * d * (1. + d * d)); }
     float relief(vec2 uv) {
-      vec2 p = uv * 20.; p += .42 * vec2(perlin(uv * 10., vec2(10.), 1.), perlin(uv * 10., vec2(10.), 2.)) + .16 * vec2(perlin(uv * 34., vec2(34.), 3.), perlin(uv * 34., vec2(34.), 4.));
-      float strong = .5 + .5 * perlin(uv * 5., vec2(5.), 5.), other = .5 + .5 * perlin(uv * 7., vec2(7.), 6.);
-      vec4 a = cells(p, vec2(20.), .9, 11.), b = cells(p * 2.6 + .3 * a.zw, vec2(52.), .95, 12.), c = cells(p * 6.4, vec2(128.), .9, 13.);
-      float cushion = pow(smoothstep(-.02, .42, a.y), .55), small = pow(smoothstep(-.02, .4, b.y), .6), grit = 1. - smoothstep(.0, .75, c.x);
-      float lines = 0.;
-      for (int k = 0; k < 2; k++) {
-        float s = k == 0 ? 1. : -1., q = (uv.x + s * uv.y) * 9. + .55 * perlin(uv * 6., vec2(6.), 20. + float(k)) + .14 * perlin(uv * 22., vec2(22.), 22. + float(k));
-        float d = abs(fract(q) - .5) * 2., gate = smoothstep(-.15, .35, perlin(uv * 8., vec2(8.), 24. + float(k)));
-        lines = max(lines, (1. - smoothstep(0., .13, 1. - d)) * gate);
-        q = (uv.x + s * uv.y) * 23. + .6 * perlin(uv * 13., vec2(13.), 26. + float(k)); d = abs(fract(q) - .5) * 2.; gate = smoothstep(.0, .5, perlin(uv * 12., vec2(12.), 28. + float(k)));
-        lines = max(lines, .55 * (1. - smoothstep(0., .22, 1. - d)) * gate);
+      vec2 q1 = vec2(perlin(uv * 9., vec2(9.), 1.), perlin(uv * 9., vec2(9.), 2.)), q2 = vec2(perlin(uv * 31., vec2(31.), 3.), perlin(uv * 31., vec2(31.), 4.)), q3 = vec2(perlin(uv * 90., vec2(90.), 7.), perlin(uv * 90., vec2(90.), 8.));
+      vec2 p = uv + .030 * q1 + .0085 * q2 + .0016 * q3;
+      float strong = smoothstep(-.5, .5, perlin(uv * 5., vec2(5.), 5.)), other = smoothstep(-.45, .5, perlin(uv * 7., vec2(7.), 6.));
+      vec4 a = cells(p * 22., vec2(22.), .95, 11.), b = cells(p * 53. + .3 * a.zw, vec2(53.), .95, 12.), c = cells(p * 128., vec2(128.), .95, 13.);
+      float ga = mix(.25, 1., smoothstep(-.35, .3, perlin(p * 24., vec2(24.), 14.))) * mix(.55, 1., strong), gb = mix(.12, 1., smoothstep(-.2, .4, perlin(p * 40., vec2(40.), 15.))) * mix(.45, 1., other);
+      float h = -.46 * ga * groove(a.y, .05) - .2 * ga * groove(a.y, .19) - .25 * gb * groove(b.y, .085) - .1 * gb * groove(b.y, .26) - .07 * groove(c.y, .16) * mix(.4, 1., other);
+      // Long wrinkles, where slow noise crosses zero.
+      for (int k = 0; k < 3; k++) {
+        float f = float(k), n = k == 0 ? 5. : k == 1 ? 8. : 13., v = perlin(p * n + .07 * q2, vec2(n), 20. + f), g = length(vec2(perlin(p * n + .07 * q2 + vec2(.02, 0.), vec2(n), 20. + f), perlin(p * n + .07 * q2 + vec2(0., .02), vec2(n), 20. + f)) - v) / .02;
+        float d = abs(v) / max(g, .35) / n, there = smoothstep(-.1, .35, perlin(uv * (n + 2.), vec2(n + 2.), 24. + f)); // in tiles
+        h -= there * (k == 0 ? .5 : k == 1 ? .4 : .3) * (.7 * groove(d, .0026) + .3 * groove(d, .010));
       }
-      float h = .16 + .44 * cushion * mix(.55, 1., strong) + .2 * small * mix(.4, 1., other) + .07 * grit * small + .1 * (a.z - .5) * cushion + .07 * perlin(uv * 9., vec2(9.), 30.);
-      return clamp(h - .4 * lines * (.5 + .5 * strong), 0., 1.);
+      h += .10 * (a.z - .5) * smoothstep(0., .3, a.y) + .05 * (b.z - .5) * smoothstep(0., .3, b.y) + .08 * perlin(uv * 11., vec2(11.), 30.) + .035 * perlin(uv * 160., vec2(160.), 31.);
+      return clamp(.86 + h, 0., 1.);
     }`},
   // Toad: warts of many sizes, each with a pore, on skin made of fine grains with thin lines between them.
   smooth: {across: 24, steep: 130, body: /* glsl */`
