@@ -1,1 +1,1 @@
-{"gallop":{"secs":2.6,"cast":[{"seed":5,"form":"runner","x":-13,"z":-38.5,"heading":1.1,"pace":"top"}],"camera":{"side":[0.95,1.7],"far":[3.6,3],"up":0.06,"fov":24,"even":true}}}
+{"gallop":{"secs":2.1,"cast":[{"seed":5,"form":"runner","x":-13,"z":-38.5,"heading":1.1,"pace":"top"}],"camera":{"side":[0.95,1.7],"far":[3.6,3],"up":0.06,"fov":24,"even":true}},"first":{"secs":1,"cast":[{"seed":12,"form":"strider","x":-35.5,"z":-8.5,"heading":1.1,"pace":"walk"}],"camera":{"side":[0.7,1.25],"far":[3,3.3],"up":[0.02,0.1],"fov":30}}}
