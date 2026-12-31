@@ -5,8 +5,6 @@ import { createWorld } from '../../src/world/index.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 document.body.append(renderer.domElement);
-renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
@@ -15,7 +13,8 @@ const size = (w, h) => { renderer.setPixelRatio(1); renderer.setSize(w, h); came
 size(innerWidth, innerHeight);
 
 const began = performance.now();
-const world = await createWorld({ renderer, scene, camera });
+const ask = new URLSearchParams(location.search);
+const world = await createWorld({ renderer, scene, camera, quality: +(ask.get("quality") ?? 2) });
 const props = new THREE.Group();
 const grey = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: .8 });
 const ball = new THREE.Mesh(new THREE.SphereGeometry(.25, 48, 32), grey), post = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 2, 24), grey);
@@ -35,8 +34,8 @@ window.shoot = (o, w = 960, h = 540) => {
   const lift = p => new THREE.Vector3(p[0], world.ground.height(p[0], p[2]) + p[1], p[2]);
   camera.fov = o.fov ?? 40; camera.updateProjectionMatrix();
   camera.position.copy(lift(o.from)); camera.lookAt(lift(o.to));
-  renderer.toneMapping = { agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping }[o.tone ?? 'agx'];
-  renderer.toneMappingExposure = o.exposure ?? 1;
+  renderer.toneMapping = { agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping }[o.tone ?? 'aces'];
+  renderer.toneMappingExposure = o.exposure ?? .85;
   props.visible = !!o.props;
   if (o.props) put(...o.props); else focus.copy(lift([o.to[0], .5, o.to[2]]));
   for (const s of o.steps ?? []) { world.step({ ...s, y: world.ground.height(s.x, s.z) }); if (s.wait) world.update(s.wait, camera, focus, o.radius ?? 3); }
@@ -45,6 +44,18 @@ window.shoot = (o, w = 960, h = 540) => {
   renderer.render(scene, camera);
   const picture = renderer.domElement.toDataURL('image/jpeg', .9);
   return { picture, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+};
+// Milliseconds a picture takes on the graphics card, over many pictures. `without` leaves parts out, to see what each costs.
+window.time = (o, w, h, frames = 120, without = []) => {
+  window.shoot({ ...o, steps: [] }, w, h);
+  const gl = renderer.getContext(), dot = new Uint8Array(4), parts = scene.children.filter(c => without.includes(c.name) && c.name !== 'sun');
+  for (const p of parts) p.visible = false;
+  world.sun.light.castShadow = !without.includes('sun');
+  const go = n => { for (let i = 0; i < n; i++) { if (!without.includes('update')) world.update(1 / 60, camera, focus, o.radius ?? 3); for (const p of parts) p.visible = false; renderer.render(scene, camera); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); };
+  go(20); const t = performance.now(); go(frames); const ms = (performance.now() - t) / frames;
+  for (const p of parts) p.visible = true;
+  world.sun.light.castShadow = true;
+  return { ms, calls: renderer.info.render.calls / (frames + 21), triangles: renderer.info.render.triangles / (frames + 21) };
 };
 window.world = world;
 window.ready = `loaded in ${((performance.now() - began) / 1000).toFixed(1)} s`;
