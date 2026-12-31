@@ -210,7 +210,10 @@ export function fitBody({position, normal, index, tone, part, grain}, skin, {sca
   const face = mesh.face = new Float32Array(count)
   if (skin.face) {
     let nose = -1; for (let i = 0; i < count; i++) if (mesh.horn[i] < .5 && Math.abs(mesh.position[i * 3]) < skin.face * .12 && (nose < 0 || mesh.position[i * 3 + 2] > mesh.position[nose * 3 + 2])) nose = i
-    if (nose >= 0) for (let i = 0; i < count; i++) if (mesh.horn[i] < .5) face[i] = 1 - smooth(.35, 1.15, Math.hypot(mesh.position[i * 3] - mesh.position[nose * 3], mesh.position[i * 3 + 1] - mesh.position[nose * 3 + 1], mesh.position[i * 3 + 2] - mesh.position[nose * 3 + 2]) / skin.face)
+    if (nose >= 0) for (let i = 0; i < count; i++) {
+      const x = mesh.position[i * 3] - mesh.position[nose * 3], y = mesh.position[i * 3 + 1] - mesh.position[nose * 3 + 1], z = mesh.position[i * 3 + 2] - mesh.position[nose * 3 + 2]
+      if (mesh.horn[i] < .5 && x * x + y * y + z * z < (skin.face * 1.16) ** 2) face[i] = 1 - smooth(.35, 1.15, Math.hypot(x, y, z) / skin.face) // further away it is nothing
+    }
   }
 
   const limb = skin.leg ? limbs(mesh, skin.leg, start, near) : null
