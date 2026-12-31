@@ -35,7 +35,7 @@ export class Game {
   // Its shader is made ready in the background, long before anybody sees it.
   meet(g) {
     if (!this.renderer) return; const a = new Creature(g, {ground: this.ground, scene: new T.Group(), place: {x: 0, z: 0, heading: 0}, skin: this.make.skin({plan: g.plan, twin: g.base})}); a.wear.keep = true
-    g.trial = a; return this.renderer.compileAsync(a.group, this.camera, this.scene).catch(() => {}) // kept: a shader nobody uses is thrown away and built again
+    g.trial = a; a.skin.ready?.(a.mesh.geometry); return this.renderer.compileAsync(a.group, this.camera, this.scene).catch(() => {}) // kept: a shader nobody uses is thrown away and built again
   }
   async prepare(wave) { const s = this.valley.species.filter(s => s.wave === wave), jobs = s.map(k => this.body(k)); for (const k of s) if (k.young) jobs.push(this.body(k, true)); await Promise.all(jobs) }
   born(kind, at, {young = false, herd} = {}) {
@@ -205,7 +205,7 @@ export class Game {
     tool.show(state); tool.update(dt, {speed: p.speed, crouch: p.crouch, turn: {x: (want?.turnX ?? 0) / Math.max(dt, 1e-3), y: (want?.turnY ?? 0) / Math.max(dt, 1e-3)}, raise: clamp(s.raise, 0, 1.1), storm: this.exposed ?? 0})
     if (!hud) return
     const play = this.state === 'play' && !this.resting, hold = hud.touch ? 'Hold Scan' : 'Hold the left button'
-    hud.all.set(play && !this.reading && this.black < .5); hud.title.set(this.state === 'title' && this.ready); hud.end.set(this.state === 'end' && this.time - this.took > 2.2); hud.guide.set(this.reading && play); hud.pads.set(play && hud.touch)
+    hud.all.set(play && !this.reading && this.black < .5); hud.title.set(this.state === 'title' && this.ready); hud.end.set(this.state === 'end' && this.time - this.took > 2.2); hud.guide.set(this.reading && play); hud.pads.set(play && hud.touch && !this.reading)
     if (this.reading) hud.book(this.valley.species, this.found, this.stored, facts)
     if (t !== this.aimed) { this.aimed = t; this.aimedFor = 0 } this.aimedFor += dt
     hud.aim(t && play && !this.reading && !(known && this.aimedFor > 2.6) ? {quiet: s.on, key: k.form + (known ? '+' : ''), name: known ? k.name : `Unknown, ${words(k.plan.legs).toLowerCase()} legs`, line: known ? 'In your guide' : s.close ? hold + ' to scan' : `${Math.round(s.far)} m, get closer`, share: known ? 0 : s.share, close: s.close && !known} : null)
