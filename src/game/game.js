@@ -150,6 +150,9 @@ export class Game {
       this.passed += dt
       if (!this.swapped && thick > .85 && this.passed > 3) { const w = Math.min(2, this.storms), ready = this.valley.species.filter(s => s.wave === w).every(s => this.grown.get(s.form)?.ready && (!s.young || this.grown.get(s.form + ' young')?.ready)); if (ready) { this.swapped = true; this.wave = w; this.empty(); this.populate(w); this.sky = {stay: true}; this.world.clear() } }
       // Shapes in the dust, past the window.
+      // Lightning deep in the dust while something walks past the window: for a moment it is a black shape.
+      this.dark = (this.dark ?? 0) - dt; const o = this.passers.find(q => Math.abs((q.a.walker.x - pod.stand.x) * Math.cos(pod.stand.heading) - (q.a.walker.z - pod.stand.z) * Math.sin(pod.stand.heading)) < 5)
+      if (o && this.dark <= 0) { const {heading: h} = pod.stand, w = o.a.walker; this.dark = this.r.range(2.2, 3.4); storm.flash?.(1, w.x + Math.sin(h) * 20, w.z + Math.cos(h) * 20) }
       if (this.passed > 9 && this.lastShape !== this.storms) { this.lastShape = this.storms; this.pass() }
     } else if (storm.phase === 'passing' && this.sky?.stay && thick < .5) this.sky = null
     else if (this.passers.length && storm.phase === 'calm') { for (const w of this.passers) w.a.dispose(); this.passers = [] }
