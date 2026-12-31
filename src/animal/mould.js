@@ -72,15 +72,15 @@ export function mould(plan, walker, f) {
             const e = clamp(k, 0, 1), grow = lerp(1, read(crest.round) / rim, smooth(.05, .95, k)), move = r * (grow - 1) * on; b = (h[1] - crest.y) / r * move; c = (h[2] - crest.z) / r * move
             // Thick where it leaves the skull, a blade at the rim, with folds that fan out from the base.
             const slim = 1 - .66 * on * smooth(.1, .97, k), fan = q * crest.step * 21 + 1.1 * Math.sin(q * crest.step * 5.3) + .6 * e, rib = Math.sin(fan), fold = (rib > 0 ? rib : rib * .7) * smooth(.08, .4, k) * smooth(1.02, .72, k) * on * smooth(-.02, .3, (crest.tip - q) * crest.step)
-            a = h[0] * (slim - 1) * smooth(.22, .1, h[0]) + .013 * fold * smooth(0, .03, h[0]); shade = Math.max(shade, .7 * smooth(.1, -.9, rib) * smooth(.04, .3, k) * on); thin = .75 * smooth(.5, 1, k) * on
+            a = h[0] * (slim - 1) * smooth(.22, .1, h[0]) + .019 * fold * smooth(0, .03, h[0]); shade = Math.max(shade, .7 * smooth(.1, -.9, rib) * smooth(.04, .3, k) * on); thin = .75 * smooth(.5, 1, k) * on
           }
         }
         if (horn) {
-          // The skin climbs up the horn in a cuff with a few rings.
+          // The skin climbs up the horn in a cuff with a few rings, up to the same height all round.
           const px = h[0] - horn.p[0], py = h[1] - horn.p[1], pz = h[2] - horn.p[2], s = px * horn.d[0] + py * horn.d[1] + pz * horn.d[2], far = Math.hypot(px - horn.d[0] * s, py - horn.d[1] * s, pz - horn.d[2] * s) / horn.r
           if (far < 5 && Math.abs(s) < .3) {
             let free = room; for (const e of f.eyes) free *= smooth(1.4, 2.4, Math.hypot(x - e.p.x, y - e.p.y, z - e.p.z) / e.r)
-            const out = Math.max(0, far - 1.02), lift = collar * horn.r * free * smooth(.3, .2, Math.abs(s)) * (1.35 * bell(out * 1.05) + .07 * Math.cos(out * 7) * bell(out * out * .7) * smooth(0, .4, out))
+            const out = Math.max(0, far - 1.02), lift = collar * free * smooth(.3, .2, Math.abs(s)) * (clamp(.045 - s, 0, .13) * bell(out * .95) + .07 * horn.r * Math.cos(out * 7) * bell(out * out * .7) * smooth(0, .4, out))
             a += horn.d[0] * lift; b += horn.d[1] * lift; c += horn.d[2] * lift; shade = Math.max(shade, .35 * collar * free * bell(out * 2))
           }
         }
