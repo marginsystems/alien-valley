@@ -2,6 +2,7 @@
 // into the next coarser shape before it is swapped, so nothing pops. The light and the look come per pixel from
 // maps, not from the mesh, so they do not change with distance either.
 import * as THREE from 'three';
+import { sent } from '../animal/thrift.js';
 import { HAZE, HEIGHT, LAND, NOISE, SKY } from './glsl.js';
 import { layers, pixels, surface } from './load.js';
 import { PRINTS } from './prints.js';
@@ -48,7 +49,7 @@ export async function loadLand(at, ground, { fine: anisotropy, texture }) {
   return {
     sunNear, sunFar,
     uHeightNear: { value: height(new THREE.DataTexture(A.data, A.n, A.n, THREE.RedFormat, THREE.FloatType)) },
-    uHeightFar: { value: height(new THREE.DataArrayTexture(heightFar, B.n, B.n, 3)) },
+    uHeightFar: { value: sent(height(new THREE.DataArrayTexture(heightFar, B.n, B.n, 3))) },
     uLandNear: { value: surface(new THREE.DataTexture(nearMap, A.n, A.n), { anisotropy: Math.min(8, anisotropy) }) },
     uLandFar: { value: surface(new THREE.DataArrayTexture(farMap, B.n, B.n, 3), { anisotropy: Math.min(8, anisotropy) }) },
     uCover: { value: layers(cover, { anisotropy: 4 }) },
