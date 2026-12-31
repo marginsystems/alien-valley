@@ -3,10 +3,10 @@
 import {Vector3} from 'three'
 import {lerp, smooth, clamp} from '../animal/random.js'
 import {towards, clear} from '../animal/pilot.js'
+import {list as shots} from './shots.js'
 
 const STEP = 1 / 60
-// `from` and `to` are where the first animal is at the start and the end of the shot, speed is a pace or metres per second.
-export const shots = {}
+
 
 export class Reel {
   constructor(film) { this.film = film; this.at = new Vector3(); this.names = Object.keys(shots) }
