@@ -1,5 +1,6 @@
 // Where the pictures are taken from, in the pod's frame (door +Z, left +X). `soil`: y counts from the ground there.
 const scan = {mode: 'scan', name: 'Ridge grazer', share: .62, far: 7.4, legs: 4, height: 1.3}
+const stored = {mode: 'done', name: 'Nokzanrus', far: 11, legs: 6, height: 2.1, note: 'Stored'}
 export const VIEWS = {
   far: {from: [7.5, 1.7, 13], to: [0, 1.4, 0], soil: true, fov: 60, open: 1},
   far_shut: {from: [-9, 1.7, 12], to: [0, 1.4, 0], soil: true, fov: 60, open: 0},
@@ -31,6 +32,15 @@ export const VIEWS = {
   gale_turn: {from: [0, 2.5, -.62], to: [.12, 2.2, 3], fov: 64, open: 0, real: 19},
   gale_near: {from: [2.5, 1.7, 8], to: [0, 2.2, 0], soil: true, fov: 64, open: 1, real: 16},
   gale_far: {from: [6, 1.7, 19], to: [0, 2.6, 0], soil: true, fov: 64, open: 1, real: 18},
+  skin: {from: [2.75, 2.1, 1.9], to: [1.2, 2.0, .9], fov: 64, open: 0},
+  sill_near: {from: [.35, 2.45, 2.9], to: [-.1, 1.0, 1.2], fov: 64, open: 1},
+  half: {from: [2.6, 1.7, 5.2], to: [0, 1.9, 1.0], soil: true, fov: 64, open: .45},
+  store: {from: [-.25, 2.5, .25], to: [-1.2, 1.75, -.35], fov: 64, open: 0},
+  up: {from: [0, 2.5, -.3], to: [.3, 3.0, .6], fov: 64, open: 0},
   sixty: {from: [28, 1.7, 53], to: [0, 1.4, 0], soil: true, fov: 64, open: 1},
   low_in: {from: [0, 2.5, -.3], to: [0, 2.0, -3], fov: 65, open: 0, hand: {raise: 0}, show: {mode: 'warn', far: 3}}
 }
+// The scanner's display at eight headings to the sun, 0 looks towards it.
+for (let a = 0; a < 360; a += 45) VIEWS[`sun${a}`] = {from: [2, 1.7, 9], to: [0, 0, 0], about: a, soil: true, fov: 64, open: 1, hand: {raise: 1}, show: stored, radius: 9}
+for (const [n, about, nod] of [['sun165', 165, -.05], ['sun195', 195, -.05], ['sun180_down', 180, -.35], ['sun180_up', 180, .2]]) VIEWS[n] = {...VIEWS.sun180, about, nod}
+VIEWS.sun0_low = {...VIEWS.sun0, hand: {raise: 0}}

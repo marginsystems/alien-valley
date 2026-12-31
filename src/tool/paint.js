@@ -8,12 +8,9 @@ import {looks, splitShadow} from '../pod/paint.js'
 
 const pars = /* glsl */`
 uniform sampler2D uGrain, uBake, uSheet; uniform vec3 uSunIn; uniform float uGlow; uniform highp sampler2DShadow uOwn; uniform mat4 uOwnMatrix, uHand; uniform float uOwnTexel, uReach, uDust, uLit, uLampK; uniform vec4 uLook[18]; uniform float uWear[18];
-uniform vec3 sunDirection, sunColor, skyColor, groundColor, uWin, uWinAt, uRoom; varying vec3 vPod, vPodN, vLand; varying vec2 vGrainUv, vBakeUv; varying vec4 vTag;
+uniform vec3 sunDirection, sunColor, skyColor, groundColor, uWin, uWinAt, uRoom, uBulbIn, uBulbAt; varying vec3 vPod, vPodN, vLand; varying vec2 vGrainUv, vBakeUv; varying vec4 vTag;
 #ifndef GLOVE
   flat varying float vMat;
-#endif
-#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-  uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
 #endif
 vec2 tlOpen; float pdRough, pdMetal, pdShade = 1., tlRubber, tlStrap; vec3 tlGlow = vec3(0.);
 float pdOwn(vec3 at, vec3 n) {
@@ -28,18 +25,17 @@ bool tlIs(int m) { return int(vMat + .5) == m; }
 float tlWeave(vec2 q) { vec2 c = floor(q), f = fract(q) - .5; float over = step(.5, fract((c.x + c.y) * .5)); return mix((1. - 3.4 * f.x * f.x) * (.8 + .2 * cos(6.2832 * f.y)), (1. - 3.4 * f.y * f.y) * (.8 + .2 * cos(6.2832 * f.x)), over); }
 vec2 tlFlat(vec3 p) { vec3 n = abs(vPodN); return n.z > n.x && n.z > n.y ? p.xy : n.x > n.y ? p.zy : p.xz; }
 float tlHeight(vec3 p, vec2 u) {
+  float h = 0.;
   #ifdef GLOVE
     vec2 q = tlFlat(p); vec4 g = texture(uGrain, q * 11.); float cloth = .00016 * tlWeave(q * vec2(1150., 1150.)) + g.r * .0011 + g.g * .00022, rubber = .00010 * texture(uGrain, q * 34.).g + .00012 * smoothstep(.3, .6, cos(q.x * 1800.) * cos(q.y * 1800.)), strap = .00022 * tlWeave(q * vec2(620., 900.));
-    return mix(mix(cloth, rubber, tlRubber), strap, tlStrap);
-  #else
-    #ifdef LCD
-      return 0.;
-    #endif
-    if (tlIs(${M.rubber})) return .00006 * texture(uGrain, u * 40.).g + .00005 * texture(uGrain, u * 9.).r;
-    if (tlIs(${M.plastic})) return .000045 * texture(uGrain, u * 60.).g; // the fine grain of moulded plastic
-    if (tlIs(${M.metal})) return -.00004 * texture(uGrain, u * 9.).b;
-    return .000028 * texture(uGrain, u * 46.).g + .00006 * texture(uGrain, u * 12.).r - .00003 * texture(uGrain, u * 6.).b;
+    h = mix(mix(cloth, rubber, tlRubber), strap, tlStrap);
+  #elif !defined(LCD)
+    if (tlIs(${M.rubber})) h = .00006 * texture(uGrain, u * 40.).g + .00005 * texture(uGrain, u * 9.).r;
+    else if (tlIs(${M.plastic})) h = .000045 * texture(uGrain, u * 60.).g; // the fine grain of moulded plastic
+    else if (tlIs(${M.metal})) h = -.00004 * texture(uGrain, u * 9.).b;
+    else h = .000028 * texture(uGrain, u * 46.).g + .00006 * texture(uGrain, u * 12.).r - .00003 * texture(uGrain, u * 6.).b;
   #endif
+  return h;
 }
 `
 const surface = /* glsl */`
@@ -55,7 +51,7 @@ const surface = /* glsl */`
     c = mix(mix(cloth, rubber, tlRubber), strap, tlStrap); pdRough = mix(mix(.96, .68 + .2 * g2.g, tlRubber), .9, tlStrap); pdMetal = 0.; thin = .5 * g1.r + .5 * g2.r; d = .16 * smoothstep(.2, .9, vPodN.y) + .5 * (1. - smoothstep(.15, .6, ao)) + .06;
   #elif defined(LCD)
     // Liquid crystal under a scratched window, with a weak lamp behind.
-    vec4 g1 = texture(uGrain, vBakeUv * vec2(.33, .22)), g2 = texture(uGrain, vBakeUv * vec2(1.4, .93) + .3); vec3 sheet = texture(uSheet, vBakeUv).rgb; tlOpen = vec2(.40, .26); float ao = .66; c = sheet * .62; tlGlow = sheet * uGlow; pdRough = .16 + .20 * smoothstep(.3, .8, g1.r) + .3 * g2.b; pdMetal = 0.; thin = .5 * g1.r + .5 * g2.r; vec2 e = min(vBakeUv, 1. - vBakeUv); d = .10 + .35 * (1. - smoothstep(0., .07, min(e.x * 1.5, e.y))) + .12 * g2.b;
+    vec4 g1 = texture(uGrain, vBakeUv * vec2(.33, .22)), g2 = texture(uGrain, vBakeUv * vec2(1.4, .93) + .3); vec3 sheet = texture(uSheet, vBakeUv).rgb; tlOpen = vec2(.40, .26); float ao = .66; c = sheet * .62; tlGlow = sheet * uGlow; pdRough = .16 + .20 * smoothstep(.3, .8, g1.r) + .3 * g2.b; pdMetal = 0.; thin = .5 * g1.r + .5 * g2.r; vec2 e = min(vBakeUv, 1. - vBakeUv); d = .07 + .35 * (1. - smoothstep(0., .07, min(e.x * 1.5, e.y))) + .12 * g2.b;
   #else
     int m = int(vMat + .5); vec4 look = uLook[m]; float wear = uWear[m], edge = vTag.x; tlOpen = texture(uBake, vBakeUv).rg; tlOpen *= tlOpen * tlOpen; float ao = clamp(tlOpen.x + tlOpen.y, 0., 1.); vec2 u = vGrainUv;
     vec4 g1 = texture(uGrain, u * 5.), g2 = texture(uGrain, u * 21. + .3), g3 = texture(uGrain, u * 70.); c = look.rgb * (.86 + .28 * vTag.y); pdRough = look.a; pdMetal = 0.; thin = .5 * g1.r + .5 * g2.r;
@@ -76,18 +72,28 @@ const surface = /* glsl */`
   diffuseColor.rgb = c;
 }
 `
+// The display is read at every heading. Sun on it may brighten the sheet up to a point, and what its window mirrors stays
+// a hint of the sheet's own brightness: so the dark letters keep their contrast.
+const readable = /* glsl */`
+#ifdef LCD
+{
+  const vec3 Y = vec3(.2126, .7152, .0722); float falls = dot(totalDiffuse, Y) / max(dot(diffuseColor.rgb, Y), .004), paper = max(falls * .30, 1e-4), most = .62, k = most * (1. - exp(-paper / most)) / paper;
+  totalDiffuse *= k; float hint = .15 * (paper * k + uGlow * .4) + .003, shine = max(dot(totalSpecular, Y), 1e-5); totalSpecular *= hint * (1. - exp(-shine / hint)) / shine;
+}
+#endif
+`
 const lights = /* glsl */`
 {
   vec3 wn = transformNormalByInverseViewMatrix(normal, viewMatrix), wv = transformDirectionByInverseViewMatrix(geometryViewDir, viewMatrix), wr = reflect(-wv, wn); float ao = clamp(tlOpen.x + tlOpen.y, 0., 1.), nv = saturate(dot(geometryNormal, geometryViewDir)), so = computeSpecularOcclusion(nv, ao, material.roughness);
   iblIrradiance += getIBLIrradiance(geometryNormal) * ao * uLit; radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * so * uLit;
   // In the pod: a window on one side, a lamp above, the dim room around.
-  float w = saturate(dot(wn, uWinAt) * .62 + .38), up = saturate(wn.y * .6 + .4); vec3 E = uWin * w * w + uRoom * up; iblIrradiance += PI * E * ao;
-  float k = material.roughness * material.roughness, sharp = 2. / max(k * k, .002); radiance += (uWin * 5. * exp((dot(wr, uWinAt) - .86) * min(sharp, 24.)) * step(.0, dot(wr, uWinAt)) / (1. + k * 6.) + uRoom * (.5 + 5. * smoothstep(.93, .99, wr.y) * (1. - k))) * so;
+  float w = saturate(dot(wn, uWinAt) * .62 + .38), up = saturate(wn.y * .6 + .4); vec3 E = uWin * w * w + uRoom * up; E += uBulbIn * saturate(dot(wn, uBulbAt) * .8 + .2); iblIrradiance += PI * E * ao;
+  float k = material.roughness * material.roughness, sharp = 2. / max(k * k, .002); radiance += (uWin * 5. * exp((dot(wr, uWinAt) - .86) * min(sharp, 24.)) * step(.0, dot(wr, uWinAt)) / (1. + k * 6.) + uRoom * (.5 + 5. * smoothstep(.93, .99, wr.y) * (1. - k)) + uBulbIn * .5 * min(sharp, 90.) * exp((dot(wr, uBulbAt) - 1.) * min(sharp, 90.))) * so; // the bulb at the window glints along the edges
 }
 `
 export function createToolPaint({world, bake, own, sheet, anisotropy = 8}) {
   const light = world.light, given = (n, v) => light[n] ?? {value: v}
-  const uniforms = {sunDirection: given('sunDirection', new T.Vector3(0, 1, 0)), sunColor: given('sunColor', new T.Color(3, 3, 3)), skyColor: given('skyColor', new T.Color(.4, .5, .6)), groundColor: given('groundColor', new T.Color(.3, .2, .1)), uGrain: {value: grain(anisotropy)}, uBake: {value: bake}, uOwn: own.map, uOwnMatrix: own.matrix, uOwnTexel: own.texel, uHand: {value: new T.Matrix4()}, uReach: {value: 0}, uSheet: {value: sheet}, uSunIn: {value: new T.Vector3(0, 1, 0)}, uGlow: {value: .3}, uDust: {value: 0}, uLit: {value: 1}, uLampK: {value: .3}, uWin: {value: new T.Color(0, 0, 0)}, uWinAt: {value: new T.Vector3(0, 0, 1)}, uRoom: {value: new T.Color(0, 0, 0)}, ...looks()}; uniforms.uLook.value[M.olive].set(.235, .225, .155, .5); uniforms.uLook.value[M.plastic].set(.034, .035, .037, .5)
+  const uniforms = {sunDirection: given('sunDirection', new T.Vector3(0, 1, 0)), sunColor: given('sunColor', new T.Color(3, 3, 3)), skyColor: given('skyColor', new T.Color(.4, .5, .6)), groundColor: given('groundColor', new T.Color(.3, .2, .1)), uGrain: {value: grain(anisotropy)}, uBake: {value: bake}, uOwn: own.map, uOwnMatrix: own.matrix, uOwnTexel: own.texel, uHand: {value: new T.Matrix4()}, uReach: {value: 0}, uSheet: {value: sheet}, uSunIn: {value: new T.Vector3(0, 1, 0)}, uGlow: {value: .3}, uDust: {value: 0}, uLit: {value: 1}, uLampK: {value: .3}, uWin: {value: new T.Color(0, 0, 0)}, uWinAt: {value: new T.Vector3(0, 0, 1)}, uRoom: {value: new T.Color(0, 0, 0)}, uBulbIn: {value: new T.Color(0, 0, 0)}, uBulbAt: {value: new T.Vector3(0, 1, 0)}, ...looks()}; uniforms.uLook.value[M.olive].set(.235, .225, .155, .5); uniforms.uLook.value[M.plastic].set(.034, .035, .037, .5)
   const squeeze = 'gl_Position.z = mix(-gl_Position.w, gl_Position.z, .08);' // in front of every wall it might poke into
   function dress(material, glove, extra = {}) {
     material.onBeforeCompile = s => {
@@ -98,7 +104,7 @@ export function createToolPaint({world, bake, own, sheet, anisotropy = 8}) {
       s.fragmentShader = splitShadow(s.fragmentShader, T.ShaderChunk).replace('#include <common>', '#include <common>\n' + pars).replace('#include <color_fragment>', surface).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(pdRough, .05, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(pdMetal, 0., 1.);')
         .replace('#include <normal_fragment_maps>', `{ vec3 px = dFdx(vPod), py = dFdy(vPod); vec2 ux = ${glove ? 'vec2(0.)' : 'dFdx(vGrainUv)'}, uy = ${glove ? 'vec2(0.)' : 'dFdy(vGrainUv)'}, u0 = ${glove ? 'vec2(0.)' : 'vGrainUv'}; float near = 1. - smoothstep(.0005, .0022, length(px) + length(py)), h = tlHeight(vPod, u0); vec2 d = vec2(tlHeight(vPod + px, u0 + ux) - h, tlHeight(vPod + py, u0 + uy) - h) * mix(.35, 1., near);
           vec3 sx = dFdx(vLand), sy = dFdy(vLand), wn = transformNormalByInverseViewMatrix(normal, viewMatrix), r1 = cross(sy, wn), r2 = cross(wn, sx); float det = dot(sx, r1); normal = normalize((viewMatrix * vec4(normalize(abs(det) * wn - sign(det) * (d.x * r1 + d.y * r2)), 0.)).xyz); }`)
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += tlGlow;').replace('#include <lights_fragment_maps>', lights)
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += tlGlow;').replace('#include <lights_fragment_maps>', lights).replace('#include <transmission_fragment>', readable)
     }
     material.customProgramCacheKey = () => 'pod hand ' + Object.keys(extra).join(); material.defines = {...material.defines, ...extra}; return material
   }
