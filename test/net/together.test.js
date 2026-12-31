@@ -63,3 +63,24 @@ test('a page that is put aside while it still loads says nothing yet', async () 
 test('without a server, or after a cut, everybody goes on alone', async () => {
   const p = new Party(5), a = await p.come('Ada'), b = await p.come('Bea'); await p.run(5); assert.ok(!b.net.leads); b.socket.cut(); await p.run(.5); assert.ok(b.net.leads); const had = ids(b); await p.run(1); assert.deepEqual(ids(b), had); await p.run(9); assert.ok(b.net.room.live, 'came back'); assert.ok(!b.net.leads); await p.run(6); same(a, b)
 })
+
+test('a watched animal can keep walking beyond packet range through a keeper change', async () => {
+  const p = new Party(), a = await p.come('Ada'), b = await p.come('Bea')
+  await p.run(6)
+  const m = a.minds[0], follower = b.minds.find(o => o.id === m.id)
+  assert.ok(follower)
+  b.unseen = () => false
+  a.depart(m)
+  m.w.place(339, 28, Math.PI / 2)
+  await p.run(4)
+  assert.ok(!b.net.flock.has(m.id))
+  assert.ok(b.net.strays.includes(follower))
+  p.drop(a)
+  await p.run(1)
+  assert.ok(b.net.leads && follower.departing && !follower.herd.members.includes(follower))
+  assert.ok(follower.w.want.speed > 0 && b.minds.includes(follower))
+  b.unseen = () => true
+  await p.run(.2)
+  assert.ok(!b.minds.includes(follower))
+  assert.deepEqual(p.relay.refused, [])
+})

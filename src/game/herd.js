@@ -103,13 +103,39 @@ export class Mind {
         if (kind.file) { // one behind the other
           this.do = 'move'
           const lead = herd.members[this.place - 1]
-          if (lead) { const b = lead.w, back = a.size * 1.1 + lead.a.size * .8; tx = b.x - Math.sin(b.yaw) * back; tz = b.z - Math.cos(b.yaw) * back; const gap = Math.hypot(tx - w.x, tz - w.z); speed = clamp(b.v + (gap - .6) * .5, 0, p.trot); if (gap < .5) { tx = b.x; tz = b.z } } else { tx = herd.x; tz = herd.z; speed = clamp((home - 2) * .5, 0, p.walk * 1.15) }
-        } else if (home > room * 1.8 && this.do !== 'move') { this.do = 'move'; this.pickSpot(room); this.left = 30; if (r.chance(.35)) this.speak('talk') } else if (this.left < 0 || this.do === 'move' && far < 1.2) {
-          const o = r.next(); this.do = o < (kind.lazy ? .85 : .55) ? 'feed' : o < .72 ? 'look' : 'step'
-          this.left = this.do === 'feed' ? r.range(5, 13) : this.do === 'look' ? r.range(1.5, 4) : 12; if (this.do === 'step') this.pickSpot(room); if (r.chance(.1)) this.speak('talk')
+          if (lead) {
+            const b = lead.w, back = a.size * 1.1 + lead.a.size * .8
+            const dx = b.x - w.x, dz = b.z - w.z, gap = Math.hypot(dx, dz) - back
+            // Aim for the animal in front, leaving room behind its tail.
+            // Chasing a spot behind a turning tail sent the whole file in circles.
+            tx = b.x; tz = b.z
+            speed = clamp(b.v + gap * .75, 0, p.trot)
+            if (speed < p.walk * .1 && b.v < p.walk * .1) speed = 0
+          } else {
+            tx = herd.x; tz = herd.z
+            speed = clamp((home - 1.2) * .65, 0, p.walk * 1.15)
+          }
+        } else {
+          if (home > room * 1.8 && this.do !== 'move') {
+            this.do = 'move'; this.pickSpot(room); this.left = 30
+            if (r.chance(.35)) this.speak('talk')
+          } else if (this.left < 0 || (this.do === 'move' || this.do === 'step') && far < 1.2) {
+            // A short pause between foraging walks. Even a sunbather eventually
+            // changes patch. Give each member its own time to set off.
+            const resting = this.do === 'feed' || this.do === 'look'
+            this.do = resting ? 'step' : r.chance(kind.lazy ? .85 : .65) ? 'feed' : 'look'
+            this.left = this.do === 'feed' ? kind.lazy ? r.range(5, 10) : r.range(2.6, 6.7) : this.do === 'look' ? r.range(1.5, 3.6) : 12
+            if (this.do === 'step') this.pickSpot(room)
+            if (r.chance(.1)) this.speak('talk')
+          }
+          if (this.do === 'feed' && !p.giant && !gaze) {
+            // Nose down in the patch, a glance up before moving on.
+            low = (kind.lazy ? .4 : 1) * clamp(this.left * 1.4, 0, 1)
+          }
+          tx = this.spot.x; tz = this.spot.z
+          if (this.do === 'move') speed = home > room * 3 ? p.trot : p.walk * 1.2
+          else if (this.do === 'step') speed = p.walk * .8
         }
-        if (this.do === 'feed') low = kind.lazy || p.giant ? 0 : gaze && this.fear > .1 ? 0 : 1; if (gaze && this.fear > .1) low = 0
-        if (this.do === 'move') speed = home > room * 3 ? p.trot : p.walk * 1.2; else if (this.do === 'step') speed = far > 1 ? p.walk * .8 : 0
         if (this.young && herd.members[0] !== this) { // the calf keeps to its mother, on the side away from you
           const m = herd.members[0].w, side = you ? Math.sign((you.x - m.x) * Math.cos(m.yaw) - (you.z - m.z) * Math.sin(m.yaw)) || 1 : 1, off = herd.members[0].a.plan.width * .5 + p.width + .5
           tx = m.x - Math.cos(m.yaw) * side * off - Math.sin(m.yaw) * .3; tz = m.z + Math.sin(m.yaw) * side * off - Math.cos(m.yaw) * .3; const gap = Math.hypot(tx - w.x, tz - w.z); this.trail = gap > (this.trail ? .5 : 1.6); speed = this.trail ? clamp(m.v + gap * .8, p.walk * .6, p.top) : 0; low = speed ? 0 : low
@@ -118,16 +144,40 @@ export class Mind {
     }
     if (p.giant && !sky) { // always under way, slowly
       const ahead = 14; for (let i = 0; i < 40; i++) { herd.go(herd.k, herd.p); if (Math.hypot(herd.p.x - w.x, herd.p.z - w.z) > ahead) break; herd.k += herd.way * .002 }
-      tx = herd.p.x; tz = herd.p.z; speed = Math.sin(w.time * .09 + 1) > -.7 ? p.walk * .8 : 0; low = 0
+      tx = herd.p.x; tz = herd.p.z; speed = Math.sin(w.time * .14 + this.angle + 1) > -.9 ? p.walk * .8 : 0; low = 0
     }
     if (this.do !== 'charge' && this.do !== 'warn' || !this.anger) {
       const off = wrap(Math.atan2(tx - w.x, tz - w.z) - w.yaw), turn = speed ? clamp(off * 1.7, -1, 1) : 0
-      want.speed = speed * (hurry ? 1 : Math.abs(off) > 1.2 ? .6 : 1); want.turn = speed ? clear(w, herd.ground, turn) : 0; want.gaze = gaze; want.low = low
+      // Slow into a bend. At a tight turnaround a full walking pace would
+      // overshoot the goal before the shoulders could come around.
+      const angle = Math.abs(off), closing = Math.hypot(tx - w.x, tz - w.z)
+      const corner = angle > 1.15 ? clamp((2.35 - angle) * .66, .12, .8) : 1
+      want.speed = hurry ? speed : Math.min(speed * corner, closing * .9)
+      want.turn = speed ? clear(w, herd.ground, turn) : 0
+      want.gaze = gaze; want.low = low
     }
-    this.apart(others); this.keepOut(dt)
+    if (want.speed > 0) this.apart(others)
+    this.keepOut(dt)
   }
 
-  pickSpot(room) { const {r, herd} = this, a = r.range(0, TAU), l = Math.sqrt(r.next()) * room; this.spot.x = herd.x + Math.sin(a) * l; this.spot.z = herd.z + Math.cos(a) * l; herd.ground.free?.(this.spot, 1 + this.a.size * .5) }
+  pickSpot(room) {
+    const {r, herd, w, a, spot} = this, s = Math.sin(w.yaw), c = Math.cos(w.yaw)
+    const at = this.patch ??= {x: 0, z: 0}
+    let best = -Infinity
+    // Favour a patch a few strides ahead with space for the whole animal.
+    // Check the route too, so a rock doesn't keep a forager circling its lunch.
+    for (let i = 0; i < 6; i++) {
+      const angle = r.range(0, TAU), reach = Math.sqrt(r.next()) * room
+      at.x = herd.x + Math.sin(angle) * reach; at.z = herd.z + Math.cos(angle) * reach
+      herd.ground.free?.(at, 1 + a.size * .5)
+      const dx = at.x - w.x, dz = at.z - w.z, d = Math.hypot(dx, dz)
+      let score = (dx * s + dz * c) / Math.max(d, .01) - Math.abs(d / room - .8) * .6
+      if (d < Math.max(2.5, a.size)) score -= 3
+      if (herd.ground.room?.(w.x + dx * .5, w.z + dz * .5) < a.plan.width * .6) score -= 2
+      for (const m of herd.members) if (m !== this && Math.hypot(m.w.x - at.x, m.w.z - at.z) < (m.a.size + a.size) * .65) score -= 2
+      if (score > best) { best = score; spot.x = at.x; spot.z = at.z }
+    }
+  }
 
   // Bold ones: turn to face you, head down, a call. Who stays is run at. It pulls up if you give way.
   charge(dt, you, d, want) {

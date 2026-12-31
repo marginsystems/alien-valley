@@ -16,7 +16,7 @@ export class Far {
     const all = this.spots.map(s => { let near = 1e9; for (const y of crowd) near = Math.min(near, Math.hypot(y.x - s.x, y.z - s.z)); return {s, near, herd: herds.find(h => h.members.length && Math.hypot(h.x - s.x, h.z - s.z) < 62)} }).sort((a, b) => a.near - b.near)
     for (const {s, near, herd} of all) {
       if (herd) herd.round = s // also when somebody else moved it until now
-      if (herd && near > LEAVE) { for (const m of [...herd.members]) if (game.unseen(m.w.x, m.w.z, m.a.size * 1.3) || near > LEAVE + 50) game.lose(m) }
+      if (herd && near > LEAVE) { for (const m of [...herd.members]) if (game.unseen(m.w.x, m.w.z, m.a.size * 1.3)) game.lose(m) }
       else if (!herd && near < COME && (near > SUDDEN || game.unseen(s.x, s.z, 12)) && !(s.asked > 0)) {
         // Another kind at every place, and another one after every storm.
         const kinds = game.kindsOf(game.wave).filter(k => k.form !== 'crab' && game.grown.get(game.keyOf(k))?.ready && (!k.young || game.grown.get(game.keyOf(k, true))?.ready)); if (!kinds.length) continue

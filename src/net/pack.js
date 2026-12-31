@@ -20,6 +20,11 @@ export function openBody(s) {
 
 // Three numbers an animal: who it is, where it stands (to four centimetres, 327 m each way), and how it moves.
 // id 0..4095, kind 0..15, speed to a tenth of a metre a second, what: 0 nothing, 1 feeds, 2 looks at who is near, 3 angry, 4 keeps its head down
+// Beyond the edge of the packet the coordinate would stay pinned while
+// the animal walked on. There, let an onlooker finish its exit locally.
+export function fitsAnimal({x, z}) {
+  return Math.max(Math.abs(n(x * 25)), Math.abs(n(z * 25))) < WIDE / 2
+}
 export function packAnimal(a) {
   const x = clamp(n(a.x * 25) + WIDE / 2, 0, WIDE - 1), z = clamp(n(a.z * 25) + WIDE / 2, 0, WIDE - 1), yaw = n((wrap(a.yaw) / TAU + .5) * 511) & 511
   return [a.id * 64 + a.kind * 4 + (a.young ? 1 : 0) + (a.passer ? 2 : 0), x * WIDE + z, yaw * 2048 + clamp(n(a.speed * 10), 0, 255) * 8 + a.what]

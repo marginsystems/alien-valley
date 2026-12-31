@@ -12,10 +12,21 @@ export function steer(w, goal, age, gaze) {
   const {plan, want} = w, on = Math.min(age, .7), s = Math.sin(goal.yaw), c = Math.cos(goal.yaw), x = goal.x + s * goal.speed * on, z = goal.z + c * goal.speed * on, dx = x - w.x, dz = z - w.z, far = Math.hypot(dx, dz)
   want.gaze = goal.what === LOOK || goal.what === ANGRY ? gaze : null; want.low = [0, 1, 0, .3, .55][goal.what] ?? 0; w.near = 0; w.free = true
   const lazy = .45 + plan.height * .22 // so close is close enough for one that stands
-  if (goal.speed < .08 && far < (w.v > .05 || w.late ? lazy * .5 : lazy)) { w.late = false; want.speed = 0; const off = wrap(goal.yaw - w.yaw); w.round = Math.abs(off) > (w.round ? .12 : .5); want.turn = w.round ? clamp(off * 1.2, -.5, .5) : 0; return far }
+  if (goal.speed < .08 && far < (w.v > .05 || w.late ? lazy * .5 : lazy)) {
+    w.late = false; want.speed = 0
+    const off = wrap(goal.yaw - w.yaw)
+    w.round = Math.abs(off) > (w.round ? .12 : .5)
+    want.turn = w.round ? clamp(off * 2.4, -1, 1) * (plan.giant ? 1 : .5) : 0
+    return far
+  }
   // To a point on the way ahead of it, so that it comes in along the same line. If it stands there already: straight to the spot.
   const lead = goal.speed < .08 ? 0 : clamp(plan.height * 1.3 + goal.speed * .9, 1, 9) * clamp(1.4 - far / 12, .15, 1), way = Math.atan2(dx + s * lead, dz + c * lead), off = wrap(way - w.yaw), ahead = dx * Math.sin(w.yaw) + dz * Math.cos(w.yaw)
   w.late = goal.speed < .08; w.round = false
   const most = far > 5 ? plan.top : Math.max(plan.trot, goal.speed * 1.35); want.turn = clamp(off * 2, -1, 1)
-  want.speed = clamp(goal.speed < .08 ? Math.max(plan.walk * .55, Math.min(far * .6, plan.trot)) : goal.speed + clamp(ahead * .7, -goal.speed * .6, 4), 0, most) * (Math.abs(off) > 1.2 ? .5 : 1); return far
+  if (w.late) {
+    // A standing animal is a point target. Brake inside the turn radius
+    // instead of orbiting it at a minimum walking speed.
+    want.speed = Math.min(plan.trot, far * (plan.giant ? .34 : .9)) * clamp(1.4 - Math.abs(off), 0, 1)
+  } else want.speed = clamp(goal.speed + clamp(ahead * .7, -goal.speed * .6, 4), 0, most) * (Math.abs(off) > 1.2 ? .5 : 1)
+  return far
 }

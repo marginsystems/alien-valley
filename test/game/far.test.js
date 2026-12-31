@@ -33,3 +33,56 @@ for (const n of [1, 3]) test(`valley ${n}: a herd at every far place, gone when 
   put(g, 3, 40); await go(g, 6); assert.ok(g.far.spots.every(p => Math.hypot(p.x - 3, p.z - 40) < 190 || around(g, p, 60).length === 0), 'gone when everybody has left')
   assert.ok(g.minds.length >= middle - 1, 'the ones around the pod are still there'); assert.ok(seen.size >= 2, 'different kinds: ' + [...seen]); console.log('valley', n, 'middle', home, 'kinds out there', [...seen].join(' '), 'now', g.minds.length)
 })
+
+test('a watched herd may leave in a storm but never disappears under the scanner', async () => {
+  const g = await visit(1)
+  await go(g, 1)
+  const m = g.minds[0]
+  let seen = true
+  g.unseen = () => !seen
+  g.scanner.target = m
+  g.empty(true)
+  assert.ok(g.minds.includes(m))
+  assert.equal(g.scanner.target, m)
+  assert.ok(m.w.want.speed > 0)
+  seen = false
+  g.weather(.02)
+  assert.ok(!g.minds.includes(m))
+  assert.equal(g.scanner.target, null)
+})
+
+test('a departing giant stays while watched past 44 metres and when the sky clears', async () => {
+  const g = await visit(1)
+  await g.prepare(2)
+  g.storms = 1
+  g.pass()
+  const m = g.passers[0]
+  m.w.place(62, 32, 1.5)
+  const camera = g.camera
+  camera.position.set(36, ground.height(36, 32) + 4, 32)
+  const watch = x => {
+    camera.lookAt(x, ground.height(62, 32) + 4, 32)
+    camera.updateMatrixWorld()
+    g.planes = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    g.weather(.02)
+  }
+  watch(62)
+  assert.ok(g.passers.includes(m))
+  watch(0)
+  assert.ok(!g.passers.includes(m))
+  assert.equal(m.a.group.parent, null)
+})
+
+test('distance to a herd’s home cannot overrule visibility', async () => {
+  const g = await visit(1)
+  await go(g, 1)
+  const m = g.minds[0], spot = g.far.spots[0]
+  m.herd.x = spot.x; m.herd.z = spot.z
+  g.crowd = [{x: spot.x + 250, z: spot.z}]
+  g.unseen = () => false
+  g.far.update(1, g)
+  assert.ok(g.minds.includes(m))
+  g.unseen = () => true
+  g.far.update(1, g)
+  assert.ok(!g.minds.includes(m))
+})

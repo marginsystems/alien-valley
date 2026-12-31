@@ -3,7 +3,7 @@
 import {seeded, clamp} from '../animal/random.js'
 import {Herd, Mind} from '../game/herd.js'
 import {Track} from './track.js'
-import {pack, open} from './pack.js'
+import {pack, open, fitsAnimal} from './pack.js'
 import {steer, doing} from './steer.js'
 
 export const EVERY = .1, GONE = 2.6, UNSAID = 24, SILENT = 1.6, MANY = 60 // seconds between packets, until animals of one's own count as nobody's, packets without a word of an animal until it is gone, seconds until a keeper counts as gone; animals at most
@@ -51,15 +51,25 @@ export class Together {
     for (const r of keep.parked) this.rest[r.ride] = r.pack
     for (const a of keep.animals) { const e = this.flock.get(a.id); if (e && e.goal.kind === a.kind && e.goal.young === a.young) { e.goal = a; e.at = now; e.said = this.said } else { if (e) this.lose(e); this.flock.set(a.id, {goal: a, at: now, said: this.said, mind: null}) } }
   }
-  lose(e) { e.lost = true; if (e.mind) { this.strays.push(e.mind) } }
+  lose(e) {
+    e.lost = true
+    if (e.mind && !this.strays.includes(e.mind)) this.strays.push(e.mind)
+  }
   strays = []
   handOver() { // what stood here already may be the very same animals
     const g = this.game; this.flock.clear(); if (!g) return; const now = this.now()
     for (const m of [...g.minds, ...g.passers]) m.lent = true; this.lentAt = now
   }
   takeOver() {
-    const g = this.game; if (!g) return; g.inherit(this.sky && this.now() - this.skyAt < 20 ? {...this.sky, since: this.sky.since + (this.now() - this.skyAt)} : null)
-    for (const m of [...g.minds, ...g.passers]) { m.lent = false; m.w.free = false; m.w.want.gaze = null } this.flock.clear(); this.strays.length = 0; this.sky = null
+    const g = this.game; if (!g) return
+    for (const m of [...g.minds, ...g.passers]) {
+      m.lent = false; m.w.want.gaze = null
+      // Don't bring an exiting herd back as residents on a keeper change.
+      if (g.minds.includes(m) && this.strays.includes(m) && this.flock.get(m.id)?.mind !== m) g.depart(m)
+      else m.w.free = !!m.departing
+    }
+    g.inherit(this.sky && this.now() - this.skyAt < 20 ? {...this.sky, since: this.sky.since + (this.now() - this.skyAt)} : null)
+    this.flock.clear(); this.strays.length = 0; this.sky = null
   }
   // Every frame while somebody else keeps them. `hidden(x, z, size)`: nobody here would see something come or go there.
   follow(dt, hidden = () => true, atOnce = false) {
@@ -73,7 +83,13 @@ export class Together {
     }
     // Those nobody speaks of go when nobody looks. Until then they walk on by themselves.
     if (live && now - (this.lentAt ?? 0) > GONE) for (const [id, m] of have) if (!this.flock.has(id) && !this.strays.includes(m)) this.strays.push(m)
-    for (let i = this.strays.length - 1; i >= 0; i--) { const m = this.strays[i]; m.stray = (m.stray ?? 0) + dt; m.w.want.speed = m.a.plan.walk; if (atOnce || hidden(m.w.x, m.w.z, m.a.size * 1.3) || m.stray > 25) { g.lose(m); this.strays.splice(i, 1) } }
+    for (let i = this.strays.length - 1; i >= 0; i--) {
+      const m = this.strays[i]
+      // A late packet may have put this animal back in the live herd.
+      if (this.flock.get(m.id)?.mind === m) { this.strays.splice(i, 1); continue }
+      if (atOnce || hidden(m.w.x, m.w.z, m.a.size * 1.3)) { g.lose(m); this.strays.splice(i, 1); continue }
+      m.w.want.speed = m.a.plan.walk; m.w.want.turn = 0; m.w.want.gaze = null
+    }
   }
   // Everything one needs to begin has come in.
   get known() { return this.sky && this.flock.size >= this.sky.count }
@@ -96,7 +112,9 @@ export class Together {
   say() {
     const g = this.game; if (!this.room.live || !g) return; const me = g.pose() /* the room is there before the valley is */, drive = me.seat?.place === 0 && g.rides?.[me.seat.ride] ? {ride: me.seat.ride, pack: g.rides[me.seat.ride].pack()} : null; me.awake = !this.away; let keep = null
     if (this.leads && !this.away) {
-      const all = [...g.minds, ...g.passers].slice(0, MANY), each = Math.max(5, Math.ceil(all.length * .4)), list = []; if (this.turn >= all.length) this.turn = 0
+      const all = [...g.minds, ...g.passers].filter(m => fitsAnimal(m.w)).slice(0, MANY)
+      const each = Math.max(5, Math.ceil(all.length * .4)), list = []
+      if (this.turn >= all.length) this.turn = 0
       for (let i = 0; i < Math.min(each, all.length); i++) { const m = all[(this.turn + i) % all.length], {w} = m; list.push({id: m.id, kind: m.kind.index, young: m.young, passer: g.passers.includes(m), x: w.x, z: w.z, yaw: w.yaw, speed: w.v, what: m.w.want ? doing(m) : 0}) } this.turn = (this.turn + each) % Math.max(1, all.length)
       // Machines nobody drives: while they still roll with every packet, else now and then for whoever comes in.
       const parked = []; (g.rides ?? []).forEach((r, i) => { if (!g.driver(i) && (Math.abs(r.speed) > .05 || (this.beat + i * 5) % 10 === 0)) parked.push({ride: i, pack: r.pack()}) })

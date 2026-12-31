@@ -67,6 +67,7 @@ export class Walker {
   place(x, z, heading) {
     this.x = x; this.z = z; this.yaw = heading; this.v = this.w = this.a = this.bend = 0
     for (const l of this.legs) {
+      l.aside[0] = l.aside[1] = 0
       this.neutral(l, x, z, heading, 0, l.plant); this.footing(l.plant, l.normal)
       l.foot.copy(l.plant); l.n.copy(l.normal); l.from.copy(l.plant); l.to.copy(l.plant); l.stands = true; l.yaw = heading; l.u = 1
     }
@@ -176,11 +177,15 @@ export class Walker {
     const calm = .32 / T, pace = foot / stride
     this.moving += ((foot > .06 * Math.sqrt(G * h) ? 1 : 0) - this.moving) * (1 - Math.exp(-dt / (.5 * T)))
     let restless = false
-    const tol = .075 * h
+    const tol = .075 * h, resting = !goal && !this.want.turn
     for (const l of this.legs) {
       if (!l.stands) { restless = true; continue }
       const n = this.neutral(l, this.x, this.z, this.yaw, this.bend, this.tmpB ??= V())
-      l.error = Math.hypot(n.x - l.plant.x, n.z - l.plant.z)
+      // The flat patch chosen beside a rock is the intended landing.
+      // At rest, trying to correct that offset just lifts the same foot forever.
+      l.error = resting
+        ? Math.hypot(n.x + l.aside[0] - l.plant.x, n.z + l.aside[1] - l.plant.z)
+        : Math.hypot(n.x - l.plant.x, n.z - l.plant.z)
       if (l.error > tol) restless = true
     }
     const rate = Math.max(pace, restless ? calm : 0)

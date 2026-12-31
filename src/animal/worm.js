@@ -78,10 +78,10 @@ export async function createWorms({seed, scene, world, renderer, camera, signal}
   const shared = sharedBody(body), paths = sandPaths(seed, world.ground)
   const ball = new T.SphereGeometry(1, 24, 16)
   const dust = new T.Group(), spray = createSpray(world, drops), sand = createScree(world, dust)
-  const skins = [], animals = []
+  const skins = [], animals = [], bodies = []
   // Unwinds whatever was built, so a failed build leaves nothing in the scene.
   function dispose() {
-    for (const {mesh} of animals) {
+    for (const mesh of bodies) {
       mesh.removeFromParent()
       mesh.skeleton.dispose()
     }
@@ -107,6 +107,8 @@ export async function createWorms({seed, scene, world, renderer, camera, signal}
       const mesh = new T.SkinnedMesh(shared.geometry, skin.material), rig = wormRig(joints, plan.scale, eyes)
       mesh.name = plan.name
       mesh.bind(rig.skeleton, new T.Matrix4())
+      // An added listener can throw after Three has already parented the mesh.
+      bodies.push(mesh)
       mesh.boundingSphere = rig.sphere
       mesh.receiveShadow = true
       mesh.visible = false

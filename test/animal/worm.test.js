@@ -161,25 +161,55 @@ test('dust leads the breach, the heavy spray falls and the tail clears before th
   assert.ok(billows.every(n => n > 100) && grains.every(n => n > 500))
 })
 
-test('a single worker serves both worms, their eyes and their sand through a valley change', async t => {
-  const scene = new Scene(), world = {ground, uniforms: {}, light: {}}
+function workerStub(t) {
   const previous = globalThis.Worker
-  let jobs = 0, stopped = 0
+  const counts = {jobs: 0, stopped: 0}
   globalThis.Worker = class {
     postMessage(seed) {
       assert.equal(seed, 1)
-      jobs++
+      counts.jobs++
       this.onmessage({data: {...grown, drops: spray(seed)}})
     }
-    terminate() { stopped++ }
+    terminate() { counts.stopped++ }
   }
   t.after(() => {
     if (previous === undefined) delete globalThis.Worker
     else globalThis.Worker = previous
   })
+  return counts
+}
+
+
+test('partial setup releases live resources if adding any root throws', async t => {
+  const world = {ground, uniforms: {}, light: {}}
+  const worker = workerStub(t)
+  for (let fail = 1; fail <= 3; fail++) {
+    const scene = new Scene(), held = new Set()
+    const add = scene.add.bind(scene)
+    scene.add = obj => {
+      add(obj)
+      obj.traverse(item => {
+        for (const resource of [item.geometry, item.material, item.customDepthMaterial]) {
+          if (!resource || held.has(resource)) continue
+          held.add(resource)
+          resource.addEventListener('dispose', () => held.delete(resource))
+        }
+      })
+      if (scene.children.length === fail) throw Error('interrupted while adding root ' + fail)
+      return scene
+    }
+    await assert.rejects(createWorms({seed: 1, scene, world}), /interrupted while adding/)
+    assert.equal(scene.children.length, 0, 'no orphan at root ' + fail)
+    assert.equal(held.size, 0, 'all observed resources released at root ' + fail)
+  }
+  assert.deepEqual(worker, {jobs: 3, stopped: 3})
+})
+
+test('a single worker serves both worms, their eyes and their sand through a valley change', async t => {
+  const scene = new Scene(), world = {ground, uniforms: {}, light: {}}
+  const worker = workerStub(t)
   const group = await createWorms({seed: 1, scene, world})
-  assert.equal(jobs, 1)
-  assert.equal(stopped, 1)
+  assert.deepEqual(worker, {jobs: 1, stopped: 1})
   const [adult, young] = group.animals, {events, period} = sandPaths(1, ground)
   assert.equal(adult.mesh.geometry, young.mesh.geometry)
   assert.equal(adult.skin.fits, young.skin.fits)

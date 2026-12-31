@@ -80,7 +80,7 @@ export class Game {
   // Those one can hardly see: out where nobody looks, once their bodies are there.
   haunt() {
     const {x, z} = this.home; return Promise.all(this.valley.kinds.filter(k => k.veiled).map(k => this.body(k).then(() => {
-      if (this.gone || this.minds.some(m => m.kind === k) || this.net && !this.net.leads) return; const p = {x: 0, z: 0}; let best = null
+      if (this.gone || this.minds.some(m => !m.departing && m.kind === k) || this.net && !this.net.leads) return; const p = {x: 0, z: 0}; let best = null
       for (let i = 0; i < 40; i++) { this.ground.path(this.r.next(), p); const cost = Math.abs(Math.hypot(p.x - x, p.z - z) - 34) + (this.unseen(p.x, p.z, 3) ? 0 : 50); if (!best || cost < best.cost) best = {cost, x: p.x, z: p.z} } this.settle(k, best)
     })))
   }
@@ -94,9 +94,33 @@ export class Game {
       this.queue.push(() => { if (!this.sky || this.sky.stay) return; const m = this.born(k, {x: px, z: pz, heading: Math.atan2(-x, -z)}, {young, herd: h}); if (m) { m.do = 'storm'; m.heads = 60; m.own = this.r.range(.92, 1.06); m.angle = this.r.range(0, .9); m.w.v = m.a.plan.trot; m.w.free = true } })
     })
   }
-  empty() {
+  // At a change of herds, a watched animal keeps walking out of the valley.
+  // In particular the crawler can be beside a giant when the pod is in a whiteout.
+  unseenAnimal(m) {
+    const {w, a} = m
+    if (this.unseen(w.x, w.z, a.size * 1.3)) return true
+    if (this.heat?.on || this.storm.phase !== 'here') return false
+    const p = this.camera.position
+    return Math.hypot(p.x - w.x, p.z - w.z) > 120 + a.size * 2 &&
+      this.storm.at(p.x, p.z) > .95 && this.storm.at(w.x, w.z) > .95
+  }
+  depart(m) {
+    m.departing = true
+    m.w.free = true
+    m.w.near = 0
+    m.w.want.gaze = null; m.w.want.turn = m.w.want.low = 0
+    m.w.want.speed = Math.max(m.a.plan.walk, m.w.v)
+  }
+  empty(changing = false) {
     if (this.gone) this.wildlife?.dispose()
-    for (const m of this.minds) m.a.dispose(); this.minds = []; this.herds = []; this.queue = []; this.scanner.target = null; this.scanner.lit = null }
+    for (let i = this.minds.length - 1; i >= 0; i--) {
+      const m = this.minds[i]
+      if (!changing || this.unseenAnimal(m)) this.lose(m)
+      else this.depart(m)
+    }
+    if (!changing) for (const m of [...this.passers]) this.lose(m)
+    this.herds = []; this.queue = []
+  }
 
   // ---- ears ----
   hear(a, e) {
@@ -145,7 +169,7 @@ export class Game {
     if (lead) {
       for (const h of this.herds) h.update(dt)
       if (this.state !== 'title' && !this.trouble) this.far.update(dt, this)
-      for (const m of this.minds) m.update(dt, this.who(m), this.sky, this.minds)
+      for (const m of this.minds) if (!m.departing) m.update(dt, this.who(m), this.sky, this.minds)
       for (const w of this.passers) { w.w.want.speed = w.a.plan.walk; w.w.want.turn = clamp(wrap(w.heading - w.w.yaw) * 1.5, -1, 1) }
     } else { this.net.follow(dt, (x, z, size) => this.unseen(x, z, size)); for (const m of this.minds) m.voice(dt) }
     if (this.rides.length) this.part(dt)
@@ -241,7 +265,7 @@ export class Game {
     if (!lead) this.heed(this.net.sky, this.net.now() - this.net.skyAt, dt)
     if (lead && (this.state === 'play' || this.state === 'end' && crowded) && calm && !this.trouble) {
       // With everything found that is out there, there is no reason to wait.
-      const left = this.minds.some(m => !m.kind.veiled && !this.known.has(m.kind)) || this.queue.length; if (!left && !crowded && this.next > 20 && this.time > 70 && this.stored.size < 8) this.next = 20
+      const left = this.minds.some(m => !m.departing && !m.kind.veiled && !this.known.has(m.kind)) || this.queue.length; if (!left && !crowded && this.next > 20 && this.time > 70 && this.stored.size < 8) this.next = 20
       this.next -= dt
       if (this.next <= 0) { const a = this.from = this.r.range(-.35, .35) + 4.75; this.sky = {x: Math.sin(a), z: Math.cos(a)}; this.trouble = true; this.since = 0; for (const m of this.minds) m.late = this.r.range(.1, .95) * (m.place ? 1 : .2) }
     }
@@ -256,12 +280,17 @@ export class Game {
     const thick = storm.at(p.pos.x, p.pos.z), safe = this.seat ? 1 : this.inside * (1 - this.pod.open); this.exposed = thick * (1 - safe)
     if (this.state !== 'play') this.exposed = 0
     // The herds leave, and in the thick of it others come.
-    if (lead) for (let i = this.minds.length - 1; i >= 0; i--) { const m = this.minds[i], w = m.w; if (this.sky && w.free && (w.x * this.sky.x + w.z * this.sky.z < -165 && (this.unseen(w.x, w.z, m.a.size * 1.3) || Math.hypot(w.x, w.z) > 260) || Math.hypot(w.x, w.z) > 75 && storm.at(w.x, w.z) > .9)) { m.a.dispose(); this.minds.splice(i, 1) } }
+    if (lead) for (let i = this.minds.length - 1; i >= 0; i--) {
+      const m = this.minds[i], w = m.w
+      const gone = this.sky && !this.sky.stay && w.free &&
+        (w.x * this.sky.x + w.z * this.sky.z < -165 || Math.hypot(w.x, w.z) > 75 && storm.at(w.x, w.z) > .9)
+      if ((m.departing || gone) && this.unseenAnimal(m)) this.lose(m)
+    }
     if (storm.phase === 'here') {
       this.passed += dt
       // Unseen, in the thick of it, the day moves on: every storm leaves a lower sun behind.
       if (thick > .85 && this.day !== Math.min(2, this.storms) && this.world.day?.(Math.min(2, this.storms))) this.day = Math.min(2, this.storms)
-      if (lead && !this.swapped && (thick > .85 || crowded && this.passed > 14) && this.passed > 3) { const w = Math.min(2, this.storms), ready = this.valley.species.filter(s => s.wave === w).every(s => this.grown.get(this.keyOf(s))?.ready && (!s.young || this.grown.get(this.keyOf(s, true))?.ready)); if (ready) { this.swapped = true; this.wave = w; this.empty(); this.populate(w); this.sky = {stay: true} } }
+      if (lead && !this.swapped && (thick > .85 || crowded && this.passed > 14) && this.passed > 3) { const w = Math.min(2, this.storms), ready = this.valley.species.filter(s => s.wave === w).every(s => this.grown.get(this.keyOf(s))?.ready && (!s.young || this.grown.get(this.keyOf(s, true))?.ready)); if (ready) { this.swapped = true; this.wave = w; this.empty(true); this.populate(w); this.sky = {stay: true} } }
       // Shapes in the dust, past the window.
       // Lightning deep in the dust while something walks past the window: for a moment it is a black shape.
       this.dark = (this.dark ?? 0) - dt; const across = q => Math.abs((q.w.x - pod.stand.x) * Math.cos(pod.stand.heading) - (q.w.z - pod.stand.z) * Math.sin(pod.stand.heading)), o = this.passers.find(q => across(q) < 5.5)
@@ -269,8 +298,10 @@ export class Game {
       if (o && this.dark <= 0) { const {heading: h} = pod.stand, w = o.a.walker; this.dark = this.r.range(2.2, 3.4); storm.flash?.(1, w.x + Math.sin(h) * 20, w.z + Math.cos(h) * 20) }
       if (lead && this.passed > 9 && this.lastShape !== this.storms) { this.lastShape = this.storms; this.pass(); this.eased = false }
     } else if (storm.phase === 'passing' && this.sky?.stay && thick < .5) this.sky = null
-    else if (lead && this.passers.length && storm.phase === 'calm') { for (const w of this.passers) w.a.dispose(); this.passers = [] }
-    if (lead) for (let i = this.passers.length - 1; i >= 0; i--) { const w = this.passers[i].a.walker; if (Math.hypot(w.x - this.home.x, w.z - this.home.z) > 44) { this.passers[i].a.dispose(); this.passers.splice(i, 1) } }
+    if (lead) for (let i = this.passers.length - 1; i >= 0; i--) {
+      const m = this.passers[i], w = m.w
+      if ((storm.phase === 'calm' || Math.hypot(w.x - this.home.x, w.z - this.home.z) > 44) && this.unseenAnimal(m)) this.lose(m)
+    }
     // Outside, the suit's air lasts a quarter of a minute.
     if (this.exposed > .3) { this.air = Math.max(0, this.air - dt * this.exposed / AIR); p.shake = Math.max(p.shake, .22 * this.exposed); const w = storm.wind; p.push = {x: w.x * dt * .1 * this.exposed, z: w.z * dt * .1 * this.exposed} } else this.air = Math.min(1, this.air + dt / 5)
     if (this.air <= 0 && !this.faint) { this.faint = 4.5; this.lost = [...this.found.keys()].filter(k => !this.stored.has(k)) }
@@ -297,10 +328,24 @@ export class Game {
     }
     if (this.grown.get(key)?.ready) this.queue.push(put); else this.body(kind, young).then(() => this.queue.push(put))
   }
-  lose(m) { if (this.scanner.lit === m.a) this.scanner.dark(); if (this.scanner.target === m) this.scanner.target = null; for (const l of [this.minds, this.passers, m.herd?.members ?? []]) { const i = l.indexOf(m); if (i >= 0) l.splice(i, 1) } m.a.dispose() }
+  lose(m) {
+    if (this.scanner.lit === m.a) this.scanner.dark()
+    if (this.scanner.target === m) this.scanner.target = null
+    for (const list of [this.minds, this.passers, m.herd?.members ?? []]) {
+      const i = list.indexOf(m)
+      if (i >= 0) list.splice(i, 1)
+    }
+    m.herd?.members.forEach((a, i) => { a.place = i })
+    m.a.dispose()
+  }
   // This computer moves the animals from now on, from where they stand. `sky`: how far the storm is.
   inherit(sky) {
-    for (const h of this.herds) h.adopt(); this.herds = this.herds.filter(h => h.members.length); if (!sky) return
+    for (const h of this.herds) {
+      h.members = h.members.filter(m => !m.departing)
+      h.adopt()
+    }
+    this.herds = this.herds.filter(h => h.members.length)
+    if (!sky) return
     this.next = sky.next; this.wave = sky.wave; this.swapped = sky.called && this.storm.phase !== 'coming' && sky.wave === Math.min(2, sky.storms); if (this.swapped && this.storm.phase === 'here') this.sky = {stay: true}
     for (const m of this.minds) m.late = this.r.range(.1, .95) * (m.place ? 1 : .2)
   }
