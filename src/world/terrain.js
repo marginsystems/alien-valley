@@ -182,12 +182,7 @@ export function createTerrain(ground, uniforms, look) {
         float mid = scanHigh(p + 7. * noise1(p * .021), px, py, 31., 0.) - .5, big = scanHigh(p.yx + 60. * noise1(p * .003), px.yx, py.yx, 270., 1.) - .5;
         soil.colour *= 1. + mid * mix(.22, .5, smoothstep(.01, .12, wide)) + big * .4;
 
-        // Wind has combed the loose sand.
-        float comb = sandy * (1. - land.cover.g) * smoothstep(.42, .75, noise1(p * .19 + 3.)) * (1. - smoothstep(.012, .04, wide));
-        vec2 wind = vec2(.871, -.491);
-        float phase = dot(p, wind) * 52. + (noise1(p * .8) - .5) * 13. + (noise1(p * 3.3) - .5) * 3.;
-        vec2 ripple = -wind * (cos(phase) + .35 * cos(phase * 2. + .6)) * .10 * comb;
-        vec3 offset = vec3(soil.slope.x, 0., soil.slope.y) * mix(.72, .5, sandy) + vec3(ripple.x, 0., ripple.y);
+        vec3 offset = vec3(soil.slope.x, 0., soil.slope.y) * mix(.72, .5, sandy);
 
         // Bare rock: tilted layers, seen on every steep face and wherever plates of it lie open.
         float bare = land.cover.g;
@@ -217,6 +212,17 @@ export function createTerrain(ground, uniforms, look) {
           vec3 grain = vec3(0.), lean = vec3(0.); float high = 0., far = smoothstep(.015, .12, wide), rest = noise1(p * .3);
           rockAt(q, qx, qy, w, 1.83, rest, 1. - far, grain, lean, high);
           rockAt(q, qx, qy, w, 13.1, rest, far, grain, lean, high);
+#if QUALITY > 0
+          // Right in front of the eye the scan runs out of grain: the same rock again, four and a half times smaller.
+          float close = 1. - smoothstep(.002, .010, wide);
+          if (close > .01) {
+            vec3 fineGrain = vec3(0.), fineLean = vec3(0.); float fineHigh = 0.;
+            rockAt(q + 3.7, qx, qy, w, .41, 1. - rest, close, fineGrain, fineLean, fineHigh);
+            grain *= 1. - .6 * close + .6 * fineGrain;
+            lean = lean * (1. - .42 * close) + fineLean * .75;
+            high += (fineHigh - .5 * close) * .35;
+          }
+#endif
           vec3 stone = bands * mix(vec3(dot(grain, vec3(.33))), grain, .10);
           stone = mix(stone, vec3(.115, .088, .068) * (.55 + .5 * grain) * (.8 + .4 * noise1(vec2(sheet * .16, s * .02))), blade * .85);
           // Soil keeps lying in the low places and on the flat tops.

@@ -46,9 +46,39 @@ window.shoot = (o, w = 960, h = 540) => {
   const picture = renderer.domElement.toDataURL('image/jpeg', .9);
   return { picture, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
 };
+// Looks for things that pop: the camera travels, and every picture is compared with the one before, tile by tile. A
+// steady move changes a tile steadily. A pop is one picture in which a tile changes far more than just before and after.
+window.creep = ({ from, to, look, follow }, steps, w, h) => {
+  size(w, h); camera.fov = 45; camera.updateProjectionMatrix(); props.visible = false; world.clear();
+  const gl = renderer.getContext(), lift = p => new THREE.Vector3(p[0], world.ground.height(p[0], p[2]) + p[1], p[2]);
+  const a = lift(from), b = lift(to), at = lift(look), end = follow ? at.clone().add(b).sub(a) : at, now = new Uint8Array(w * h * 4);
+  const across = Math.ceil(w / 16), all = [], aim = new THREE.Vector3();
+  let last = null;
+  for (let i = 0; i <= steps; i++) {
+    camera.position.lerpVectors(a, b, i / steps); aim.lerpVectors(at, end, i / steps); camera.lookAt(aim); focus.copy(aim);
+    world.update(0, camera, focus, 2); renderer.render(scene, camera);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, now);
+    if (last) {
+      const tiles = new Float32Array(across * Math.ceil(h / 16));
+      for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) tiles[(y >> 4) * across + (x >> 4)] += (Math.abs(now[o] - last[o]) + Math.abs(now[o + 1] - last[o + 1]) + Math.abs(now[o + 2] - last[o + 2])) / 768;
+      all.push(tiles);
+    }
+    last = now.slice();
+  }
+  const pops = [];
+  let usual = 0, n = 0;
+  for (let i = 1; i < all.length - 1; i++) for (let k = 0; k < all[i].length; k++) {
+    const jump = all[i][k] - Math.max(all[i - 1][k], all[i + 1][k]);
+    usual += all[i][k]; n++;
+    if (jump > 0) pops.push({ jump, was: Math.max(all[i - 1][k], all[i + 1][k]), i: i + 1, x: (k % across) * 16, y: h - 16 - Math.floor(k / across) * 16 });
+  }
+  pops.sort((p, q) => q.jump - p.jump);
+  return { usual: usual / n, over: [2, 4, 8].map(v => pops.filter(p => p.jump > v).length), tiles: n, top: pops.slice(0, 5) };
+};
+
 // Milliseconds a picture takes on the graphics card, over many pictures. `without` leaves parts out, to see what each costs.
 window.time = (o, w, h, frames = 120, without = []) => {
-  window.shoot({ ...o, steps: [] }, w, h);
+  window.shoot(o, w, h);
   const gl = renderer.getContext(), dot = new Uint8Array(4), parts = scene.children.filter(c => without.includes(c.name) && c.name !== 'sun');
   for (const p of parts) p.visible = false;
   world.sun.light.castShadow = !without.includes('sun');

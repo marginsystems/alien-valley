@@ -9,6 +9,8 @@ const server = await createServer({ configFile: false, root: process.cwd(), serv
 await server.listen();
 const nvidia = process.platform === 'win32';
 const browser = await chromium.launch({ headless: !nvidia, channel: nvidia ? 'chrome' : undefined, args: ['--mute-audio', '--disable-dev-shm-usage'] });
+// The same view with and without prints in it.
+list.print_bare = { ...list.print_giant, steps: [] }; list.toes_bare = { ...list.print_toes, steps: [] };
 for (const quality of [1, 0, 2]) {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   page.on('console', m => { if (m.type() === 'error') console.log(m.text().slice(0, 600)); });
@@ -16,7 +18,7 @@ for (const quality of [1, 0, 2]) {
   await page.waitForFunction(() => window.ready, null, { timeout: 180000 });
   if (quality === 1) console.log(await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); }));
   console.log(`quality ${quality}, ${w} x ${h},`, await page.evaluate(() => window.ready));
-  for (const name of ['low_sun', 'eye_side', 'high_side', 'contact']) {
+  for (const name of ['low_sun', 'eye_side', 'high_side', 'contact', 'print_giant', 'print_bare', 'print_toes', 'toes_bare', 'rock_near']) {
     const all = await page.evaluate(([o, w, h]) => window.time(o, w, h), [list[name], w, h]);
     const parts = [];
     for (const p of ['ground', 'rocks', 'pebbles', 'sky', 'sun', 'update']) parts.push(`${p} ${(all.ms - (await page.evaluate(([o, w, h, p]) => window.time(o, w, h, 90, [p]), [list[name], w, h, p])).ms).toFixed(2)}`);
