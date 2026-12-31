@@ -135,6 +135,13 @@ export function grow(seed, wish = {}) {
     dewlap: r.chance(.35) ? r.range(.2, .5) : 0,
     club: heavyTail && r.chance(.25)
   }
+  // Brow horns and eyes share little room. `room`: from the foot of the horn to the middle of an eye, in radii of that eye.
+  const room = e => { const x = headShape.broad * .42, y = headShape.skull * (upright || column ? .2 : .26) + e * .04 + (upright || column ? .172 : .344) * x, z = headShape.eyeAt - e * .15 + (side ? .02 : 0) + .323 * x; return Math.hypot(headShape.broad * .01, y - headShape.skull * .47, z - .37) / (headShape.eye * (e ? .72 : 1)) }
+  if (extras.horns === 'brow' && headShape.eyes > 1 && room(1) < .9) headShape.eyes = 1
+  if (extras.horns === 'brow' && room(0) < .9) extras.horns = 'none'
+  // A flap of skin at the throat hangs from the neck, it does not hide it. Lizards may wear more.
+  const neckThick = depth * (longNeck ? .3 : .4) * (arch ? .8 : 1)
+  if (upright || column) extras.dewlap = Math.min(extras.dewlap, neckThick / depth * (longNeck ? .9 : .8) * (column ? .8 : 1))
 
   // Speeds follow from size: animals of any size move alike when v² / (g · leg) is alike.
   const leg = upright ? H : column ? H : side ? H * 1.5 : H * 1.55
@@ -149,7 +156,7 @@ export function grow(seed, wish = {}) {
     depth, width, reach, tilt: form === 'strider' ? (heavyTail ? r.range(.06, .16) : r.range(.18, .34)) : 0,
     front: H * (form === 'strider' ? r.range(.5, .62) : 0) + depth * (arch ? .75 : form === 'strider' ? .2 : .52),
     rear: depth * (arch ? 1.0 : .5) + (form === 'strider' ? H * .16 : 0),
-    neck: {length: neckLength, rise: neckRise, thick: depth * (longNeck ? .3 : .4) * (arch ? .8 : 1), n: longNeck ? 6 : 4},
+    neck: {length: neckLength, rise: neckRise, thick: neckThick, n: longNeck ? 6 : 4},
     head: headShape, tail: {length: tailLength, thick: tailThick, heavy: heavyTail, n: tailLength > 0 ? (side || heavyTail ? 9 : 6) : 0, lift: side ? -.12 : heavyTail ? r.range(-.12, .1) : r.range(-1.1, -.4)},
     skin, extras, mass: Math.round(mass), agile, reachHead,
     walk: speed(column ? .07 : side ? .16 : arch ? .16 : .2), trot: speed(column ? .3 : side || arch ? .6 : .95), top: speed(topFroude)
