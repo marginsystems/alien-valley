@@ -1,5 +1,5 @@
 // Which step of the game takes long, and what it does: node tools/game/steps.mjs [seconds] [valley] [limit in ms] [query]
-// The robot plays without drawing. Build with `npx vite build --minify false`, or the names say nothing.
+// The robot plays without drawing, except for one draw per 300-step batch, which falls inside the profiled window. Build with `npx vite build --minify false`, or the names say nothing.
 import {open} from '../film/browser.mjs'
 const [secs = 170, valley = 1, limit = 40, query = ''] = process.argv.slice(2), {page, errors, close} = await open(`?play&quality=1&valley=${valley}${query}`, {width: 320, height: 180})
 await page.evaluate(() => { const g = game(); g.ready = true; for (let i = 0; i < 150; i++) g.advance(1 / 60, null); g.draw(1 / 60); g.begin(); window.bot = new parts.Bot(g) })
