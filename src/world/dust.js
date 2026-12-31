@@ -1,10 +1,10 @@
-// Dust thrown up by feet: soft low clouds that the sun shines through, and a few grains that fly and fall.
+// Dust thrown up by feet: low ragged shreds at the foot, a thin haze that hangs behind a run, a few grains that fall.
 // Every speck is worked out in the shader from when and how it left the ground.
 import * as THREE from 'three';
 import { HAZE, HEIGHT, SKY } from './glsl.js';
 import { surface } from './load.js';
 
-const MOST = 1400;
+const MOST = 2400;                                  // enough for four animals running at once
 
 // Billowing noise that tiles, made once.
 function billow() {
@@ -49,75 +49,86 @@ export function createDust(uniforms, light) {
       ${HEIGHT}
       attribute vec4 born, move, look;
       uniform float uNow;
+      uniform vec3 uSunDirection, uSunLight, uSkyLight, uGroundLight;
       uniform sampler2D uLandNear;
-      varying vec2 vAt; varying vec3 vWorld; varying vec4 vLook; varying vec2 vAge; varying vec3 vSide, vTop; varying float vSun;
+      uniform highp sampler2DArray uCover, uGroundColour;
+      varying vec2 vAt, vAge; varying vec3 vWorld, vLit; varying vec4 vLook; varying float vSoft, vSteep;
       void main() {
         float age = uNow - born.w, life = move.w;
         vAge = vec2(age, age / life);
-        vAt = position.xy; vLook = look;
-        if (age < 0. || age > life) { gl_Position = vec4(2., 2., 2., 1.); return; }
-        vec3 c;
-        float size;
-        bool grain = look.w > 1.;
-        if (grain) {
-          c = born.xyz + move.xyz * age - vec3(0., 4.9 * age * age, 0.);
-          size = look.x;
-        } else {
-          // The air stops it quickly, then it only spreads, drifts and slowly rises.
-          float drag = 3.2 / sqrt(max(look.y, .05));
-          c = born.xyz + move.xyz * (1. - exp(-drag * age)) / drag + vec3(.16, .02, -.09) * age * smoothstep(0., 1.5, age);
-          size = look.x + (look.y - look.x) * (1. - exp(-2.6 * vAge.y));
-          c.y = max(c.y, landHeight(c.xz) + size * .22);
+        vAt = position.xy; vLook = look; vWorld = vLit = vec3(0.); vSoft = 1.; vSteep = 0.;
+        gl_Position = vec4(2., 2., 2., 1.);
+        if (age >= 0. && age <= life) {
+          bool grain = look.w > 1.;
+          vec3 c, side = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), top = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+          float wide = look.x, high = look.x, pull = 0.;
+          vec2 q = position.xy;
+          if (grain) {
+            c = born.xyz + move.xyz * age - vec3(0., 4.9 * age * age, 0.);
+            float a = look.w * 17. + age * 9.;
+            q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+          } else {
+            // The air stops it quickly, then it only spreads, drifts and settles.
+            float drag = 3.2 / sqrt(max(look.y, .05));
+            c = born.xyz + move.xyz * (1. - exp(-drag * age)) / drag + vec3(.20, 0., -.11) * age * smoothstep(0., 1.5, age);
+            float size = look.x + (look.y - look.x) * (1. - exp(-2.6 * vAge.y));
+            // Every one has its own shape: long or short, flat or billowing, a little tilted. From above it is round.
+            vSteep = smoothstep(.2, .8, normalize(cameraPosition - c).y);
+            wide = size * (.75 + .85 * fract(look.w * 7.31));
+            high = size * mix(.32 + .38 * fract(look.w * 13.73), .8, vSteep);
+            float a = (fract(look.w * 29.17) - .5) * mix(.35, 6., vSteep);
+            q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+            c.y = max(c.y, landHeight(c.xz) + high * .62);
+            vSoft = high * .75;
+            pull = high * vSteep;
+          }
+          vWorld = c + side * q.x * wide + top * q.y * high;
+          // What it is made of and the light it lies in: those of the ground right here.
+          vec2 uv = c.xz / 128. + .5;
+          vec4 land = textureLod(uLandNear, uv, 2.);
+          vec3 cover = textureLod(uCover, vec3(uv, 0.), 1.).rgb;
+          vec2 lean = (land.xy * 255. - 128.) / 127.;
+          vec3 n = vec3(lean.x, sqrt(max(1. - dot(lean, lean), .02)), lean.y);
+          vec3 soil = mix(textureLod(uGroundColour, vec3(.5, .5, 0.), 11.).rgb, textureLod(uGroundColour, vec3(.5, .5, 1.), 11.).rgb, smoothstep(.25, .75, cover.r));
+          vLit = soil * (uSunLight * RECIPROCAL_PI * max(dot(n, uSunDirection), 0.) * land.b + mix(uGroundLight, uSkyLight, .5 + .5 * n.y) * land.a * .9);
+          vLook.z *= 1. - .75 * cover.g;              // bare rock has little dust to give
+          gl_Position = projectionMatrix * viewMatrix * vec4(vWorld + normalize(cameraPosition - vWorld) * pull, 1.);
         }
-        vSide = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-        vTop = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-        float a = look.w * 17. + (grain ? age * 9. : age * .12 * sign(look.w - .5));
-        vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy;
-        // Clouds lie flatter than they are wide.
-        vWorld = c + (vSide * q.x + vTop * q.y * (grain ? 1. : .78)) * size;
-        vSun = textureLod(uLandNear, c.xz / 128. + .5, 1.).b;
-        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
       }`,
     fragmentShader: /* glsl */`
       #include <common>
       ${SKY}${HAZE}${HEIGHT}
       uniform sampler2D uBillow;
-      uniform vec3 uSunLight, uSkyLight, uGroundLight, uSoil;
-      varying vec2 vAt; varying vec3 vWorld; varying vec4 vLook; varying vec2 vAge; varying vec3 vSide, vTop; varying float vSun;
+      varying vec2 vAt, vAge; varying vec3 vWorld, vLit; varying vec4 vLook; varying float vSoft, vSteep;
       void main() {
-        float r = length(vAt);
-        vec3 eye = normalize(vWorld - cameraPosition);
-        float toSun = max(dot(eye, uSunDirection), 0.);
+        float r = length(vAt), a;
+        vec3 c;
         if (vLook.w > 1.) {
           float edge = .55 + .4 * texture2D(uBillow, vAt * .11 + vLook.w * 3.7).r;
           if (r > edge) discard;
-          vec3 c = uSoil * .7 * (uSunLight * RECIPROCAL_PI * (.35 + .5 * vAt.y) * vSun + uSkyLight * .8);
-          gl_FragColor = vec4(inHaze(c, vWorld), 1.) * (1. - smoothstep(.85, 1., vAge.y));
+          c = vLit * (.8 + .5 * vAt.y);
+          a = 1. - smoothstep(.85, 1., vAge.y);
         } else {
-          vec2 q = vAt * .19 + vLook.w * vec2(3.1, 7.7);
-          float slow = vAge.x * .035;
-          float n = texture2D(uBillow, q + slow).r * .62 + texture2D(uBillow, q * 2.3 - slow * 1.7).g * .55;
-          float thick = (1. - smoothstep(.12, 1., r + (n - .5) * .95)) * smoothstep(.12, .62, n);
-          // Thinner and more torn the older it gets.
-          float gone = smoothstep(0., .07, vAge.y) * pow(1. - vAge.y, 1.6);
-          float above = vWorld.y - landHeight(vWorld.xz);
-          float soft = vLook.y * .3;
-          float a = thick * gone * vLook.z * smoothstep(0., soft, above) * smoothstep(.15, .9, distance(vWorld, cameraPosition));
-          if (a < .002) discard;
-          // Lit from the sun's side, glowing when the sun stands behind it.
-          vec3 body = normalize(vSide * vAt.x + vTop * vAt.y - eye * sqrt(max(0., 1. - r * r)) + (n - .5) * .8);
-          float day = .5 + .5 * dot(body, uSunDirection);
-          float phase = .30 + .55 * day * day + 2.3 * pow(toSun, 7.) * (1. - .5 * a);
-          vec3 c = mix(uSoil, vec3(dot(uSoil, vec3(.4))), .12) * 1.55 * (uSunLight * RECIPROCAL_PI * phase * mix(.25, 1., vSun) + uSkyLight * (.6 + .4 * body.y) + uGroundLight * .25);
-          c = inHaze(c, vWorld);
-          gl_FragColor = vec4(c, 1.);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-          gl_FragColor = vec4(gl_FragColor.rgb * a, a);
-          return;
+          vec2 q = vAt * (.13 + .07 * vLook.y) + vLook.w * vec2(31.3, 77.7);
+          float slow = vAge.x * .03;
+          float n = texture2D(uBillow, q + slow).r * .62 + texture2D(uBillow, q * 2.7 - slow * 1.7).g * .55;
+          // Dense in the middle at first. The older it gets, the more holes open, until only shreds are left.
+          float body = 1. - smoothstep(.05, 1., r), torn = mix(.26, .66, vAge.y);
+          float thick = smoothstep(torn, torn + .42, n + body * .55 - .22) * smoothstep(0., .35, body);
+          float gone = smoothstep(0., .06, vAge.y) * (1. - vAge.y) * (1. - vAge.y * .5);
+          float above = mix(smoothstep(0., 1., (vWorld.y - landHeight(vWorld.xz)) / vSoft), 1., vSteep);
+          a = thick * gone * vLook.z * above * smoothstep(.15, .9, distance(vWorld, cameraPosition));
+          if (a < .003) discard;
+          // As bright as the ground it came from. Only right before the sun it lights up a little.
+          float toSun = max(dot(normalize(vWorld - cameraPosition), uSunDirection), 0.);
+          // Fine powder is paler than wet or coarse soil, and a cloud is lighter on top than below.
+          float grey = dot(vLit, vec3(.2126, .7152, .0722));
+          c = mix(vLit, vec3(1.06, 1., .90) * grey, .45) * (1.24 + .6 * (n - .5) + .20 * vAt.y * (1. - vSteep)) * (1. + .6 * pow(toSun, 8.) * (1. - a));
         }
+        gl_FragColor = vec4(inHaze(c, vWorld), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor = vec4(gl_FragColor.rgb * a, a);
       }`,
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -140,22 +151,27 @@ export function createDust(uniforms, light) {
     mesh,
     // radius of the foot in metres, force 0..1, loose 0..1: how much there is to throw up.
     add(x, y, z, heading, radius, force, loose, now) {
-      const r = radius, big = Math.min(1, Math.max(0, (r - .04) / .5));
-      // A foot that comes down fast throws more, higher and further back.
-      const amount = force * loose, fast = Math.max(0, (force - .55) / .45);
-      if (amount < .03) return;
-      const puffs = Math.round((6 + 5 * fast + 52 * big ** .7) * (.4 + .6 * amount));
-      for (let i = 0; i < puffs; i++) {
-        const a = random() * 6.2832, ring = r * (.75 + .5 * random());
-        // Air pressed out from under the sole runs along the ground, a little more to the back.
-        const out = (.35 + 1.9 * Math.sqrt(r)) * (.4 + .9 * random()) * (.5 + .5 * force);
-        const back = -(.25 + .9 * fast) * out, up = (.22 + .62 * Math.sqrt(r)) * random() * (1 + .8 * fast);
-        const s1 = (.10 + .10 * fast + r * (1.5 + 2.4 * random() ** 1.6)) * (.75 + .5 * force);
-        put(x + Math.sin(a) * ring, y + s1 * .12, z + Math.cos(a) * ring, now + random() * .05,
-          Math.sin(a) * out + Math.sin(heading) * back, up, Math.cos(a) * out + Math.cos(heading) * back,
-          (1. + 4.4 * Math.sqrt(r)) * (.65 + .7 * random()), s1 * .28, s1, (.30 + .24 * big) * (.4 + .6 * amount) * (.6 + .8 * random()), random() * .98);
+      const r = radius, big = Math.min(1, Math.max(0, (r - .08) / .26)), run = Math.min(1, Math.max(0, (force - .32) / .5));
+      // A run or a great weight raises dust. A small animal that walks raises next to none.
+      const amount = loose * Math.max(run, .8 * big, .06);
+      const sx = Math.sin(heading), sz = Math.cos(heading);
+      // Thrown up at the foot: small, quick, gone within a second or so.
+      const thrown = Math.round((3 + 5 * run + 16 * big) * amount + random() * .6);
+      for (let i = 0; i < thrown; i++) {
+        const a = random() * 6.2832, ring = r * (.5 + .8 * random()), out = (.3 + 1.7 * Math.sqrt(r)) * (.2 + random()) * (.4 + .6 * amount);
+        const back = -(.2 + 1.6 * run) * out * random(), up = (.12 + .5 * Math.sqrt(r)) * random() * (.6 + .6 * run);
+        const size = (.05 + r * (1.1 + 2.2 * random() ** 1.5)) * (.7 + .5 * amount);
+        put(x + Math.sin(a) * ring, y, z + Math.cos(a) * ring, now + random() * .08, Math.sin(a) * out + sx * back, up, Math.cos(a) * out + sz * back,
+          (.6 + 1.8 * Math.sqrt(r)) * (.6 + .8 * random()), size * .3, size, (.70 + .1 * big) * (.45 + .55 * amount) * (.5 + .7 * random()), random() * .98);
       }
-      const grains = Math.round((2 + 22 * big) * amount);
+      // What hangs in the air afterwards: wide and thin, strewn along the way, so the steps join up to one haze.
+      const hanging = r < .035 ? 0 : Math.round((7 * run + 10 * big) * loose);
+      for (let i = 0; i < hanging; i++) {
+        const along = (random() * 2.4 - 1.7) * (.25 + r * 7) * (.5 + .5 * run), across = (random() - .5) * (.3 + r * 4), size = (.28 + r * (4 + 4 * random())) * (.7 + .5 * random());
+        put(x + sx * along + sz * across, y, z + sz * along - sx * across, now + .05 + random() * .45, sx * run * .5 * random(), .05 * random(), sz * run * .5 * random(),
+          (2.2 + 3 * Math.sqrt(r)) * (.6 + .8 * random()), size * .45, size, (.52 + .06 * big) * (.45 + .9 * random()) * (.4 + .6 * amount), random() * .98);
+      }
+      const grains = Math.round((3 * run + 22 * big) * amount);
       for (let i = 0; i < grains; i++) {
         const a = random() * 6.2832, v = (.35 + 1.5 * Math.sqrt(r)) * (.3 + random()), up = (.5 + 1.7 * Math.sqrt(r)) * (.4 + .8 * random());
         put(x + Math.sin(a) * r, y + .01, z + Math.cos(a) * r, now, Math.sin(a) * v, up, Math.cos(a) * v, up / 4.9, (.0016 + .012 * r) * (.5 + random()), 1, 1, 1.01 + random() * .9);

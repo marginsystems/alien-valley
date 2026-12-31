@@ -56,12 +56,14 @@ float heightFar(vec2 p, float inv, int l) {
 }
 float landHeight(vec2 p) {
   float m = max(abs(p.x), abs(p.y));
-  if (m < 63.) return heightNear(p);
-  if (m < 230.) return heightFar(p, 2., 0);
-  if (m < 250.) return mix(heightFar(p, 2., 0), heightFar(p, .5, 1), (m - 230.) / 20.);
-  if (m < 920.) return heightFar(p, .5, 1);
-  if (m < 1000.) return mix(heightFar(p, .5, 1), heightFar(p, .125, 2), (m - 920.) / 80.);
-  return heightFar(p, .125, 2);
+  float h = 0.;                                       // one way out: Windows warns about more
+  if (m < 63.) h = heightNear(p);
+  else if (m < 230.) h = heightFar(p, 2., 0);
+  else if (m < 250.) h = mix(heightFar(p, 2., 0), heightFar(p, .5, 1), (m - 230.) / 20.);
+  else if (m < 920.) h = heightFar(p, .5, 1);
+  else if (m < 1000.) h = mix(heightFar(p, .5, 1), heightFar(p, .125, 2), (m - 920.) / 80.);
+  else h = heightFar(p, .125, 2);
+  return h;
 }
 `;
 
