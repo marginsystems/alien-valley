@@ -44,6 +44,7 @@ let last = null, radius = 24;                         // as the game does it
 // The storm runs up to `t` seconds and one picture is taken. Shots with the same storm, in order of time, go on from the last.
 window.still = (o, w = 1280, h = 720) => {
   look(o, w, h);
+  if (o.calm) { storm.clear(); last = null; storm.shelter = 0; for (let i = 0; i < 3; i++) frame(1 / 60); renderer.render(scene, camera); return { picture: renderer.domElement.toDataURL('image/jpeg', .95), phase: 'calm', eta: 0, at: 0, wind: [], sun: [], sky: [] }; }
   const key = JSON.stringify([o.storm, o.at, o.shelter]);
   if (key !== last || storm.time > o.t || storm.phase === 'calm') { storm.clear(); storm.start(o.storm); last = key; }
   storm.shelter = o.shelter ?? 0;
@@ -101,6 +102,21 @@ window.hear = async (o, inside = 1e9, rate = 32000) => {
   const bytes = new Uint8Array((await ctx.startRendering()).getChannelData(0).buffer); storm.clear(); voice.dispose?.();
   let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return btoa(s);
+};
+// Walks `metres` ahead at 1.5 m/s and 60 pictures a second. In tiles of 16 dots: how much a picture usually differs from the last,
+// and what jumps out: a change larger than those before and after it. That is a stone or an edge that pops.
+window.walk = (o, w, h, metres = 4) => {
+  storm.clear(); storm.shelter = 0; const gl = renderer.getContext(), across = Math.ceil(w / 16), down = Math.ceil(h / 16), all = [], from = o.at, a = o.heading ?? 0, n = Math.round(metres / 1.5 * 60); let last = null;
+  for (let i = 0; i <= n; i++) {
+    const s = i / 60 * 1.5; look({ ...o, at: [from[0] + Math.sin(a) * s, from[1] + Math.cos(a) * s] }, w, h); radius = 24; storm.update(0, eye); world.update(0, camera, focus, 24); renderer.render(scene, camera);
+    const now = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, now);
+    if (last) { const t = new Float32Array(across * down); for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k += 4) t[(y >> 4) * across + (x >> 4)] += (Math.abs(now[k] - last[k]) + Math.abs(now[k + 1] - last[k + 1]) + Math.abs(now[k + 2] - last[k + 2])) / 768; all.push(t); }
+    last = now;
+  }
+  const pops = []; let usual = 0;
+  for (let i = 1; i < all.length - 1; i++) for (let k = 0; k < all[i].length; k++) { usual += all[i][k]; const b = Math.max(all[i - 1][k], all[i + 1][k]); pops.push([all[i][k] - b, i, (k % across) * 16, h - 16 - Math.floor(k / across) * 16]); }
+  const jumps = pops.filter(p => p[0] > 0).sort((p, q) => q[0] - p[0]);
+  return { usual: +(usual / pops.length).toFixed(2), over2: jumps.filter(p => p[0] > 2).length, over4: jumps.filter(p => p[0] > 4).length, over8: jumps.filter(p => p[0] > 8).length, of: pops.length, top: jumps.slice(0, 6).map(p => `${p[0].toFixed(1)} at picture ${p[1] + 1}, ${p[2]} ${p[3]}`) };
 };
 window.valley = { world, storm, scene, camera, renderer, THREE, frame, look };
 window.ready = `the storm was made in ${(made / 1000).toFixed(2)} s`;

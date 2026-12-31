@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CONTACT } from './contact.js';
 import { HAZE, NOISE, SKY } from './glsl.js';
 import { bytes, json, layers, pixels } from './load.js';
+import { withSun } from './sun.js';
 import { UNDER } from './weather.js';
 
 const VERTEX = /* glsl */`
@@ -40,7 +41,7 @@ export async function loadRocks(at, uniforms, look) {
   };
 
   // The pebbles use the same stone, placed by other code.
-  function materialWith(code, place, tint, more = {}) {
+  function materialWith(code, place, tint, more = {}, soiled = '0.') {
   const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, dithering: true });
   material.name = 'valley rocks';
   material.defines = { ...material.defines, ...look.defines };
@@ -82,13 +83,14 @@ export async function loadRocks(at, uniforms, look) {
         float grit = noise1(vWorld.xz * 23. + vWorld.y * 17.) * .5 + noise1(vWorld.xz * 71.) * .5;
         float dusty = smoothstep(.55, .98, n.y + (grit - .5) * .5) * .5 + (1. - smoothstep(.05, .34, vUp + (grit - .5) * .16)) * .55;
         stone = mix(stone, uSoil * (.75 + .5 * grit), clamp(dusty, 0., .8));
+        stone = mix(stone, uSoil * (.6 + .9 * fract(vTint * 5.1)) * mix(vec3(1.), vec3(1.25, .92, .8), fract(vTint * 9.7)), ${soiled});
         landSun = mix(vStone.y, vStone.z, smoothstep(.1, .6, vUp));
         landOpen = vStone.w * mix(.42, 1., smoothstep(.02, .5, vUp)) * mix(.6, 1., n.y * .5 + .5);
         landOpen *= 1. - hidden(vWorld);
         diffuseColor.rgb = stone;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(relief.b * 1.05, .45, 1.);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color = sunUnder( vWorld.xz, directLight.color ) * landSun;'))
+      .replace('#include <lights_fragment_begin>', withSun('directLight.color = sunUnder( vWorld.xz, directLight.color ) * landSun;'))
       .replace('#include <aomap_fragment>', /* glsl */`
         landOpen *= skyUnder(vWorld.xz);
         reflectedLight.indirectDiffuse *= landOpen;

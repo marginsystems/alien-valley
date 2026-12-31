@@ -9,6 +9,7 @@ import { createPrints } from './prints.js';
 import { createDust } from './dust.js';
 import { createLitter } from './litter.js';
 import { contactDefines, createContact } from './contact.js';
+import { createSun } from './sun.js';
 import { createWeather } from './weather.js';
 
 export { openGround };
@@ -26,7 +27,7 @@ const SOIL = [.30, .172, .092];
 //   texture          widest side of a scan;  fine: how sharp scans stay at a flat angle
 const QUALITY = [
   { shadow: 1024, contact: 128, reach: [7.2, 7.2, 7.2], slide: .84, side: 16, shade: 64, error: 2.6, litter: 0, texture: 1024, fine: 2 },
-  { shadow: 2048, contact: 256, reach: [7.2, 7.6, 8], slide: .84, side: 32, shade: 128, error: 1.8, litter: 7, texture: 2048, fine: 4 },
+  { shadow: 2048, contact: 256, reach: [7.2, 7.6, 8], slide: .84, side: 32, shade: 128, error: 1.8, litter: 9, texture: 2048, fine: 4 },
   { shadow: 4096, contact: 256, reach: [9, 10, 10.5], slide: .76, side: 32, shade: 256, error: 1.3, litter: 11, texture: 2048, fine: 16 },
 ];
 
@@ -62,11 +63,8 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     hazeDensity: { value: HAZE_DENSITY },
   };
   const strongest = Math.max(...sunLight);
-  const lamp = new THREE.DirectionalLight(new THREE.Color(...sunLight.map(v => v / strongest)), strongest);
-  lamp.name = 'sun';
-  lamp.castShadow = true;
-  lamp.shadow.mapSize.set(shadowSize, shadowSize);
-  scene.add(lamp, lamp.target);
+  const sun = createSun(shadowSize, sky.direction, new THREE.Color(...sunLight.map(v => v / strongest)), strongest), lamp = sun.lamp;
+  scene.add(lamp);
 
   const target = environment(renderer, sky, bounced);
   const before = scene.environment;
@@ -100,26 +98,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   onProgress(1);
 
   let now = 0;
-  const right = new THREE.Vector3(0, 1, 0).cross(sky.direction).normalize(), up = sky.direction.clone().cross(right);
-  const middle = new THREE.Vector3();
-
-  function fitShadow(focus, radius) {
-    // Sizes in steps, so the shadow's grain does not crawl while the animal breathes.
-    const r = 1.18 ** Math.ceil(Math.log(Math.max(radius, .4) * 1.12) / Math.log(1.18)), s = lamp.shadow, grain = 2 * r / shadowSize;
-    const a = Math.round(focus.dot(right) / grain) * grain, b = Math.round(focus.dot(up) / grain) * grain, c = focus.dot(sky.direction);
-    middle.copy(right).multiplyScalar(a).addScaledVector(up, b).addScaledVector(sky.direction, c);
-    lamp.target.position.copy(middle);
-    lamp.position.copy(middle).addScaledVector(sky.direction, 90);
-    lamp.updateMatrixWorld(); lamp.target.updateMatrixWorld();
-    const cam = s.camera;
-    if (cam.right !== r) { cam.left = cam.bottom = -r; cam.right = cam.top = r; cam.near = 1; cam.far = 90 + r * 3 + 20; cam.updateProjectionMatrix(); }
-    s.bias = -(.004 + grain * 1.2) / (cam.far - cam.near);
-    s.normalBias = grain * 1.4;
-    s.radius = Math.min(5, Math.max(1.2, .011 / grain));
-    return r;
-  }
-
-  const eye = new THREE.Vector3();
+  const eye = new THREE.Vector3(), foot = new THREE.Vector3();
   return {
     ground, light, weather, uniforms,
     sun: { direction: light.sunDirection.value, color: lamp.color, get intensity() { return lamp.intensity; }, light: lamp },
@@ -129,10 +108,11 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
       uniforms.uNow.value = now;
       if (!focus) { focus = eye.setFromMatrixPosition(view.matrixWorld); focus.y = ground.height(focus.x, focus.z); }
       view.updateMatrixWorld();
-      const r = fitShadow(focus, radius);
+      foot.setFromMatrixPosition(view.matrixWorld); foot.y = ground.base(foot.x, foot.z);
+      const r = sun.fit(view, foot, focus, radius);
       terrain.update(view, focus, radius);
       rocks.update(renderer, view, focus, r, sky.direction);
-      litter?.update(view, ground, r < 5);
+      litter?.update(view, ground, sun.tight);
       contact.draw(renderer, scene, focus, radius, all);
       dust.update(now);
     },
@@ -149,7 +129,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     clear() { prints.clear(); dust.clear(); },
 
     dispose() {
-      scene.remove(...all, lamp, lamp.target);
+      scene.remove(...all, lamp);
       if (scene.environment === weather.texture) scene.environment = before;
       weather.dispose(); target.dispose(); lamp.dispose(); terrain.dispose(); rocks.dispose(); litter?.dispose(); contact.dispose(); prints.dispose(); dust.dispose();
       dome.geometry.dispose(); dome.material.dispose(); shade.geometry.dispose(); shade.material.dispose();

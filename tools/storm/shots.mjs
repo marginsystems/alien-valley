@@ -25,7 +25,7 @@ await Promise.all(Array.from({ length: Math.max(1, Math.min(lanes, queue.length)
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') { console.log(m.type(), m.text().slice(0, 1800)); if (m.type() === 'error') bad++; } });
   page.on('pageerror', e => { console.log('page error', e.message, e.stack?.slice(0, 600)); bad++; });
   await page.goto(`http://localhost:5398/tools/storm/view.html?quality=${q}`);
-  await page.waitForFunction(() => window.ready, null, { timeout: 240000 });
+  await Promise.race([page.waitForFunction(() => window.ready, null, { timeout: 240000 }), page.waitForEvent('pageerror', { timeout: 0 }).then(e => { throw e; })]);
   console.log(await page.evaluate(() => window.ready));
   if (args.includes('seams') && !lane) console.log('seams (largest step, pixels over 2):', JSON.stringify(await page.evaluate(([s, a, b]) => window.seams(s, a, b), [list.wall_40, 640, 360])));
   if (option('hear') && !lane) {

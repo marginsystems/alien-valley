@@ -6,6 +6,7 @@ import { HAZE, HEIGHT, LAND, NOISE, SKY } from './glsl.js';
 import { layers, pixels, surface } from './load.js';
 import { PRINTS } from './prints.js';
 import { CONTACT } from './contact.js';
+import { withSun } from './sun.js';
 import { UNDER } from './weather.js';
 
 const LEVELS = 10;
@@ -252,7 +253,7 @@ export function createTerrain(ground, uniforms, look) {
         landSun *= mix(1., smoothstep(-.05, .16, dot(n, uSunDirection)), .35);
         diffuseColor.rgb = soil.colour;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color = sunUnder( vWorld.xz, directLight.color ) * landSun;'))
+      .replace('#include <lights_fragment_begin>', withSun('directLight.color = sunUnder( vWorld.xz, directLight.color ) * landSun;'))
       .replace('#include <aomap_fragment>', /* glsl */`
         landOpen *= skyUnder(vWorld.xz);
         reflectedLight.indirectDiffuse *= landOpen;
