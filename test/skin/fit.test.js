@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fitBody, scalesAt, scale, shapeOf} from '../../src/skin/fit.js'
+import {fitBody, layOut, scalesAt, scale, shapeOf} from '../../src/skin/fit.js'
 import {standIn} from '../../tools/skin/body.js'
 
 const {geometry} = standIn(null, null, .022), a = name => geometry.attributes[name].array
@@ -42,10 +42,10 @@ test('scales cover the skin, and the table finds every one of them', () => {
   assert.ok(asked > 500); assert.ok(bare / asked < .03, `${bare} of ${asked} places are bare`); assert.ok(missed / near < .01, `${missed} of ${near} scales were not found`)
 })
 
-test('scales are larger on the belly than on the feet', () => {
-  let belly = [0, 0], foot = [0, 0]
-  for (let e = 0; e < laid.many; e++) { const s = scale(laid, e); if (s.y < .15) { foot[0] += s.size; foot[1]++ } else if (Math.abs(s.x) < .08 && s.y > .75 && s.y < .95 && Math.abs(s.z) < .3) { belly[0] += s.size; belly[1]++ } }
-  assert.ok(belly[1] > 5 && foot[1] > 50); assert.ok(belly[0] / belly[1] > foot[0] / foot[1] * 1.6)
+test('scales are larger on the back than on the feet', () => {
+  let back = [0, 0], foot = [0, 0]
+  for (let e = 0; e < laid.many; e++) { const s = scale(laid, e); if (s.y < .15) { foot[0] += s.size; foot[1]++ } else if (Math.abs(s.x) < .08 && s.y > 1.3 && Math.abs(s.z) < .3) { back[0] += s.size; back[1]++ } }
+  assert.ok(back[1] > 5 && foot[1] > 50); assert.ok(back[0] / back[1] > foot[0] / foot[1] * 1.6, `${back} ${foot}`)
 })
 
 test('the same seed lays the same scales', () => {
@@ -58,3 +58,7 @@ test('a giant gets larger scales instead of too many', () => {
   assert.ok(huge.many <= 60000 && huge.grow > 1, `${huge.many} scales, grown ${huge.grow}`)
 })
 console.log(`note: ${fit.vertices} vertices, ${laid.many} scales, ${laid.cells} cells, ${laid.lost} left out, ${Math.round(took)} ms`)
+test('a layout made in a worker is the layout made on the page', () => {
+  const made = structuredClone(layOut({skin}, body))
+  assert.equal(made.vertices, fit.vertices); assert.deepEqual(made.scales.spots, laid.spots); assert.ok(made.buffers.length === 4 && made.buffers.every(b => b instanceof ArrayBuffer))
+})

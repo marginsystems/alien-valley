@@ -3,6 +3,7 @@
 //   const skin = createSkin({plan, light: world.light, renderer})
 //   const mesh = new SkinnedMesh(geometry, skin.material), eyeball = new Mesh(sphere, skin.eye)
 //   skin.fit(geometry)          // optional: does the layout now instead of in the first frame
+//   createSkin({..., laid})      // optional: the layout from `layOut(plan, body)` in fit.js, made in a worker
 //   skin.update(dt, {jiggle})   // jiggle in metres, in world axes
 //
 // Three kinds: hide, scales, smooth. The mesh also gets a depth material, so shadows wobble along.
@@ -13,7 +14,7 @@ import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars
 import {createEye} from './eye.js'
 
 const PATTERNS = ['plain', 'patches', 'stripes', 'spots', 'saddle']
-const FOLDS = {hide: [4.6, .85], scales: [3.4, .3], smooth: [5.5, .5]}
+const FOLDS = {hide: [4.2, .9, .3], scales: [3.4, .4, 0], smooth: [5.5, .6, .12]} // length, depth, on open skin
 
 const texture = (data, width, height, format, type, internal) => {
   const t = new T.DataTexture(data, width, height, format, type)
@@ -26,19 +27,25 @@ const bare = {
   one: texture(new Uint32Array(1), 1, 1, T.RedIntegerFormat, T.UnsignedIntType, 'R32UI')
 }
 
-export function createSkin({plan, light = {}, renderer}) {
+// Attributes may be packed into bytes; the layout wants 0..1.
+const plainNumbers = a => { if (!a?.normalized) return a?.array; const top = 1 / (2 ** (a.array.BYTES_PER_ELEMENT * 8) - 1); return Float32Array.from(a.array, v => v * top) }
+
+export function createSkin({plan, light = {}, renderer, laid}) {
   const look = plan.skin, kind = ['hide', 'scales', 'smooth'].includes(look.kind) ? look.kind : 'hide', map = kind === 'smooth' ? 'smooth' : 'hide'
   const given = (name, value) => light[name] || {value}
   const world = {
     sunDirection: given('sunDirection', new T.Vector3(.4, .5, .3).normalize()), skyColor: given('skyColor', new T.Color(.35, .45, .6)), groundColor: given('groundColor', new T.Color(.22, .17, .12)),
     hazeColor: given('hazeColor', new T.Color(.6, .65, .7)), hazeDensity: given('hazeDensity', 0)
   }
-  const noise = noiseBlock(), color = (hex, other) => ({value: new T.Color(hex || other)}), luck = (look.seed | 0) * .6180339887 % 1
+  const noise = noiseBlock(), color = (hex, other) => ({value: new T.Color(hex || other)}), luck = (look.seed | 0) * .6180339887 % 1, dice = n => (luck * (n * 37 + 11)) % 1
   const uniforms = {
     ...world, skinNoise: {value: noise}, skinMap: {value: renderer ? reliefMap(renderer, map) : null}, skinMapSize: {value: new T.Vector4(TILE[map], STEEP[map], 0, 0)},
     skinBase: color(look.base, '#7a6a58'), skinBack: color(look.back, '#4b4036'), skinBelly: color(look.belly, '#b3a48c'), skinMark: color(look.mark, '#2c241d'), skinHorn: color(look.horn, '#6f624f'),
     skinLook: {value: new T.Vector4(look.grain || .015, look.patternScale || .2, look.contrast ?? .5, look.dust ?? .4)},
     skinBody: {value: new T.Vector4(plan.height || 1, Math.max(0, PATTERNS.indexOf(look.pattern)), luck, luck * 7.13 % 1)},
+    // From cobbled like a rhino to finely wrinkled like an elephant.
+    skinStyle: {value: new T.Vector4(1.15 - .5 * dice(1), .35 + .9 * dice(1), .8 + .5 * dice(2), .3 + .7 * dice(3))},
+    skinFolds: {value: FOLDS[kind][2] * (1 + 1.6 * T.MathUtils.smoothstep(plan.height || 1, 1.5, 5))}, // big ones carry more loose skin
     skinJiggle: {value: new T.Vector3()}, skinFit: {value: bare.fit},
     scaleSpots: {value: bare.four}, scaleLists: {value: bare.four}, scaleShift: {value: bare.one}, scaleGrid: {value: new T.Vector4()}, scaleDims: {value: [0, 0, 0, 0]}, scaleSpan: {value: new T.Vector4()}
   }
@@ -78,10 +85,10 @@ export function createSkin({plan, light = {}, renderer}) {
   // What the skin worked out for each geometry it was asked to dress.
   const fits = new Map()
   let worn = null
-  function fit(geometry) {
+  function fit(geometry, made = laid) {
     let f = fits.get(geometry)
     if (!f) {
-      const a = name => geometry.attributes[name]?.array, body = fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind})
+      const a = name => plainNumbers(geometry.attributes[name]), body = made?.vertices === geometry.attributes.position.count ? made : fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind, face: plan.head?.length})
       const width = Math.min(2048, body.vertices), height = Math.ceil(body.vertices / width), data = new Float32Array(width * height * 4)
       data.set(body.data)
       f = {fit: texture(data, width, height, T.RGBAFormat, T.FloatType, 'RGBA32F'), body}
