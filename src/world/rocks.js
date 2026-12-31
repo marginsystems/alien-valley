@@ -1,5 +1,5 @@
 // The scanned rocks. Each frame every rock picks its level of detail by how large its error would be on screen,
-// so a change of level is smaller than a pixel. One draw per shape and level.
+// so a change of level is smaller than a pixel, and the two levels mix pixel by pixel on the way. One draw per shape and level.
 import * as THREE from 'three';
 import { CONTACT } from './contact.js';
 import { HAZE, NOISE, SKY } from './glsl.js';
@@ -11,6 +11,8 @@ attribute float id;
 vec3 spin(vec4 q, vec3 v) { vec3 t = 2. * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 vec4 placed(int k) { int i = int(id); return texelFetch(uPlaced, ivec2((i % 256) * 3 + k, i / 256), 0); }
 `;
+
+const FADE = .82;                                    // from this share of the error allowed on, two levels mix
 
 export async function loadRocks(at, uniforms, look) {
   const anisotropy = look.fine, wrong = look.error;
@@ -44,7 +46,7 @@ export async function loadRocks(at, uniforms, look) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, own, more);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${code}\nattribute vec2 at; varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint;`)
+      .replace('#include <common>', `#include <common>\n${code}\nattribute vec2 at; varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint; varying float vPart;`)
       .replace('#include <beginnormal_vertex>', `${place} vec3 objectNormal = spin(turn, normal); vFace = objectNormal;`)
       .replace('#include <begin_vertex>', `vec3 local = spin(turn, position * place.w);
         vec3 transformed = place.xyz + local; vWorld = transformed; vAt = at;
@@ -52,9 +54,14 @@ export async function loadRocks(at, uniforms, look) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${NOISE}${SKY}${HAZE}${CONTACT}
         uniform highp sampler2DArray uRockColour, uRockRelief; uniform vec3 uBounce, uSoil;
-        varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint;
+        varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint; varying float vPart;
         float landSun; float landOpen;`)
       .replace('#include <map_fragment>', /* glsl */`
+        // Between two levels of detail both are drawn, each pixel by one of them: under .5 the finer, over it the coarser.
+        if (vPart > .005) {
+          float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))), t = (vPart < .5 ? vPart - .01 : vPart - .51) / .48;
+          if ((vPart < .5) != (grain < t)) discard;
+        }
         vec3 at = vec3(vAt, vStone.x);
         vec3 stone = texture(uRockColour, at).rgb;
         vec3 relief = texture(uRockRelief, at).rgb;
@@ -90,7 +97,7 @@ export async function loadRocks(at, uniforms, look) {
   material.customProgramCacheKey = () => code + place;
   return material;
   }
-  const material = materialWith(VERTEX, 'vec4 place = placed(0), turn = placed(1); vStone = placed(2);', 'fract(id * .61803)');
+  const material = materialWith(VERTEX, 'vec4 place = placed(0), turn = placed(1); vStone = placed(2); vPart = fract(id);', 'fract(floor(id) * .61803)');
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = shader => {
     shader.uniforms.uPlaced = own.uPlaced;
@@ -163,9 +170,11 @@ export async function loadRocks(at, uniforms, look) {
         for (let p = 0; seen && p < 6; p++) { const q = planes[p]; if (q.normal.x * x + q.normal.y * y + q.normal.z * z + q.constant < -r) seen = false; }
         if (seen) {
           const e = S[i] * px;
-          const level = lods[2].error * e < wrong ? 2 : lods[1].error * e < wrong ? 1 : 0;
-          const l = lists[k * 3 + level];
-          l.id.array[l.count++] = i;
+          const level = lods[2].error * e < wrong ? 2 : lods[1].error * e < wrong ? 1 : 0, l = lists[k * 3 + level];
+          // Shortly before it is too coarse, the next finer one fades in over it. The number carries how far.
+          const t = level ? (lods[level].error * e / wrong - FADE) / (1 - FADE) : 0;
+          if (t > 0) { const f = lists[k * 3 + level - 1]; f.id.array[f.count++] = i + .01 + .48 * t; }
+          l.id.array[l.count++] = t > 0 ? i + .51 + .48 * t : i;
         }
         // Into the shadow map: what stands close to the animal, or between it and the sun.
         const ax = x - focus.x, az = z - focus.z, along = ax * sun.x + az * sun.z;

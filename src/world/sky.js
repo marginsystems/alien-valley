@@ -22,6 +22,7 @@ export function createDome(sky, uniforms) {
   // Low over the open end of the valley, most of its lit side towards us.
   const moon = new THREE.Vector3(Math.cos(.235) * Math.cos(-1.93), Math.sin(.235), Math.cos(.235) * Math.sin(-1.93));
   const material = new THREE.ShaderMaterial({
+    name: 'valley sky',
     depthWrite: false, depthTest: true, fog: false, toneMapped: true,
     uniforms: {
       ...uniforms,
@@ -103,6 +104,7 @@ export function createDome(sky, uniforms) {
 export function environment(renderer, sky, ground) {
   const scene = new THREE.Scene();
   const material = new THREE.ShaderMaterial({
+    name: 'valley light',
     side: THREE.BackSide, depthWrite: false,
     uniforms: { uSkyBase: { value: sky.smooth }, uSunDirection: { value: sky.direction }, uGround: { value: ground } },
     vertexShader: 'varying vec3 vRay; void main() { vRay = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
