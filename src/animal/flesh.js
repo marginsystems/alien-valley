@@ -368,7 +368,6 @@ export function sculpt(plan, walker, rig) {
   // Boxes of neighbouring feet must not overlap.
   const mesh = {position: [], index: []}
   const inside = (b, x, y, z, m) => x < b.high.x - m && (b.low.x <= 0 || x > b.low.x + m) && y < b.high.y - m && (y > b.low.y + m || b.low.y < 0) && z > b.low.z + m && z < b.high.z - m
-  const STEEP = 1.35 // how fast the field may grow or fall
   function region(box) {
     const c = box.cell, sx = Math.max(0, box.low.x), centre = sx === 0, x0 = centre ? -.5 * c : sx, nx = Math.ceil((box.high.x - x0) / c) + 2, ny = Math.ceil((box.high.y - box.low.y) / c) + 2, nz = Math.ceil((box.high.z - box.low.z) / c) + 2, y0 = box.low.y, zz = box.low.z
     const above = box.above ?? H * .026, below = box.below ?? H * .036 // how far details may stand out or go in
@@ -382,13 +381,9 @@ export function sculpt(plan, walker, rig) {
       const ex = Math.min(nx, bx + Q), ey = Math.min(ny, by + Q), ez = Math.min(nz, bz + Q), mid = field(cx, cy, cz, list, m); if (mid > half * 1.2 + above) return // nothing in here reaches the surface
       if (mid < -half * 1.35 - below) { for (let k = bz; k < ez; k++) for (let j = by; j < ey; j++) val.fill(-1, bx + nx * (j + ny * k), ex + nx * (j + ny * k)); return }
       if (Q > 6) { const h = Q / 2; for (let k = bz; k < ez; k += h) for (let j = by; j < ey; j += h) for (let i = bx; i < ex; i += h) visit(i, j, k, h, list, m); return }
-      // Only points beside the skin need their exact number. The further away one is, the more of the next ones are on its side too.
       for (let k = bz; k < ez; k++) for (let j = by; j < ey; j++) {
         const y = y0 + j * c, z = zz + k * c, o = nx * (j + ny * k); if (y < H * .02) { for (let i = bx; i < ex; i++) val[o + i] = full(x0 + i * c, y, z, list, m); continue }
-        for (let i = bx; i < ex; i++) {
-          const x = x0 + i * c, d = field(x, y, z, list, m), out = d > 0 ? d - above : -d - below; if (out < c * STEEP) { val[o + i] = detail(d, Math.abs(x), y, z); continue }
-          const side = d > 0 ? 1 : -1; val[o + i] = side; for (let more = Math.floor(out / (c * STEEP)) - 1; more > 0 && i + 1 < ex; more--) val[o + ++i] = side
-        }
+        for (let i = bx; i < ex; i++) { const x = x0 + i * c; val[o + i] = detail(field(x, y, z, list, m), Math.abs(x), y, z) }
       }
     }
     for (let k = 0; k < nz; k += 40) for (let j = 0; j < ny; j += 40) for (let i = 0; i < nx; i += 40) visit(i, j, k, 40, all, count)
