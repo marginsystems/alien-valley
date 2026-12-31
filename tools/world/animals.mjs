@@ -12,6 +12,14 @@ const list = {
   run_sun: { form: 'runner', seed: 9, speed: 'top', time: 3, side: -115, far: 4.4, high: .6, look: .45, fov: 32 },
   giant_side: { form: 'giant', seed: 2, speed: 'walk', time: 7, side: 80, far: 2.6, high: .25, look: .45, fov: 38 },
   giant_sun: { form: 'giant', seed: 2, speed: 'walk', time: 7, side: -100, far: 2.4, high: .25, look: .45, fov: 38 },
+  // Dust: a run seen the way the page shows it, from the side, into the sun, from above; then who raises less and more.
+  dust_run: { form: 'runner', seed: 9, speed: 6, time: 4, side: 50, far: 3.2, high: 1.1, look: .25, fov: 42 },
+  dust_flank: { form: 'runner', seed: 9, speed: 6, time: 4, side: 90, far: 3.6, high: .4, look: .3, fov: 42 },
+  dust_sun: { form: 'runner', seed: 9, speed: 6, time: 4, side: -60, far: 3.2, high: .6, look: .25, fov: 42 },
+  dust_above: { form: 'runner', seed: 9, speed: 6, time: 4, side: 40, far: 2.4, high: 4, look: 0, fov: 42 },
+  dust_walk: { form: 'crawler', seed: 3, speed: 'walk', time: 4, side: 60, far: 2, high: .8, look: .2, fov: 36 },
+  dust_scurry: { form: 'crawler', seed: 3, speed: 'top', time: 3, side: 60, far: 2.4, high: .8, look: .2, fov: 40 },
+  dust_giant: { form: 'giant', seed: 2, speed: 'walk', time: 7, side: 60, far: 2.2, high: .5, look: .25, fov: 42 },
   // From behind, down onto the prints it has just left.
   trail_giant: { form: 'giant', seed: 2, speed: 'walk', time: 9, side: 15, far: 1.5, high: .55, look: 0, fov: 45 },
   trail_run: { form: 'runner', seed: 9, speed: 'walk', time: 5, side: 20, far: 1.6, high: .8, look: 0, fov: 40 },

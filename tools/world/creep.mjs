@@ -1,9 +1,9 @@
 // Does anything pop while the camera travels through the valley? Eight metres, four centimetres a picture (a walk at
 // 2.4 m/s and 60 pictures a second). On a real graphics card:
-//   mergestorm run --size nvidia -- "node tools/world/creep.mjs q=2"
+//   mergestorm run --size nvidia -- "node tools/world/creep.mjs q=2 w=960 h=540"
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
-const q = +(process.argv.find(a => a.startsWith('q='))?.slice(2) ?? 1);
+const option = (k, d) => +(process.argv.find(a => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d), q = option('q', 1), w = option('w', 960), h = option('h', 540);
 const server = await createServer({ configFile: false, root: process.cwd(), server: { port: 5398, hmr: false }, logLevel: 'error' });
 await server.listen();
 const flags = process.env.MERGESTORM_BOX === '1' ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : [];
@@ -19,7 +19,7 @@ const ways = {
   follow: { from: [-36, 1.5, -20], to: [-28, 1.5, -18], look: [-33, .5, -13], follow: true },
 };
 for (const [name, way] of Object.entries(ways)) {
-  const r = await page.evaluate(a => window.creep(...a), [way, 200, 960, 540]);
+  const r = await page.evaluate(a => window.creep(...a), [way, 200, w, h]);
   console.log(`${name}: a tile changes by ${r.usual.toFixed(2)} of 255 a picture; ${r.over.join(' / ')} of ${r.tiles} jump by more than 2 / 4 / 8; largest ${r.top.map(p => `${p.jump.toFixed(1)} over ${p.was.toFixed(1)} at picture ${p.i} (${p.x}, ${p.y})`).join(', ')}`);
 }
 await browser.close(); await server.close();
