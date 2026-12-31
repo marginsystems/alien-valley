@@ -41,13 +41,21 @@ export class Finds {
     const G = this.g.solid, n = new T.Vector3(G.height(x - .12, z) - G.height(x + .12, z), .24, G.height(x, z - .12) - G.height(x, z + .12)).normalize(), round = f.type === 'shell' || f.type === 'scale', way = new T.Quaternion().setFromUnitVectors(UP, n).multiply(new T.Quaternion().setFromAxisAngle(UP, yaw))
     if (f.type === 'egg') way.multiply(new T.Quaternion().setFromEuler(new T.Euler(.42, 0, .2))); else if (!round) way.multiply(new T.Quaternion().setFromEuler(new T.Euler(0, 0, 1.36))).multiply(new T.Quaternion().setFromAxisAngle(UP, f.type === 'plate' ? 1.57 : 1.25))
     f.mesh.quaternion.copy(way); f.turn.copy(way)
-    // Deep enough that the sand holds it: a fifth of its height is under.
+    // Deep enough that the sand holds it.
     const v = this.v ??= new T.Vector3(), P = f.mesh.geometry.attributes.position; let low = 1e9, high = -1e9; for (let i = 0; i < P.count; i += 3) { const d = v.fromBufferAttribute(P, i).applyQuaternion(way).dot(n); low = Math.min(low, d); high = Math.max(high, d) }
-    v.fromBufferAttribute(P, 0); f.at.set(x, G.height(x, z), z).addScaledVector(n, -low - (high - low) * (f.type === 'egg' ? .30 : .20)); f.mesh.position.copy(f.at); f.mesh.visible = true; f.state = 'lying'; f.mesh.geometry.computeBoundingSphere(); f.middle = f.mesh.geometry.boundingSphere.center.clone().applyQuaternion(way).add(f.at)
+    v.fromBufferAttribute(P, 0); f.at.set(x, G.height(x, z), z).addScaledVector(n, -low - (high - low) * (f.type === 'egg' ? .30 : round ? .24 : .36)); f.mesh.position.copy(f.at); f.mesh.visible = true; f.state = 'lying'; this.dirt(f); f.mesh.geometry.computeBoundingSphere(); f.middle = f.mesh.geometry.boundingSphere.center.clone().applyQuaternion(way).add(f.at)
+  }
+
+  // Sand clings to it where it touches the ground, and little light gets there.
+  dirt(f) {
+    const G = f.mesh.geometry, P = G.attributes.position, C = G.attributes.color, v = this.v; const clean = f.clean ??= C.array.slice(), r = seeded(f.slot * 77 + 5), wave = [r.range(20, 40), r.range(20, 40), r.range(0, 6)]
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyQuaternion(f.turn).add(f.at); const up = v.y - this.g.solid.height(v.x, v.z), k = 1 - smooth(-.004, .020 + .010 * Math.sin(v.x * wave[0] + v.z * wave[1] + wave[2]), up), dark = 1 - .45 * (1 - smooth(-.002, .012, up)); for (const [n, soil] of [[0, .255], [1, .125], [2, .058]]) C.array[i * 3 + n] = lerp(clean[i * 3 + n], soil, k * .82) * dark }
+    C.needsUpdate = true
   }
 
   // Which one the player looks at. `take`: pressed now.
   update(dt, {eye, dir, take, on, quiet}) {
+    for (const f of this.list) if (f.state === 'carried') f.t += dt
     this.near = this.seen = null; if (!on) return null
     let best = 1e9, close = 1e9; const v = this.v ??= new T.Vector3()
     for (const f of this.list) if (f.state === 'lying') {
@@ -79,13 +87,13 @@ export class Finds {
     let busy = false; const at = this.w ??= new T.Vector3()
     for (const f of this.list) if (f.goal && !busy) {
       // Set down by hand once somebody stands at the window, or while nobody looks.
-      const o = f.goal, far = at.copy(o.p).sub(camera.position).length(), ahead = at.dot(camera.getWorldDirection(this.v ??= new T.Vector3())) / far; f.t += dt
-      if (!o.t && ahead < .25 && f.t > .5) o.t = 9; else if (!o.t && far > 1.75) continue
+      const o = f.goal, far = at.copy(o.p).sub(camera.position).length(), ahead = at.dot(camera.getWorldDirection(this.v ??= new T.Vector3())) / far; o.wait = (o.wait ?? 0) + dt
+      if (!o.t && ahead < .25 && o.wait > .5) o.t = 9; else if (!o.t && far > 1.75) continue
       if (!o.t) { o.from = new T.Vector3(-.26, -.5, -.3).applyMatrix4(camera.matrixWorld); o.turn = camera.quaternion.clone() } o.t += dt; const a = smooth(0, .75, o.t); f.mesh.visible = f.mesh.castShadow = true
       if (a < 1) { f.mesh.position.lerpVectors(o.from, o.p, a); f.mesh.position.y += Math.sin(a * Math.PI) * .09; f.mesh.quaternion.copy(o.turn).slerp(o.q, a); busy = o.t < .4 } else { f.mesh.position.copy(o.p); f.mesh.quaternion.copy(o.q); f.goal = null }
     }
     for (const f of this.list) if (f.state === 'carried' && f.mesh.visible) {
-      f.t += dt; const t = f.t, a = smooth(0, .55, t), b = smooth(1.05, 1.6, t), v = this.v ??= new T.Vector3(), q = this.q ??= new T.Quaternion(); v.set(lerp(-.13, -.30, b), lerp(-.07, -.62, b), lerp(-.52, -.34, b)).applyMatrix4(camera.matrixWorld)
+      const t = f.t, a = smooth(0, .55, t), b = smooth(1.05, 1.6, t), v = this.v ??= new T.Vector3(), q = this.q ??= new T.Quaternion(); v.set(lerp(-.13, -.30, b), lerp(-.07, -.62, b), lerp(-.52, -.34, b)).applyMatrix4(camera.matrixWorld)
       f.mesh.position.lerpVectors(f.from, v, a); f.mesh.position.y += Math.sin(a * Math.PI) * .10; q.setFromEuler(this.e ??= new T.Euler()); this.e.set(.35, .9 + t * 1.5, .5); q.setFromEuler(this.e).premultiply(camera.quaternion); f.mesh.quaternion.copy(f.turn).slerp(q, a); if (t > 1.6) f.mesh.visible = false
     }
   }
