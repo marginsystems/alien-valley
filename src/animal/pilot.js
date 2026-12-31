@@ -2,7 +2,7 @@
 import {clamp, seeded} from './random.js'
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 
-// Which way round a boulder. Small stones are for the feet, big ones for the head. What is close ahead also slows it.
+// Which way round a boulder or a ledge. Small stones are for the feet, big ones for the head. What is close ahead also slows it.
 export function clear(w, ground, turn) {
   w.near = 0
   if (ground.half) { // the edge of the valley floor
@@ -11,11 +11,13 @@ export function clear(w, ground, turn) {
   }
   if (!ground.stone) return turn
   const H = w.plan.height, tall = o => clamp((o / H - .2) / .35, 0, 1), half = w.plan.width * .5 + H * .3, s = Math.sin(w.yaw), c = Math.cos(w.yaw), nose = w.z1, far = nose + Math.max(1.8 * H, w.v * 1.7)
+  // A ledge counts by how far the ground jumps within a little more than half the animal's own height.
+  const step = H * .3, ledge = (x, z) => clamp((Math.abs(ground.height(x + s * step, z + c * step) - ground.height(x - s * step, z - c * step)) / H - .42) / .3, 0, 1)
   let left = 0, right = 0
   for (let i = 0; i < 7; i++) {
     const q = i / 6, d = nose * .6 + (far - nose * .6) * q
     for (const e of [-1, -.35, .35, 1]) {
-      const a = e * half * (1 + q * .5), over = tall(ground.stone(w.x + s * d + c * a, w.z + c * d - s * a)); if (!over) continue
+      const a = e * half * (1 + q * .5), x = w.x + s * d + c * a, z = w.z + c * d - s * a, over = Math.max(tall(ground.stone(x, z)), ledge(x, z)); if (!over) continue
       const push = over * (1.35 - q); if (e > 0) left = Math.max(left, push); else right = Math.max(right, push)
       w.near = Math.max(w.near, over * (1 - q) * (Math.abs(e) < .5 ? 1 : .6))
     }

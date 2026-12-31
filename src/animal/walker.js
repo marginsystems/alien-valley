@@ -100,12 +100,14 @@ export class Walker {
   // Real animals look where they step: a few places around the wanted one, the flat and free one wins.
   chooseSpot(l) {
     const r = this.plan.height * (this.plan.stance === 'column' ? .1 : .13), p = this.tmpA ??= V(), n = this.tmpN ??= V()
+    const H = this.plan.height, level = this.moving > 0 || l.g.base ? l.g.base : null
     let best = 1e9, bx = 0, bz = 0
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.4, k = i ? r * (i < 5 ? .55 : 1) : 0, dx = Math.cos(a) * k, dz = Math.sin(a) * k
+    // Only where all of these are too far down or up, at the edge of a ledge, does it look further.
+    for (let i = 0; i < (best > 1.5 ? 21 : 9); i++) {
+      const a = i * 2.4, k = i ? r * (i < 5 ? .55 : i < 9 ? 1 : i < 15 ? 1.7 : 2.5) : 0, dx = Math.cos(a) * k, dz = Math.sin(a) * k
       p.set(l.to.x + dx, 0, l.to.z + dz)
       const rough = this.footing(p, n) / (this.plan.height * .1)
-      let cost = k / r * .32 + (1 - n.y) * 5 + rough * .7
+      let cost = k / r * .32 + (1 - n.y) * 5 + rough * .7 + (level === null ? 0 : Math.max(0, Math.abs(p.y - level) / H - .26) * 14)
       for (const o of this.legs) if (o !== l && o.stands) { const d = Math.hypot(o.plant.x - p.x, o.plant.z - p.z) / (this.plan.height * .2); if (d < 1) cost += (1 - d) * 4 }
       if (cost < best) { best = cost; bx = dx; bz = dz }
     }
@@ -283,7 +285,9 @@ export class Walker {
       g.load = push
       g.bias = (g.bias ?? 0) + (push - 1 - (g.bias ?? 0)) * Math.min(1, dt / (2.2 * T))
       let target = g.base + ride + (n > 1 ? g.z * clamp(this.a / G, -.3, .3) * .3 : 0)
-      target = Math.max(target, this.ground.height(g.p.x, g.p.z) + plan.depth * .7 + g.hipDrop * .3)
+      // The belly clears what lies under it and what is coming, not only the ground between its own two feet.
+      const free = plan.depth * .7 + g.hipDrop * .3, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), ahead = this.v * .9 * T
+      for (const z of n > 1 ? [0, -.5, .5, .5 + ahead / plan.gap] : [0]) target = Math.max(target, this.ground.height(g.p.x + sy * z * plan.gap, g.p.z + cy * z * plan.gap) + free)
       // Bend for a low landing before it comes.
       for (const side of [0, 1]) {
         const leg = this.legs[this.girdles.indexOf(g) * 2 + side]; if (leg.stands || leg.u < .15) continue
@@ -293,7 +297,8 @@ export class Walker {
       const off = (g.y - target) / (.1 * H)
       let force = G * (push - 1 - g.bias) * (arch ? .7 : this.gallop ? .8 : 1) - w0 * w0 * (g.y - target) * (1 + Math.min(6, off * off * .5)) - 1.5 * w0 * g.vy
       if (n > 2) for (const o of this.girdles) if (Math.abs(o.z - g.z) < plan.gap * 1.2 && o !== g) force += ((o.y - g.y) - ((o.base + o.ride) - (g.base + g.ride))) * w0 * w0 * 1.6
-      g.vy += force * dt; g.y += g.vy * dt
+      // Legs push, they cannot pull: nothing comes down much faster than it falls.
+      g.vy += clamp(force, -1.8 * G, 6 * G) * dt; g.y += g.vy * dt
       // A leg is only so long.
       for (const side of [0, 1]) {
         const leg = this.legs[this.girdles.indexOf(g) * 2 + side]; if (!leg.stands) continue
