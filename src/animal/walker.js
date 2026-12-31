@@ -434,6 +434,8 @@ export class Walker {
         const w = tail.heavy ? lerp(8.5, 3, Math.pow(t, .8)) / T * .8 : lerp(9, 5.5, t) / T, calm = tail.heavy ? 1.05 : 1.7
         s.v.addScaledVector(s.t, -w * w * dt).addScaledVector(rest, w * w * dt).multiplyScalar(Math.max(0, 1 - calm * w * dt)); s.v.y -= jolt * (tail.heavy ? .1 : .035) * t / plan.height
         s.t.addScaledVector(s.v, dt).normalize()
+        // A tail is a curve and never a zigzag: each piece may only leave the one before by so much.
+        if (i) { const was = from.t, most = (tail.heavy ? .24 : .1) + Math.abs(curl), turn = Math.acos(clamp(was.dot(s.t), -1, 1)); if (turn > most) s.t.lerp(was, 1 - most / turn).normalize() }
       }
       s.p.copy(from.p).addScaledVector(s.t, seg)
       const floor = this.ground.height(s.p.x, s.p.z) + tail.thick * lerp(.6, .14, t)

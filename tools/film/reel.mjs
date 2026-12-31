@@ -14,7 +14,7 @@ let n = 0; for (const name of names) {
   mkdirSync(`${out}/${name}`, {recursive: true}); const t0 = Date.now(), {secs, cast} = await page.evaluate(s => film.reel.open(s), named ? named[name] : name), count = Math.round(secs * +fps), split = !(names.length >= all) && all > 1
   const t1 = Date.now(), lo = split ? Math.floor(count * me / all) : 0, hi = split ? Math.floor(count * (me + 1) / all) : count
   for (let i = 0; i < hi; i++) {
-    await page.evaluate(([dt, draw]) => { film.reel.advance(dt); film.world.update(dt, film.camera, film.now.focus, film.now.size * 1.15); if (draw) film.renderer.render(film.scene, film.camera) }, [1 / +fps, i >= lo])
+    await page.evaluate(([dt, draw]) => { film.reel.advance(dt); if (draw) film.draw(dt); else film.world.update(dt, film.camera, film.now.focus, film.now.size * 1.15) }, [1 / +fps, i >= lo])
     if (i >= lo) await snap(page, `${out}/${name}/${String(i).padStart(4, '0')}.jpg`, +width > 1000 ? 95 : 82)
   }
   if (ffmpeg) { const e = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', '-framerate', fps, '-i', `${out}/${name}/%04d.jpg`, '-c:v', 'libx264', '-crf', '15', '-preset', 'medium', '-pix_fmt', 'yuv420p', `${out}/${name}.mp4`], {encoding: 'utf8'}); if (e.status) console.log('ffmpeg:', e.stderr) }
