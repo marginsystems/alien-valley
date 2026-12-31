@@ -1,4 +1,4 @@
-// Fixed views of the running game: node tools/game/stand.mjs out width "name:x,z,heading,pitch[,seconds]" ... ; x,z "pod" stands at the window
+// Fixed views of the running game: node tools/game/stand.mjs out width "name:x,z,heading,pitch[,seconds]" ...
 import {mkdirSync} from 'node:fs'
 import {open, snap} from '../film/browser.mjs'
 const [out = 'shots/stand', width = 1280, ...views] = process.argv.slice(2); mkdirSync(out, {recursive: true}); const {page, errors, close} = await open('?play&quality=1', {width: +width, height: Math.round(width * 9 / 16)})

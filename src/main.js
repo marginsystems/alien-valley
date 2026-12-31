@@ -82,7 +82,7 @@ function listen(on = !loud, start = game.state !== 'title') {
 listen(loud, false)
 
 // ---- what was found in all valleys so far ----
-const kept = (() => { try { return JSON.parse(localStorage.getItem('alien valley') ?? '{}') } catch { return {} } })()
+const kept = (() => { try { const v = JSON.parse(localStorage.getItem('alien valley') ?? '{}'); return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, n]) => Number.isInteger(n) && n > 0 && n <= 8)) : {} } catch { return {} } })()
 function count() { const all = Object.values(kept), n = all.reduce((a, b) => a + b, 0); $('#kept').textContent = `Valley ${number}.` + (n ? ` Your guide holds ${n} kinds from ${all.length} valley${all.length > 1 ? 's' : ''}.` : '') }
 const keep = g => { g.onStore = n => { if (film || n <= (kept[g.valley.number] ?? 0)) return; kept[g.valley.number] = n; try { localStorage.setItem('alien valley', JSON.stringify(kept)) } catch { /* a page that may not remember */ } count() } }
 keep(game); count()
@@ -125,7 +125,7 @@ if (film) { window.step = step; window.ready = true } else {
     if (!paused && raw < .2) {
       slow += raw; if (++count === 90) {
         const each = slow / 90; slow = count = 0; late = each > .0215 ? late + 1 : 0; calm = each < .0185 ? calm + 1 : 0
-        if (late === 2 && sharp > least) { most = sharp; sharp = Math.max(least, sharp * .85); late = 0; tries++; size() } else if (calm === 12 && sharp < most && tries < 3) { calm = 0; sharp = Math.min(most, sharp / .85); size() }
+        if (late === 2 && sharp > least) { sharp = Math.max(least, sharp * .85); late = 0; tries++; size() } else if (calm === 12 && sharp < most && tries < 3) { calm = 0; sharp = Math.min(most, sharp / .85); size() }
       }
     }
   })

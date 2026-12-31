@@ -21,7 +21,7 @@ const out = (g, d, side = 0) => { const {x, z, heading: h} = g.home; return [x +
 const storm = g => ({x: Math.sin(g.from ?? 4.75), z: Math.cos(g.from ?? 4.75)})
 
 // The hour of the day a take plays at: 0 morning, 1 after the first storm, 2 after the second.
-const day = async (g, step) => { if (!g.world.day) return; await g.world.prepareDay(step); for (let i = 0; i < 600 && !g.world.day(step); i++) await new Promise(r => setTimeout(r)); g.day = step }
+const day = async (g, step) => { if (!g.world.day) return; await g.world.prepareDay(step); let i = 0; while (!g.world.day(step)) { if (++i === 600) throw new Error(`hour ${step} is not ready`); await new Promise(r => setTimeout(r)) } g.day = step }
 
 window.takes = {
   out: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90 }, play(a, g, t, dt) {
@@ -42,7 +42,8 @@ window.takes = {
   }},
   flight: {secs: 23, ready(g, a) { g.begin(); g.time = 90; known(g, 'grazer', 'strider'); g.next = .01; run(g, a, 22)
     // Into the way of the great herd.
-    const s = storm(g), {home} = g, big = g.minds.filter(m => m.heads >= 60 && (m.w.x - home.x) * s.x + (m.w.z - home.z) * s.z > 40), side = m => (m.w.x - home.x) * s.z - (m.w.z - home.z) * s.x, mid = big.reduce((q, m) => q + side(m), 0) / Math.max(1, big.length), k = Math.max(-13, Math.min(13, mid)), x = home.x + s.x * 17 + s.z * k, z = home.z + s.z * 17 - s.x * k
+    const {home} = g, list = () => { const s = storm(g); return g.minds.filter(m => m.heads >= 60 && (m.w.x - home.x) * s.x + (m.w.z - home.z) * s.z > 40) }; for (let i = 0; i < 60 * 25 && !list().length; i++) run(g, a, 1 / 60)
+    const s = storm(g), big = list(), side = m => (m.w.x - home.x) * s.z - (m.w.z - home.z) * s.x, mid = big.reduce((q, m) => q + side(m), 0) / Math.max(1, big.length), k = Math.max(-13, Math.min(13, mid)), x = home.x + s.x * 17 + s.z * k, z = home.z + s.z * 17 - s.x * k
     a.stand(x, z, Math.atan2(s.x, s.z)); let n = 0; const close = () => Math.min(...big.map(m => Math.hypot(m.w.x - x, m.w.z - z))); while (close() > 74 && n++ < 60 * 30) { a.clean(); a.face(Math.atan2(s.x, s.z), .05, 1 / 60, 3); g.advance(1 / 60, a.want) } a.big = big
   }, play(a, g, t, dt) {
     const s = storm(g), wall = Math.atan2(s.x, s.z), {home} = g, p = g.player.pos; if (g.shut && !a.hit && t < 1) a.want.hits.push('KeyE')
