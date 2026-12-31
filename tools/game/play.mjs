@@ -4,7 +4,7 @@ import {writeFile} from 'node:fs/promises'
 import {open} from '../film/browser.mjs'
 const [out = 'shots/play', minutes = 4, width = 960, every = 10, valley = 1, query = ''] = process.argv.slice(2), t0 = Date.now()
 mkdirSync(out, {recursive: true}); const from = +(process.env.FROM ?? 0), clock0 = t => t + +every // FROM: no pictures before that second
-const {page, errors, close} = await open(`?play&quality=1&valley=${valley}${query}`, {width: +width, height: Math.round(width * 9 / 16)})
+const {page, errors, close} = await open(`?play&quality=${process.env.QUALITY ?? 1}&valley=${valley}${query}`, {width: +width, height: Math.round(width * 9 / 16)})
 console.log('ready after', Date.now() - t0, 'ms')
 await page.evaluate(() => { const g = game(); window.bot = null; window.clock = 0; window.said = []; const tell = g.hud.tell.bind(g.hud); g.hud.tell = (t, s) => { said.push(clock.toFixed(1) + ' says: ' + t); tell(t, s) } })
 const shot = async name => { await page.evaluate(() => step(1 / 60, bot?.want ?? null)); await page.screenshot({path: `${out}/${name}.jpg`, type: 'jpeg', quality: 86, timeout: 240000}) }
