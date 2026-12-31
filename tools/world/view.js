@@ -15,7 +15,8 @@ const size = (w, h) => { renderer.setPixelRatio(1); renderer.setSize(w, h); came
 size(innerWidth, innerHeight);
 
 const began = performance.now();
-const world = await createWorld({ renderer, scene, camera });
+const ask = new URLSearchParams(location.search);
+const world = await createWorld({ renderer, scene, camera, quality: +(ask.get("quality") ?? 2) });
 const props = new THREE.Group();
 const grey = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: .8 });
 const ball = new THREE.Mesh(new THREE.SphereGeometry(.25, 48, 32), grey), post = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 2, 24), grey);

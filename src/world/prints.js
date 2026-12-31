@@ -10,10 +10,13 @@ uniform highp sampler2D uPrints;
 uniform float uNow;
 // Depth of one print, in radii. q: x sideways, y the way the foot points.
 float pressed(vec2 q, float seed) {
-  float r = length(q * vec2(1.16, .98)) + (noise1(q * 2.6 + seed) - .5) * .16;
-  float h = -(1. - smoothstep(.55, 1., r)) + .34 * exp(-pow((r - 1.13) * 6.5, 2.)) * (.5 + noise1(q * 5. + seed));
-  for (float t = -1.; t < 1.5; t++) { vec2 toe = q - vec2(sin(t * .62), cos(t * .62)) * .86; h -= .5 * exp(-dot(toe, toe) * 26.); }
-  return h + (noise1(q * 9. + seed) - .5) * .12 * (1. - smoothstep(.8, 1.3, r));
+  float r = length(q * vec2(1.14, .98)) + (noise1(q * 1.9 + seed) - .5) * .30 + (noise1(q * 6.3 + seed) - .5) * .11;
+  float side = .55 + .45 * noise1(q * 1.3 + seed + 5.);
+  float h = -(1. - smoothstep(.42, 1.02, r)) * (.72 + .28 * q.y);
+  // Soil pushed out, more on one side than the other, crumbling.
+  h += .42 * side * exp(-pow(max(r - 1.10, -.35) * (r < 1.10 ? 7. : 3.4), 2.)) * (.35 + 1.1 * noise1(q * 4.7 + seed));
+  for (float t = -1.; t < 1.5; t++) { vec2 toe = q - vec2(sin(t * .66), cos(t * .66)) * .80; h -= .55 * exp(-dot(toe, toe) * 17.); }
+  return h + (noise1(q * 8. + seed) - .5) * .20 * (1. - smoothstep(.9, 1.45, r)) + (noise1(q * 19. + seed) - .5) * .07 * (1. - smoothstep(1., 1.5, r));
 }
 // x, y: how the normal leans. z: lighter or darker soil. w: closed to the sky.
 vec4 printsAt(vec2 p, vec3 world) {
@@ -25,7 +28,7 @@ vec4 printsAt(vec2 p, vec3 world) {
     vec4 a = texelFetch(uPrints, at + ivec2(i * 2, 0), 0);
     if (a.z <= 0.) break;
     vec2 d = (p - a.xy) / a.z;
-    if (dot(d, d) > 2.2) continue;
+    if (dot(d, d) > 2.56) continue;
     vec4 b = texelFetch(uPrints, at + ivec2(i * 2 + 1, 0), 0);
     float age = uNow - b.x;
     float left = b.y * (1. - smoothstep(${(LASTS * .4).toFixed(1)}, ${LASTS.toFixed(1)}, age)) * smoothstep(0., .06, age);
@@ -51,9 +54,9 @@ export function createPrints(ground) {
   return {
     texture,
     add(x, z, heading, radius, force, now) {
-      const reach = radius * 1.48;
+      const reach = radius * 1.6;
       // How deep, in radii: small feet are light and still leave a clear mark in dust, giants press deep.
-      const deep = (.16 + .10 * Math.min(1, radius / .3)) * (.35 + .65 * force);
+      const deep = (.24 - .07 * Math.min(1, radius / .5)) * (.35 + .65 * force);
       seed = (seed + 7.31) % 97;
       const x0 = Math.max(0, Math.floor((x - reach) * 2) + CELLS / 2), x1 = Math.min(CELLS - 1, Math.floor((x + reach) * 2) + CELLS / 2);
       const z0 = Math.max(0, Math.floor((z - reach) * 2) + CELLS / 2), z1 = Math.min(CELLS - 1, Math.floor((z + reach) * 2) + CELLS / 2);

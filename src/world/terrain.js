@@ -5,15 +5,15 @@ import * as THREE from 'three';
 import { HAZE, HEIGHT, LAND, NOISE, SKY } from './glsl.js';
 import { layers, pixels, surface } from './load.js';
 import { PRINTS } from './prints.js';
+import { CONTACT } from './contact.js';
 
-const SIDE = 32;                                    // cells along a patch
 const LEVELS = 10;
-const RANGE = Array.from({ length: LEVELS + 1 }, (_, l) => (l < 4 ? 9.5 : l < 5 ? 12 : 15) * 2 ** l);
+const PATCH = 2;                                    // metres along the smallest patch
 const NEAR_FOCUS = 4;                               // metres the ring around the animal is smaller than the eye's
 
-export async function loadLand(at, ground, anisotropy) {
+export async function loadLand(at, ground, { fine: anisotropy, texture }) {
   const [near, far, cover, colour, relief] = await Promise.all(
-    ['light_near.webp', 'light_far.webp', 'cover.webp', 'ground_colour.avif', 'ground_relief.avif'].map(n => pixels(at + n)));
+    ['light_near.webp', 'light_far.webp', 'cover.webp', 'ground_colour.avif', 'ground_relief.avif'].map(n => pixels(at + n, n.startsWith('ground') ? texture : 0)));
   const [A, B, C, D] = ground.grids;
 
   // Normal x and z with a little noise so eight bits do not band, then sun, then open sky.
@@ -50,26 +50,25 @@ export async function loadLand(at, ground, anisotropy) {
   };
 }
 
-// Colours of the tilted layers, light and dark by turns: rust, bone, iron, ochre, a grey green.
+// Colours of the tilted layers, light and dark by turns: rust, sandstone, umber, ochre, a grey green.
 export function strata() {
-  const S = 512, data = new Uint8Array(S * 4);
-  const tones = [[150, 84, 54], [203, 178, 148], [92, 66, 56], [176, 124, 80], [142, 138, 114], [128, 70, 48], [214, 194, 166], [160, 104, 68], [110, 100, 86], [186, 142, 100]];
+  const S = 512, data = new Uint8Array(S * 4), mean = new THREE.Color(0, 0, 0), one = new THREE.Color();
+  const tones = [[146, 94, 66], [190, 164, 134], [98, 80, 64], [172, 131, 92], [133, 125, 101], [126, 82, 60], [199, 178, 150], [156, 113, 80], [116, 102, 84], [180, 146, 108]];
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const bands = [];
   for (let at = 0, last = -1; at < S;) {
     let t; do t = Math.floor(random() * tones.length); while (t === last);
-    const w = 5 + Math.floor(random() ** 2 * 42);
-    bands.push([at, Math.min(S, at + w), tones[t], .86 + random() * .28]); at += w; last = t;
+    const end = Math.min(S, at + 4 + Math.floor(random() ** 2 * 38)), k = .9 + random() * .2;
+    for (last = t; at < end; at++) {
+      const f = .93 + .14 * random();
+      for (let n = 0; n < 3; n++) data[at * 4 + n] = Math.min(255, tones[t][n] * k * f);
+      data[at * 4 + 3] = 255;
+      mean.add(one.setRGB(data[at * 4] / 255, data[at * 4 + 1] / 255, data[at * 4 + 2] / 255, THREE.SRGBColorSpace));
+    }
   }
-  for (const [a, b, c, k] of bands) for (let i = a; i < b; i++) {
-    const f = .93 + .14 * random();
-    for (let n = 0; n < 3; n++) data[i * 4 + n] = Math.min(255, c[n] * k * f);
-    data[i * 4 + 3] = 255;
-  }
-  const t = surface(new THREE.DataTexture(data, S, 1), { srgb: true });
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
+  const texture = surface(new THREE.DataTexture(data, S, 1), { srgb: true });
+  texture.wrapS = THREE.RepeatWrapping;
+  return { texture, mean: mean.multiplyScalar(1 / S) };
 }
 
 // What the ground is made of at a point. Fills albedo, normal, roughness.
@@ -77,6 +76,7 @@ export const SOIL = /* glsl */`
 uniform highp sampler2DArray uGroundColour;
 uniform highp sampler2DArray uGroundRelief;
 uniform sampler2D uStrata;
+uniform vec3 uStrataMean;
 uniform vec2 uDip;
 
 struct Soil { vec3 colour; vec2 slope; float high; };
@@ -86,20 +86,39 @@ Soil scan(vec2 p, vec2 dx, vec2 dy, float size, float turn, float layer, float s
   float c = cos(turn), s = sin(turn);
   mat2 r = mat2(c, s, -s, c);
   vec2 uv = r * p / size, ux = r * dx / size, uy = r * dy / size;
-  float k = swap * 7., i = floor(k), f = k - i;
+  float k = swap * 7., i = floor(k), f = k - i, w = 0.;
   vec2 a = uv + sin(vec2(3., 7.) * i) * vec2(1.7, 2.3), b = uv + sin(vec2(3., 7.) * (i + 1.)) * vec2(1.7, 2.3);
-  vec4 ca = textureGrad(uGroundColour, vec3(a, layer), ux, uy), cb = textureGrad(uGroundColour, vec3(b, layer), ux, uy);
-  vec3 ra = textureGrad(uGroundRelief, vec3(a, layer), ux, uy).rgb, rb = textureGrad(uGroundRelief, vec3(b, layer), ux, uy).rgb;
-  float w = smoothstep(.2, .8, f + (rb.z - ra.z) * .5);
-  vec3 t = mix(ra, rb, w);
+  vec3 colour, t;
+  // Only the seam between two copies needs both.
+  if (f < .3) { colour = textureGrad(uGroundColour, vec3(a, layer), ux, uy).rgb; t = textureGrad(uGroundRelief, vec3(a, layer), ux, uy).rgb; }
+  else if (f > .7) { colour = textureGrad(uGroundColour, vec3(b, layer), ux, uy).rgb; t = textureGrad(uGroundRelief, vec3(b, layer), ux, uy).rgb; }
+  else {
+    vec3 ra = textureGrad(uGroundRelief, vec3(a, layer), ux, uy).rgb, rb = textureGrad(uGroundRelief, vec3(b, layer), ux, uy).rgb;
+    float g = (f - .3) / .4;
+    w = clamp(g + (rb.z - ra.z) * 1.4 * g * (1. - g) * 2., 0., 1.); w = w * w * (3. - 2. * w);
+    colour = mix(textureGrad(uGroundColour, vec3(a, layer), ux, uy).rgb, textureGrad(uGroundColour, vec3(b, layer), ux, uy).rgb, w);
+    t = mix(ra, rb, w);
+  }
   // The normal's x runs with u, its y against v.
   vec2 g = (t.xy * 2. - 1.) * vec2(1., -1.);
-  return Soil(mix(ca.rgb, cb.rgb, w), g * r, t.z);
+  return Soil(colour, g * r, t.z);
+}
+// Only how high the surface is, for the large shapes.
+float scanHigh(vec2 p, vec2 dx, vec2 dy, float size, float layer) {
+  return textureGrad(uGroundRelief, vec3(p / size, layer), dx / size, dy / size).b;
+}
+// Bare rock, looked at from three sides. Its two side views follow the sheets of the rock.
+void rockAt(vec3 p, vec3 px, vec3 py, vec3 w, float size, float swap, float amount, inout vec3 grain, inout vec3 lean, inout float high) {
+  if (amount < .01) return;
+  if (w.x > .02) { Soil a = scan(p.zy, px.zy, py.zy, size, 0., 2., swap); a.high *= w.x; grain += amount * w.x * a.colour / vec3(.200, .084, .031); lean += amount * w.x * vec3(0., -a.slope.y, a.slope.x); high += amount * a.high; }
+  if (w.z > .02) { Soil b = scan(p.xy, px.xy, py.xy, size, 0., 2., 1. - swap); b.high *= w.z; grain += amount * w.z * b.colour / vec3(.200, .084, .031); lean += amount * w.z * vec3(b.slope.x, -b.slope.y, 0.); high += amount * b.high; }
+  if (w.y > .02) { Soil c = scan(p.xz, px.xz, py.xz, size * 1.3, .66, 3., swap); c.high *= w.y; grain += amount * w.y * c.colour / vec3(.119, .060, .031); lean += amount * w.y * vec3(c.slope.x, 0., c.slope.y); high += amount * c.high; }
 }
 vec3 layersOfRock(float q) { return texture(uStrata, vec2(q, .5)).rgb; }
 `;
 
-export function createTerrain(ground, uniforms) {
+export function createTerrain(ground, uniforms, look) {
+  const SIDE = look.side, RANGE = Array.from({ length: LEVELS + 1 }, (_, l) => look.reach[l < 4 ? 0 : l < 5 ? 1 : 2] * 2 ** l);
   // One patch, drawn many times.
   const n = SIDE + 1, corner = new Uint8Array(n * n * 4), index = new Uint16Array(SIDE * SIDE * 6);
   for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o += 4) { corner[o] = i; corner[o + 1] = j; }
@@ -114,12 +133,14 @@ export function createTerrain(ground, uniforms) {
   const node = new THREE.InstancedBufferAttribute(nodes, 4).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('node', node);
 
+  const tones = strata();
   const own = {
     uEye: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() },
-    uRanges: { value: RANGE }, uStrata: { value: strata() }, uDip: { value: new THREE.Vector2(...ground.dip) },
+    uRanges: { value: RANGE }, uStrata: { value: tones.texture }, uStrataMean: { value: tones.mean }, uDip: { value: new THREE.Vector2(...ground.dip) },
   };
   const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, dithering: true });
   material.name = 'valley ground';
+  material.defines = { ...material.defines, ...look.defines };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, own);
     shader.vertexShader = shader.vertexShader
@@ -134,72 +155,95 @@ export function createTerrain(ground, uniforms) {
         vec2 at = node.xy + position.xy * node.z;
         float away = min(length(vec3(at - uEye.xy, uEye.z)), length(vec3(at - uFocus.xy, 0.)) + ${NEAR_FOCUS.toFixed(1)});
         float range = uRanges[int(node.w)];
-        float slide = clamp((away / range - .72) / .23, 0., 1.);
+        float slide = clamp((away / range - ${look.slide}) / ${(.99 - look.slide).toFixed(3)}, 0., 1.);
         at -= mod(position.xy, 2.) * node.z * slide;
         vec3 transformed = vec3(at.x, landHeight(at), at.y);
         vWorld = transformed;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${NOISE}${SKY}${HAZE}${LAND}${SOIL}${PRINTS}\nfloat landSun; float landOpen;`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${NOISE}${SKY}${HAZE}${LAND}${SOIL}${PRINTS}${CONTACT}\nfloat landSun; float landOpen;`)
       .replace('#include <map_fragment>', /* glsl */`
         vec2 p = vWorld.xz, px = dFdx(p), py = dFdy(p);
         float wide = max(length(px), length(py));
         Land land = landAt(p, px, py);
         float swap = noise1(p * .31) * .7 + noise1(p * 1.3 + 9.) * .3;
         // Soil: gravel on open ground, fine sand where it has gathered.
-        Soil gravel = scan(p, px, py, 2.48, .4, 0., swap);
-        Soil sand = scan(p, px, py, 2.9, 1.9, 1., 1. - swap);
-        float sandy = smoothstep(.25, .75, land.cover.r + (sand.high - gravel.high) * .35 + (noise1(p * 2.7) - .5) * .3);
-        Soil soil = Soil(mix(gravel.colour, sand.colour, sandy), mix(gravel.slope * 1.15, sand.slope, sandy), mix(gravel.high, sand.high, sandy));
+        float loose = land.cover.r + (noise1(p * 2.7) - .5) * .3, sandy = step(.5, loose);
+        Soil soil;
+        if (loose < .1) soil = scan(p, px, py, 2.48, .4, 0., swap);
+        else if (loose > .9) soil = scan(p, px, py, 2.9, 1.9, 1., 1. - swap);
+        else {
+          Soil gravel = scan(p, px, py, 2.48, .4, 0., swap), sand = scan(p, px, py, 2.9, 1.9, 1., 1. - swap);
+          sandy = smoothstep(.25, .75, loose + (sand.high - gravel.high) * .15);
+          soil = Soil(mix(gravel.colour, sand.colour, sandy), mix(gravel.slope, sand.slope, sandy), mix(gravel.high, sand.high, sandy));
+        }
+        soil.slope *= 1.15 - .15 * sandy;
 
         // The same scans at the size of a slope: they keep far ground from going flat.
-        float mid = scan(p, px, py, 31., .9, 0., noise1(p * .021)).high - .5, big = scan(p, px, py, 270., 2.2, 1., noise1(p * .003)).high - .5;
-        float farther = smoothstep(.01, .12, wide);
-        soil.colour *= 1. + mid * mix(.25, .5, farther) + big * .45;
+        float away = length(vWorld - cameraPosition);
+        float mid = scanHigh(p + 7. * noise1(p * .021), px, py, 31., 0.) - .5, big = scanHigh(p.yx + 60. * noise1(p * .003), px.yx, py.yx, 270., 1.) - .5;
+        soil.colour *= 1. + mid * mix(.22, .5, smoothstep(.01, .12, wide)) + big * .4;
 
-        vec3 offset = vec3(soil.slope.x, 0., soil.slope.y) * mix(.9, .55, sandy);
+        // Wind has combed the loose sand.
+        float comb = sandy * (1. - land.cover.g) * smoothstep(.42, .75, noise1(p * .19 + 3.)) * (1. - smoothstep(.012, .04, wide));
+        vec2 wind = vec2(.871, -.491);
+        float phase = dot(p, wind) * 52. + (noise1(p * .8) - .5) * 13. + (noise1(p * 3.3) - .5) * 3.;
+        vec2 ripple = -wind * (cos(phase) + .35 * cos(phase * 2. + .6)) * .10 * comb;
+        vec3 offset = vec3(soil.slope.x, 0., soil.slope.y) * mix(.72, .5, sandy) + vec3(ripple.x, 0., ripple.y);
 
-        // Bare rock: tilted layers, seen on every steep face.
+        // Bare rock: tilted layers, seen on every steep face and wherever plates of it lie open.
         float bare = land.cover.g;
+        float outside = smoothstep(236., 252., max(abs(p.x), abs(p.y)));
+        float blade = land.cover.b * outside, crust = land.cover.b * (1. - outside);
         vec3 n = land.normal;
-        float tilt = vWorld.y + .30 * dot(p, uDip);
-        float wobble = (noise1(p * .045) - .5) * 2.6 + (noise1(p * .4) - .5) * .35;
-        vec3 bands = mix(layersOfRock((tilt + wobble) / 9.5), layersOfRock((tilt + wobble * 6.) / 88.), smoothstep(40., 260., length(vWorld - cameraPosition)) * .75 + .1);
+        vec2 strike = vec2(-uDip.y, uDip.x);
+        float t = dot(p, uDip), s = dot(p, strike);
+        float tilt = vWorld.y + .30 * t;
+        float wobble = (noise1(p * .045) - .5) * 2.4 + (noise1(p * .4) - .5) * .5 + (noise1(p * 2.9) - .5) * .16;
+        vec3 bands = mix(layersOfRock((tilt + wobble + (soil.high - .5) * .22) / 14.), layersOfRock((tilt + wobble * 5.) / 130. + .37), smoothstep(60., 320., away) * .75 + .12);
+        // Thin sheets inside every layer, stains running down across them.
+        bands *= .84 + .32 * noise1(vec2(tilt * 5.5 + wobble, s * .21)) * (1. - smoothstep(.05, .3, wide)) + .16 * smoothstep(.05, .3, wide);
+        bands *= .88 + .24 * noise1(vec2(s * .11, vWorld.y * .012 + 7.));
+        bands = mix(uStrataMean, bands, .82);
         if (bare > .01) {
           vec3 w = pow(abs(n), vec3(3.)); w /= w.x + w.y + w.z;
-          float size = mix(1.83, 14., smoothstep(.02, .16, wide));
-          float lx = dFdx(tilt), ly = dFdy(tilt);
-          Soil a = scan(vec2(p.y, -tilt), vec2(px.y, -lx), vec2(py.y, -ly), size, 0., 2., noise1(p * .3));
-          Soil b = scan(vec2(p.x, -tilt), vec2(px.x, -lx), vec2(py.x, -ly), size, 0., 2., noise1(p * .3 + 5.));
-          Soil c = scan(p, px, py, 3.7, .8, 0., swap);
-          vec3 rock = a.colour * w.x + b.colour * w.z + c.colour * w.y;
-          float light = dot(rock, vec3(.35, .5, .15)) / .105;
-          vec3 stone = bands * mix(vec3(light), rock / vec3(.20, .084, .031), .3);
-          float high = a.high * w.x + b.high * w.z + c.high * w.y;
-          float edge = smoothstep(.28, .62, bare + (high - soil.high) * .3);
-          vec3 lean = vec3(b.slope.x * w.z, -(a.slope.y * w.x + b.slope.y * w.z), a.slope.x * w.x) + vec3(c.slope.x, 0., c.slope.y) * w.y;
+          // Hard blades: one dark kind of rock, its sheets standing as steep as the blade itself.
+          float sheet = mix(tilt, vWorld.y + 1.18 * t, blade);
+          vec3 q = vec3(p.x, -sheet, p.y), qx = vec3(px.x, -dFdx(sheet), px.y), qy = vec3(py.x, -dFdy(sheet), py.y);
+          // Close by at its true size, from afar the same rock seven times larger.
+          vec3 grain = vec3(0.), lean = vec3(0.); float high = 0., far = smoothstep(.015, .12, wide), rest = noise1(p * .3);
+          rockAt(q, qx, qy, w, 1.83, rest, 1. - far, grain, lean, high);
+          rockAt(q, qx, qy, w, 13.1, rest, far, grain, lean, high);
+          vec3 stone = bands * mix(vec3(dot(grain, vec3(.33))), grain, .10);
+          stone = mix(stone, vec3(.115, .088, .068) * (.55 + .5 * grain) * (.8 + .4 * noise1(vec2(sheet * .16, s * .02))), blade * .85);
+          // Soil keeps lying in the low places and on the flat tops.
+          float cover = smoothstep(.93, 1., n.y) * (noise1(p * .7) * .6 + noise1(p * 3.7) * .4) * .55;
+          float edge = smoothstep(.26, .56, bare - cover + (high - soil.high) * .4);
+          stone *= .70 + .55 * high;                  // dirt sits in the cracks
           soil.colour = mix(soil.colour, stone, edge);
-          offset = mix(offset, lean, edge);
+          offset = mix(offset, lean * 1.9, edge);
           soil.high = mix(soil.high, high, edge);
           bare = edge;
         }
         // Pale dried crust in flat hollows, dust of the layers' colour everywhere else.
-        soil.colour = mix(soil.colour, soil.colour * vec3(1.18, 1.32, 1.55) + .035, smoothstep(.25, .8, land.cover.b + (soil.high - .5) * .4) * (1. - bare) * .8);
-        soil.colour = mix(soil.colour, soil.colour * bands / .30, .22 * (1. - bare));
+        soil.colour = mix(soil.colour, soil.colour * vec3(1.12, 1.24, 1.42) + .025, smoothstep(.25, .8, crust + (soil.high - .5) * .4) * (1. - bare) * .7);
+        soil.colour = mix(soil.colour, soil.colour * bands / uStrataMean, .25 * (1. - bare));
 
         vec4 print = printsAt(p, vWorld);
         float keep = 1. - bare * .8;
         n = normalize(n + offset + vec3(print.x, 0., print.y) * keep);
         soil.colour *= 1. + print.z * keep;
         landSun = land.sun;
-        landOpen = land.open * mix(1., .62 + .38 * smoothstep(.1, .6, soil.high), .8) * (1. - print.w * keep);
+        landOpen = land.open * (.66 + .34 * smoothstep(.1, .6, soil.high)) * (1. - print.w * keep);
+        float under = 1. - hidden(vWorld);
+        landOpen *= under;
         // Grains stand in each other's shade when the sun is low.
-        landSun *= mix(1., smoothstep(-.02, .22, dot(n, uSunDirection)), .55);
+        landSun *= mix(1., smoothstep(-.05, .16, dot(n, uSunDirection)), .35);
         diffuseColor.rgb = soil.colour;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= landSun;'))
       .replace('#include <aomap_fragment>', /* glsl */`
         reflectedLight.indirectDiffuse *= landOpen;
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - land.open) * .8;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - land.open) * .8 * under;
         reflectedLight.indirectSpecular *= landOpen * landOpen * .6;`)
       .replace('#include <opaque_fragment>', 'outgoingLight = inHaze(outgoingLight, vWorld);\n#include <opaque_fragment>')
       .replace('uniform vec3 diffuse;', 'uniform vec3 diffuse;\nuniform vec3 uBounce;');
@@ -231,7 +275,7 @@ export function createTerrain(ground, uniforms) {
     return dx * dx + dz * dz;
   }
   function pick(level, x, z) {
-    const cell = .0625 * 2 ** level, size = cell * SIDE, eye = own.uEye.value, focus = own.uFocus.value;
+    const size = PATCH * 2 ** level, cell = size / SIDE, eye = own.uEye.value, focus = own.uFocus.value;
     const [lo, hi] = span(level, x, z, size);
     box.min.set(x, lo, z); box.max.set(x + size, hi, z + size);
     if (!frustum.intersectsBox(box)) return;
@@ -255,19 +299,19 @@ export function createTerrain(ground, uniforms) {
       own.uFocus.value.set(focus.x, focus.z, 0);
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
       count = 0;
-      const top = .0625 * 2 ** LEVELS * SIDE;
+      const top = PATCH * 2 ** LEVELS;
       for (let z = -4096; z < 4096; z += top) for (let x = -4096; x < 4096; x += top) pick(LEVELS, x, z);
       geometry.instanceCount = count;
       node.clearUpdateRanges(); node.addUpdateRange(0, count * 4); node.needsUpdate = true;
     },
-    dispose() { geometry.dispose(); material.dispose(); own.uStrata.value.dispose(); },
+    dispose() { geometry.dispose(); material.dispose(); tones.texture.dispose(); },
   };
 }
 
 // What the hills and ledges keep in the shade reaches the animals through this: the land a hand lower than it is,
 // drawn into the shadow map only. Lying below the ground, it never puts a shadow on the ground itself.
-export function createShade(ground) {
-  const S = 256, cell = .5, n = S + 1, position = new Float32Array(n * n * 3), index = new Uint32Array(S * S * 6);
+export function createShade(ground, S) {
+  const cell = 128 / S, n = S + 1, position = new Float32Array(n * n * 3), index = new Uint32Array(S * S * 6);
   for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o += 3) {
     const x = (i - S / 2) * cell, z = (j - S / 2) * cell;
     let h = 1e9;

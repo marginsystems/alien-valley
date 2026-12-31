@@ -10,9 +10,15 @@ export async function bytes(url) {
 export const json = async url => JSON.parse(new TextDecoder().decode(await bytes(url)));
 
 // A picture as raw RGBA, exactly as stored: no colour management, no alpha games.
-export async function pixels(url) {
+// A phone gets the scans at half their size: layers one above the other, so only the width decides.
+export async function pixels(url, most = 0) {
   const blob = new Blob([await bytes(url)], { type: url.endsWith('.avif') ? 'image/avif' : 'image/webp' });
-  const image = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  let image = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  if (most && image.width > most) {
+    const whole = image, resizeWidth = most, resizeHeight = image.height * most / image.width;
+    image = await createImageBitmap(whole, { resizeWidth, resizeHeight, resizeQuality: 'medium', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    whole.close();
+  }
   const canvas = new OffscreenCanvas(image.width, image.height);
   const pen = canvas.getContext('2d', { willReadFrequently: true });
   pen.drawImage(image, 0, 0);
@@ -35,3 +41,12 @@ export function surface(texture, { srgb = false, repeat = false, mips = true, an
 // Square layers stacked in one picture become the layers of a texture array.
 export const layers = (p, options) =>
   surface(new THREE.DataArrayTexture(new Uint8Array(p.data.buffer, p.data.byteOffset, p.data.byteLength), p.width, p.width, p.height / p.width), options);
+
+// Random values to read smooth noise from.
+export function noiseMap() {
+  const S = 256, data = new Uint8Array(S * S);
+  let seed = 41;
+  for (let i = 0; i < data.length; i++) { seed = (seed * 1664525 + 1013904223) | 0; data[i] = seed >>> 16 & 255; }
+  const t = new THREE.DataTexture(data, S, S, THREE.RedFormat);
+  return surface(t, { repeat: true, mips: false });
+}
