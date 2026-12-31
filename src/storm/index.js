@@ -9,7 +9,7 @@ const GRAINS = [700, 2400, 4000];
 
 export async function createStorm({ renderer, scene, camera, world, quality = 1 }) {
   quality = clamp(Math.round(quality), 0, 2);
-  const { weather, light } = world, toSun = light.sunDirection.value, full = weather.full;
+  const { weather, light } = world, full = weather.full;
   const air = createAir({ renderer, scene, world, quality }), grains = createGrains({ light, count: GRAINS[quality], room: { uRoom: air.uniforms.uRoom, uRoomSize: air.uniforms.uRoomSize } });
   scene.add(grains.mesh); air.helpers.push(grains.mesh);
 
@@ -18,9 +18,23 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
   const wind = new THREE.Vector3(), blow = new THREE.Vector3(), gone = new THREE.Vector3(), eye = new THREE.Vector3();
   const sun = new THREE.Color(1, 1, 1), shine = new THREE.Color(0, 0, 0), haze = new THREE.Color(1, 1, 1), warm = new THREE.Color(), lit = new THREE.Color(), pair = [0, 0], up = [0, 0];
   // All light that comes down on the valley: what the dust has to hand on.
-  const falling = ['r', 'g', 'b'].map((c, i) => (full.sun[c] / Math.PI * toSun.y + full.sky[c]) * [1, .76, .48][i]);
-  air.uniforms.uGlow.value.setRGB(...falling);
-  const COLOURS = ['r', 'g', 'b'];
+  // The day may move on while the storm is here (world.day): then the light in the dust goes over to the new one slowly.
+  const COLOURS = ['r', 'g', 'b'], toSun = light.sunDirection.value.clone(), falling = [0, 0, 0], next = [0, 0, 0];
+  let hour = -1, skyLum = 1;
+  function turn(dt) {
+    if (hour === full.hour && dt > 0 && toSun.equals(light.sunDirection.value)) return false;
+    const k = dt > 0 ? 1 - Math.exp(-dt / 1.1) : 1, u = air.uniforms;
+    hour = full.hour;
+    toSun.lerp(light.sunDirection.value, k).normalize();
+    if (toSun.distanceToSquared(light.sunDirection.value) < 1e-7) toSun.copy(light.sunDirection.value);
+    const all = toSun.equals(light.sunDirection.value) ? 1 : k;
+    COLOURS.forEach((c, i) => { next[i] = (full.sun[c] / Math.PI * light.sunDirection.value.y + full.sky[c]) * [1, .76, .48][i]; falling[i] += (next[i] - falling[i]) * all; });
+    skyLum += (full.sky.g - skyLum) * all;
+    u.uSun.value.lerp(full.sun, all); u.uSky.value.lerp(full.sky, all); u.uGround.value.lerp(full.ground, all); u.uSunDirection.value.copy(toSun);
+    if (now) { up[0] = toSun.x * now.x + toSun.z * now.z; up[1] = toSun.y; }
+    air.turned();
+    return true;
+  }
 
   function calm(at) {
     windAt(null, null, age, 0, wind); blow.copy(wind); wind.multiplyScalar(1 - .97 * shelter);
@@ -55,7 +69,7 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
     start(wish = {}) {
       if (now) over();
       now = plan(wish); ahead = boltsOf(now); flashes.length = struck = 0; eased = easing = run = 0; time = 0; steps = 0; filled = false; gone.set(0, 0, 0);
-      state = stateAt(now, 0); up[0] = toSun.x * now.x + toSun.z * now.z; up[1] = toSun.y;
+      state = stateAt(now, 0); turn(0);
       eta = now.warn;
     },
 
@@ -65,7 +79,7 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
       age += dt;
       if (at) eye.copy(at); else eye.setFromMatrixPosition(camera.matrixWorld);
       if (!now) { calm(); sounds?.update(storm, blow, 0); return; }
-      time += dt; steps++;
+      time += dt; steps++; turn(dt);
       state = stateAt(now, time);
       if (state.phase === 'calm') { over(); calm(); sounds?.update(storm, blow, 0); return; }
       const s = eye.x * now.x + eye.z * now.z - state.front, h = Math.max(0, eye.y - air.low(eye.x, eye.z));
@@ -130,8 +144,9 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
     dispose() { storm.clear(); scene.remove(grains.mesh); grains.dispose(); air.dispose(); sounds?.dispose(); },
   };
   // How bright the sky over a place is, dust and all, against the open sky.
-  const skyLum = full.sky.g, lum = (open, b, deep) => open + falling[1] * glow(b, 1, deep) / skyLum;
+  const lum = (open, b, deep) => open + falling[1] * glow(b, 1, deep) / skyLum;
   windAt(null, null, 0, 0, wind); blow.copy(wind);
+  turn(0); air.uniforms.uGlow.value.setRGB(...falling);
 
   await air.warm(grains.mesh, camera);
   return storm;

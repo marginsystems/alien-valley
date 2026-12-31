@@ -21,7 +21,7 @@ float skyUnder(vec2 p) { return uFront.w > 0. ? leftAt(p).a : 1.; }
 `;
 
 export function createWeather({ renderer, scene, light, lamp, target, soil, uniforms, prints }) {
-  const full = { sun: light.sunColor.value.clone(), sky: light.skyColor.value.clone(), ground: light.groundColor.value.clone(), haze: light.hazeColor.value.clone(), lamp: lamp.color.clone(), strength: lamp.intensity };
+  const full = { sun: light.sunColor.value.clone(), sky: light.skyColor.value.clone(), ground: light.groundColor.value.clone(), haze: light.hazeColor.value.clone(), lamp: lamp.color.clone(), strength: lamp.intensity, hour: 0 };
   const breeze = new THREE.Vector3(.20, 0, -.11);
   Object.assign(uniforms, {
     uFront: { value: new THREE.Vector4(0, 0, 0, 0) }, uFullSun: { value: full.sun.clone() }, uUnder: { value: Array.from({ length: PLACES }, () => new THREE.Vector2(0, 1)) },
@@ -55,6 +55,11 @@ export function createWeather({ renderer, scene, light, lamp, target, soil, unif
     renderer.autoClear = tidy; renderer.info.autoReset = reset; renderer.toneMapping = tone;
   }
   for (let l = 0; l < levels; l++) draw(l);
+
+  function clean() {
+    light.sunColor.value.copy(full.sun); light.skyColor.value.copy(full.sky); light.groundColor.value.copy(full.ground); light.hazeColor.value.copy(full.haze);
+    lamp.color.copy(full.lamp); lamp.intensity = full.strength;
+  }
 
   let calm = true, turn = 0;
   const { uSky, uGlow } = material.uniforms, was = { sky: new THREE.Color(1, 1, 1), glow: new THREE.Color(0, 0, 0) }, sky = new THREE.Color(), dust = new THREE.Color();
@@ -93,10 +98,16 @@ export function createWeather({ renderer, scene, light, lamp, target, soil, unif
     still() {
       if (calm) return;
       calm = true; turn = 0;
-      light.sunColor.value.copy(full.sun); light.skyColor.value.copy(full.sky); light.groundColor.value.copy(full.ground); light.hazeColor.value.copy(full.haze);
-      lamp.color.copy(full.lamp); lamp.intensity = full.strength;
+      clean();
       uniforms.uAir.value.setRGB(1, 1, 1); uniforms.uWind.value.copy(breeze); uniforms.uKeep.value = 1; uniforms.uFront.value.set(0, 0, 0, 0);
       scene.environmentIntensity = 1; uSky.value.setRGB(1, 1, 1); uGlow.value.setRGB(0, 0, 0); was.sky.setRGB(1, 1, 1); was.glow.setRGB(0, 0, 0);
+      for (let l = 0; l < levels; l++) draw(l);
+    },
+    // Another hour of the day, see days.js. Whoever has made something of `full` sees by `full.hour` that it is new.
+    day(hour) {
+      for (const k of ['sun', 'sky', 'ground', 'haze', 'lamp']) full[k].copy(hour[k]);
+      full.strength = hour.strength; full.hour++; uniforms.uFullSun.value.copy(full.sun); material.uniforms.uFrom.value = hour.target.texture;
+      if (calm) clean();
       for (let l = 0; l < levels; l++) draw(l);
     },
     // The storm has filled every print, new ones show again. From here on its own sand gathers.

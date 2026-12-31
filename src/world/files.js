@@ -1,10 +1,10 @@
-// Bytes of every file in public/world. Written by tools/world/sizes.mjs.
+// Bytes of every file in public/world that the first hour needs. Written by tools/world/sizes.mjs.
 export const FILES = {
   'cover.webp': 1001206,
   'ground_colour.avif': 2159624,
   'ground_relief.avif': 3259268,
-  'light_far.webp': 1062416,
-  'light_near.webp': 1027898,
+  'light_far.webp': 869442,
+  'light_near.webp': 710334,
   'placed.bin': 299936,
   'rocks.bin': 1387412,
   'rocks.json': 7263,

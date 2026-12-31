@@ -34,13 +34,18 @@ export async function loadLand(at, ground, { fine: anisotropy, texture }) {
     }
   }
   const nearMap = new Uint8Array(A.n * A.n * 4), farMap = new Uint8Array(B.n * B.n * 4 * 3);
+  // The sun alone, kept for the way back from a later hour.
+  const sunNear = new Uint8Array(A.n * A.n), sunFar = new Uint8Array(B.n * B.n * 3);
   land(A, near, 0, nearMap, 0);
   [B, C, D].forEach((g, i) => land(g, far, i * 2, farMap, i * B.n * B.n * 4));
+  for (let i = 0; i < sunNear.length; i++) sunNear[i] = nearMap[i * 4 + 2];
+  for (let i = 0; i < sunFar.length; i++) sunFar[i] = farMap[i * 4 + 2];
 
   const heightFar = new Float32Array(B.n * B.n * 3);
   [B, C, D].forEach((g, i) => heightFar.set(g.data, i * B.n * B.n));
   const height = (t) => { t.format = THREE.RedFormat; t.type = THREE.FloatType; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
   return {
+    sunNear, sunFar,
     uHeightNear: { value: height(new THREE.DataTexture(A.data, A.n, A.n, THREE.RedFormat, THREE.FloatType)) },
     uHeightFar: { value: height(new THREE.DataArrayTexture(heightFar, B.n, B.n, 3)) },
     uLandNear: { value: surface(new THREE.DataTexture(nearMap, A.n, A.n), { anisotropy: Math.min(8, anisotropy) }) },
@@ -257,16 +262,21 @@ export function createTerrain(ground, uniforms, look) {
         landOpen *= under;
         // Grains stand in each other's shade when the sun is low.
         landSun *= mix(1., smoothstep(-.05, .16, dot(n, uSunDirection)), .35);
+        // And with a low sun behind us we see the lit side of every grain: rough ground glows then far more than a smooth one would.
+        if (uGrains > 0.) {
+          vec3 toEye = normalize(cameraPosition - vWorld); float here = max(dot(land.normal, uSunDirection), 0.), seen = max(dot(land.normal, toEye), 0.);
+          landSun *= 1. + uGrains * 3. * (1. - exp(-max(dot(toEye, uSunDirection) - here * seen, 0.) / max(max(here, seen), .04) / 3.));
+        }
         diffuseColor.rgb = soil.colour;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
       .replace('#include <lights_fragment_begin>', withSun('directLight.color = sunUnder( vWorld.xz, directLight.color ) * landSun;'))
       .replace('#include <aomap_fragment>', /* glsl */`
         landOpen *= skyUnder(vWorld.xz);
         reflectedLight.indirectDiffuse *= landOpen;
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - land.open) * .8 * under;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - land.open) * .8 * mix(.5, 1., land.sun) * under;
         reflectedLight.indirectSpecular *= landOpen * landOpen * .6;`)
       .replace('#include <opaque_fragment>', 'outgoingLight = inHaze(outgoingLight, vWorld);\n#include <opaque_fragment>')
-      .replace('uniform vec3 diffuse;', 'uniform vec3 diffuse;\nuniform vec3 uBounce;');
+      .replace('uniform vec3 diffuse;', 'uniform vec3 diffuse;\nuniform vec3 uBounce; uniform float uGrains;');
   };
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'ground';
