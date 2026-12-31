@@ -27,7 +27,7 @@ for (const f of forms) {
       }[view]
       const [eye, at, fov] = see(); eye.y = Math.max(eye.y, world.ground.height(eye.x, eye.z) + .12); camera.position.copy(eye); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(at); camera.updateMatrixWorld()
       a.detail(eye, 2 * Math.tan(fov * Math.PI / 360) / renderer.domElement.height, 1); a.shade.visible = a.mesh.visible = true; for (const e of a.eyes) e.visible = true
-      world.update(1 / 60, camera, a.focus, a.size * 1.4 + 2); renderer.render(scene, camera)
+      world.update(1 / 60, camera, a.focus, a.size * 1.4 + 2); parts.tool.update(1 / 60, {}); renderer.render(scene, camera)
     }, view)
     await snap(page, `${out}/${f}-${view}.jpg`, 92); console.log(f, view, Date.now() - t0, 'ms')
   }

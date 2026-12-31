@@ -18,7 +18,7 @@ for (const hour of hours.split(',').map(Number)) {
         const eye = c.clone().addScaledVector(left, far * .86 + a.plan.width / 2).addScaledVector(fwd, far * .5); eye.y = world.ground.height(eye.x, eye.z) + 1.68; if (far > 5) c.y -= a.plan.height * .15
         camera.position.copy(eye); camera.fov = far > 5 ? 34 : 60; camera.updateProjectionMatrix(); camera.lookAt(c); camera.updateMatrixWorld()
         a.detail(eye, 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height, 1); a.shade.visible = a.mesh.visible = true; for (const e of a.eyes) e.visible = true
-        world.update(1 / 60, camera, a.focus, a.size * 1.4 + 2); renderer.render(scene, camera)
+        world.update(1 / 60, camera, a.focus, a.size * 1.4 + 2); parts.tool.update(1 / 60, {}); renderer.render(scene, camera)
       }, far); await snap(page, `${out}/${hour}-${f}-${far}.jpg`, 90)
     }
   }
