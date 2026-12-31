@@ -427,15 +427,17 @@ export class Walker {
     for (let i = 0; i < n; i++) {
       const s = this.tail[i + 1], from = this.tail[i], t = i / n
       // `side` points left and the tail points back: a positive turn about it lifts the tail.
-      const curl = tail.heavy ? (i === 0 ? lift : long ? (i < 4 ? -.05 : .055) : i < n * .4 ? -.03 : .05) : i === 0 ? lift * .6 : i === 1 ? lift * .4 : -.03
+      const curl = tail.heavy ? (i === 0 ? lift : long ? (i < 4 ? -.05 : .055) : i < n * .4 ? -.03 : .05) : i < 4 ? lift * [.34, .3, .21, .15][i] : -.03
       dir.applyAxisAngle(side, curl)
       rest.copy(dir).addScaledVector(off, tail.heavy ? .82 : .9).normalize()
       if (now || !dt) { s.v.set(0, 0, 0); s.t.copy(rest) } else {
         const w = tail.heavy ? lerp(8.5, 3, Math.pow(t, .8)) / T * .8 : lerp(9, 5.5, t) / T, calm = tail.heavy ? 1.05 : 1.7
         s.v.addScaledVector(s.t, -w * w * dt).addScaledVector(rest, w * w * dt).multiplyScalar(Math.max(0, 1 - calm * w * dt)); s.v.y -= jolt * (tail.heavy ? .1 : .035) * t / plan.height
         s.t.addScaledVector(s.v, dt).normalize()
-        // A tail is a curve and never a zigzag: each piece may only leave the one before by so much.
-        if (i) { const was = from.t, most = (tail.heavy ? .24 : .1) + Math.abs(curl), turn = Math.acos(clamp(was.dot(s.t), -1, 1)); if (turn > most) s.t.lerp(was, 1 - most / turn).normalize() }
+        // A tail is a curve and never a zigzag: each piece may only leave the bend it has at rest by so much, counted from the piece before.
+        // The first one turns deep inside the rump, where lagging would show as a step, so it goes with the body.
+        const own = (this.tmpF ??= V()).copy(i ? from.t : dir); if (i) own.applyAxisAngle(side, curl)
+        const most = tail.heavy ? (i ? .16 : .1) : [.04, .08][i] ?? .13, turn = Math.acos(clamp(own.dot(s.t), -1, 1)); if (turn > most) s.t.lerp(own, 1 - most / turn).normalize()
       }
       s.p.copy(from.p).addScaledVector(s.t, seg)
       const floor = this.ground.height(s.p.x, s.p.z) + tail.thick * lerp(.6, .14, t)
