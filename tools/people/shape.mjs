@@ -49,22 +49,25 @@ function leg(x, y, z, o) { // x already on the left side
   THIGH.in(x, y, z, L); const s = L[1], r = hypot(L[0], L[2]), c = L[0] / (r + 1e-6), n = L[2] / (r + 1e-6)
   SHIN.in(x, y, z, K); const t = K[1], R = hypot(K[0], K[2]), C = K[0] / (R + 1e-6), N = K[2] / (R + 1e-6)
   const knee = exp(-(((s - longT) / .085) ** 2)), kneeB = exp(-((t / .085) ** 2)), hip = exp(-(((s - .03) / .10) ** 2)), low = smooth(.20, .36, t)
-  let a = r - thighR(s) - .010 * smooth(-.2, .8, n) * smooth(.3, .1, s); if (a < .05) a -= (.0085 + .015 * knee * (1 - .5 * n) + .014 * hip) * folds(c, n, s, 3) + .012 * slack(c, n, s, 5); a += .10 * smooth(1.06, 1.40, y) + .30 * smooth(1.30, 1.44, y) // the thigh ends in the waist
-  let b = R - shinR(t) - .008 * smooth(.2, -.9, N) * exp(-(((t - .12) / .09) ** 2)); if (b < .05) b -= (.0075 + .015 * kneeB * (1 - .5 * N) + .015 * low) * folds(C, N, t + .5, 4) + .010 * slack(C, N, t, 8)
+  let a = r - thighR(s) - .010 * smooth(-.2, .8, n) * smooth(.3, .1, s); if (a < .05) a -= (.0085 + .015 * knee * (1 - .8 * n) + .014 * hip) * folds(c, n, s, 3) + .012 * slack(c, n, s, 5); a += .10 * smooth(1.06, 1.40, y) + .30 * smooth(1.30, 1.44, y) // the thigh ends in the waist
+  let b = R - shinR(t) - .008 * smooth(.2, -.9, N) * exp(-(((t - .12) / .09) ** 2)); if (b < .05) b -= (.0075 + .015 * kneeB * (1 - .8 * N) + .015 * low) * folds(C, N, t + .5, 4) + .010 * slack(C, N, t, 8)
   a = max(a, s - longT - .03); b = max(b, -t - .03); b = max(b, t - longS + .055)
   if (o) o.seam = s < longT ? L[2] : K[2]; return melt(a, b, .03)
 }
+// The chest plate's outline at a height. The cloth goes in under its hem and swells out below.
+const girth = y => { const t = smooth(1.16, 1.42, y); return [lerp(.152, .176, t), lerp(.117, .132, t)] }, rim = (x, y, z) => { const [w, deep] = girth(y); return flat(x, z + .016, w, deep, .080) }
 function trunk(x, y, z, o) {
   const hip = egg(x, y - 1.005, z + .045, .172, .145, .136), belly = egg(x, y - 1.13, z + .024, .176, .20, .132), chest = egg(x, y - 1.35, z + .018, .150, .185, .116)
   let d = melt(melt(hip, belly, .06), chest, .06); const l = leg(abs(x), y, z, o); if (d < .06) { const a = atan2(x, z + .02), c = cos(a), n = sin(a); d -= (.010 + .014 * exp(-(((y - 1.10) / .07) ** 2))) * folds(c * 2.1, n * 2.1, y + .3, 21, .8) + .012 * slack(c * 1.6, n * 1.6, y, 2) }
-  d = melt(d, l, .05); if (o && y > .94) o.seam = z + .045; return d
+  d = melt(d, l, .05)
+  if (y > 1.02 && y < 1.44) d = -melt(-d, -(rim(x, y, z) + .008 - .7 * max(0, 1.205 - y) - 1.5 * max(0, y - 1.34)), .02); if (o && y > .94) o.seam = z + .045; return d
 }
 const upR = along([[-.04, .070], [.05, .069], [.14, .062], [.25, .058]]), lowR = along([[-.03, .058], [.06, .058], [.14, .053], [.21, .046], [.27, .044]])
 function arm(x, y, z, o) {
   UP.in(x, y, z, L); const s = L[1], r = hypot(L[0], L[2]), c = L[0] / (r + 1e-6), n = L[2] / (r + 1e-6); LOW.in(x, y, z, K); const t = K[1], R = hypot(K[0], K[2]), C = K[0] / (R + 1e-6), N = K[2] / (R + 1e-6)
   const elbow = exp(-(((s - longU) / .075) ** 2)), elbowB = exp(-((t / .075) ** 2))
-  let a = r - upR(s); if (a < .04) a -= (.0070 + .012 * elbow * (1 + .5 * n)) * folds(c, n, s, 31, 1.25) + .009 * slack(c, n, s, 33); a = max(a, -s - .02, s - longU - .025)
-  let b = R - lowR(t); if (b < .04) b -= (.0065 + .012 * elbowB * (1 + .5 * N) + .005 * smooth(.12, .2, t)) * folds(C, N, t + .5, 35, 1.25) + .008 * slack(C, N, t, 37); b = max(b, -t - .025, t - longL + .030)
+  let a = r - upR(s); if (a < .04) a -= (.0070 + .012 * elbow * (1 + .8 * n)) * folds(c, n, s, 31, 1.25) + .009 * slack(c, n, s, 33); a = max(a, -s - .02, s - longU - .025)
+  let b = R - lowR(t); if (b < .04) b -= (.0065 + .012 * elbowB * (1 + .8 * N) + .005 * smooth(.12, .2, t)) * folds(C, N, t + .5, 35, 1.25) + .008 * slack(C, N, t, 37); b = max(b, -t - .025, t - longL + .030)
   if (o) { o.seam = s < longU ? L[2] : K[2]; o.paint = s - .155 } return melt(a, b, .025)
 }
 
@@ -79,22 +82,24 @@ function legBones(x, y, z) {
   const middle = 1 - smooth(.005, .06, X), s = T - .05 * middle - .02, leg = joint(s, .11, J.pelvis, side(x, 'hip'), side(x, 'thigh')), k = middle * (1 - smooth(.10, .20, T)) * .8
   return blend([...leg.map(([b, w]) => [b, w * (1 - k)]), ...(y > 1.0 ? spine(y) : [[J.pelvis, 1]]).map(([b, w]) => [b, w * (k + 1e-3)])])
 }
-const trunkBones = (x, y, z) => { const t = smooth(.97, 1.06, y); if (t <= 0) return legBones(x, y, z); const s = spine(y); if (t >= 1) return blend(s); return blend([...legBones(x, y, z).map(([b, w]) => [b, w * (1 - t)]), ...s.map(([b, w]) => [b, w * t])]) }
+// Under the hem the cloth goes with the plate, or a bent back would push it out over it.
+const trunkBones = (x, y, z) => { const t = smooth(.97, 1.06, y); if (t <= 0) return legBones(x, y, z); const s = spine(y); if (t >= 1) { const u = smooth(1.10, 1.185, y); return blend([...s.map(([b, w]) => [b, w * (1 - u)]), [J.spine_03, u]]) } return blend([...legBones(x, y, z).map(([b, w]) => [b, w * (1 - t)]), ...s.map(([b, w]) => [b, w * t])]) }
 function armBones(x, y, z) { const X = abs(x), s = UP.in(X, y, z, L)[1], t = LOW.in(X, y, z, K)[1]; if (s > longU - .14) return blend(joint((s - longU + t) / 2, .075, side(x, 'upperarm'), side(x, 'elbow'), side(x, 'lowerarm'))); return blend(joint(s - .015, .07, side(x, 'clavicle'), side(x, 'shoulder'), side(x, 'upperarm'))) }
 
 const BAND = {sleeve: .017, chest: .012, helmet: .0205, shoulder: .0085, forearm: .0065, shin: .0070, pack: .014}
 const parts = [], part = (name, mat, lo, hi, step, tris, d, bones, more = {}) => parts.push({name, band: BAND[name] ?? 0, mat, lo, hi, step, tris, d, bones: Array.isArray(bones) || typeof bones === 'number' ? only(bones) : bones, ...more})
 const near = (f, r) => { const o = f.o; return [[o.x - r, o.y - r, o.z - r], [o.x + r, o.y + r, o.z + r]] }
-part('trousers and waist', M.cloth, [-.27, .13, -.24], [.27, 1.56, .18], .0044, [10500, 3000, 700], trunk, trunkBones, {soft: true})
+part('trousers and waist', M.cloth, [-.27, .13, -.24], [.27, 1.56, .18], .0044, [10500, 3000, 700], trunk, trunkBones, {soft: true, least: (x, y, z) => .46 * smooth(.02, -.07, z) * smooth(.90, .99, y)}) // the pack moves away from the back when it bends, its shade must not stay behind
 part('sleeve', M.cloth, [.13, .96, -.18], [.50, 1.60, .14], .0038, [3900, 1100, 260], arm, armBones, {twin: true, soft: true, keep: true})
 
 // ---- the hard chest, with holes for neck and arms ----
-const chestBox = (x, y, z) => { const t = smooth(1.16, 1.42, y), w = lerp(.138, .176, t), deep = lerp(.108, .132, t), top = smooth(1.42, 1.60, y); return (box(x, y - 1.365, z + .016, w - .055 * top * top, .200, deep - .035 * top, .085)) }
+const chestBox = (x, y, z) => { const [w, deep] = girth(y), top = smooth(1.42, 1.60, y); return (box(x, y - 1.365, z + .016, w - .055 * top * top, .200, deep - .035 * top, .085)) }
 part('chest', M.hard, [-.22, 1.12, -.19], [.22, 1.60, .16], .0036, [4200, 1300, 260], (x, y, z, o) => {
   let d = chestBox(x, y, z); const X = abs(x)
   { const e = hypot(X - .055 - .3 * max(0, 1.43 - y) * .2, 0) - .0; d -= .006 * smooth(.012, .0, abs(e) - .010) * smooth(1.50, 1.44, y) * smooth(1.18, 1.22, y) * smooth(.0, .05, z) } // two ribs down the front
+  { const i = abs(rim(x, y, z) - .001) - .0045, j = abs(y - 1.197) - .009; d = melt(d, hypot(max(i, 0), max(j, 0)) + min(max(i, j), 0) - .003, .008) } // the hem
   UP.in(X, y, z, L); d = cut(d, hypot(L[0], L[2]) - .078, .010); d = cut(d, max(hypot(x, z + .012) - .098, 1.50 - y), .008)
-  if (o) { o.seam = seams(z + .035 + (y - 1.36) * .1, y - 1.262); o.paint = y - 1.225 } return d
+  if (o) { o.seam = y - 1.262; o.paint = y - 1.225 } return d
 }, J.spine_03)
 // The ring at the neck, the helmet that turns on it.
 const HEAD = new V(0, 1.735, .004), neckY = 1.572
@@ -117,9 +122,10 @@ part('shoulder', M.hard, [.10, 1.36, -.19], [.34, 1.64, .10], .0028, [2200, 640,
   UP.in(x, y, z, L); const s = L[1], q = egg(L[0] - .002, s - .030, L[2], .094, .116, .094); let d = max(abs(q) - .0055, s - .098 - .012 * L[0] / .1, -(L[0] + .030 + .55 * s)); d = cut(d, x - .118, .004)
   if (o) { o.paint = s - .066; o.seam = s - .046 } return d - .0012
 }, () => [[BONE.shoulder_l, 1]], {twin: true})
+part('shoulder lining', M.rubber, [.08, 1.36, -.18], [.34, 1.62, .10], .0040, [900, 260, 60], (x, y, z) => { UP.in(x, y, z, L); const s = L[1]; return max(egg(L[0] - .002, s - .026, L[2], .0865, .106, .0865), s - .080 - .0025 * cos(hypot(L[0], L[2]) / .011 * PI * 2), .118 - x) }, () => [[BONE.shoulder_l, 1]], {twin: true, soft: true, keep: true})
 part('shoulder bellows', M.rubber, [.08, 1.34, -.17], [.30, 1.62, .08], .0034, [1300, 360, 60], (x, y, z) => { UP.in(x, y, z, L); const s = L[1], r = hypot(L[0], L[2]); return max(abs(r - .076 - .0042 * cos(s / .0165 * PI * 2)) - .006, abs(s - .020) - .052, .122 - x) }, armBones, {twin: true, soft: true, keep: true})
 part('arm ring', M.metal, [.17, 1.28, -.16], [.36, 1.46, .07], .0025, [900, 240, 0], (x, y, z) => { UP.in(x, y, z, L); const s = L[1] - .108, r = hypot(L[0], L[2]); return min(ring(r, s, .0675, .0065, .0055), ring(r, s, .0705, .0025, .0050)) }, only(BONE.upperarm_l), {twin: true, keep: true})
-part('elbow', M.hard, [.22, 1.14, -.20], [.44, 1.40, .06], .0028, [1000, 300, 60], (x, y, z, o) => { UP.in(x, y, z, L); LOW.in(x, y, z, K); const s = (L[1] - longU + K[1]) / 2, u = (L[0] + K[0]) / 2, v = -(L[2] + K[2]) / 2, q = egg(u - .002, s, v - .004, .063, .080, .068); let d = max(abs(q) - .0050, .022 - v + 6 * s * s, abs(s) - .058); if (o) { o.seam = abs(s) - .036 } return d - .001 }, () => [[BONE.elbow_l, 1]], {twin: true})
+part('elbow', M.hard, [.22, 1.14, -.20], [.44, 1.40, .06], .0028, [1000, 300, 60], (x, y, z, o) => { UP.in(x, y, z, L); LOW.in(x, y, z, K); const s = (L[1] - longU + K[1]) / 2, u = (L[0] + K[0]) / 2, v = -(L[2] + K[2]) / 2, q = egg(u - .002, s, v - .004, .066, .080, .072); let d = max(abs(q) - .0050, .022 - v + 6 * s * s, abs(s) - .058); if (o) { o.seam = abs(s) - .036 } return d - .001 }, () => [[BONE.elbow_l, 1]], {twin: true})
 part('forearm', M.hard, [.28, 1.00, -.16], [.50, 1.26, .08], .0027, [1500, 430, 90], (x, y, z, o) => { LOW.in(x, y, z, K); const s = K[1] - .152, r = hypot(K[0], K[2]), R = .0565 - .03 * s; let d = max(abs(r - R) - .0050, abs(s) - .052 + .010 * smooth(.2, -1, K[0] / r)); d = min(d, box(K[0] - .061, s, K[2], .007, .036, .024, .005)); if (o) { o.paint = s + .030; o.seam = K[2] } return d }, J.lowerarm_l, {twin: true})
 part('wrist ring', M.metal, [.36, .98, -.14], [.50, 1.12, .06], .0022, [900, 260, 40], (x, y, z) => { LOW.in(x, y, z, K); const s = K[1] - longL + .030, r = hypot(K[0], K[2]); let d = min(ring(r, s, .0460, .0130, .0062), ring(r, s - .002, .0500, .0055, .0050)); const a = atan2(K[0], K[2]), k = abs(((a / (PI / 3)) % 1 + 1.5) % 1 - .5) * (PI / 3) * r; return min(d, box(k, s + .006, r - .053, .008, .004, .004, .0015)) }, J.lowerarm_l, {twin: true})
 // ---- gloves: the right one holds the scanner, the left one hangs loose ----
@@ -149,10 +155,12 @@ const spread = (lo, hi) => { const a = [9, 9, 9], b = [-9, -9, -9], v = new V();
   if (o) { o.mat = m; o.seam = c } return d
 }, BONE.tool, {rough: true}) }
 // ---- belt, knees, shins, boots ----
-part('belt', M.strap, [-.23, 1.00, -.24], [.23, 1.09, .16], .0030, [1700, 460, 90], (x, y, z) => { const d = trunk(x, y, z), h = y - 1.046; return hypot(max(abs(d - .003) - .0028, 0), max(abs(h) - .019, 0)) - .0012 }, trunkBones, {soft: true})
+part('belt', M.strap, [-.29, 1.00, -.25], [.29, 1.09, .18], .0030, [1700, 460, 90], (x, y, z) => { const d = trunk(x, y, z), h = y - 1.046; return hypot(max(abs(d - .003) - .0028, 0), max(abs(h) - .019, 0)) - .0012 }, trunkBones, {soft: true})
 part('buckle', M.metal, [-.05, 1.01, .02], [.05, 1.09, .16], .0022, [300, 90, 0], (x, y, z) => { const d = trunk(x, y, z); return max(abs(d - .006) - .0048, flat(x, y - 1.046, .029, .023, .005), .002 - flat(x, y - 1.046, .017, .012, .003), -z) }, trunkBones)
-part('pouch', M.cloth, [.12, .90, -.15], [.27, 1.08, .06], .0030, [1100, 320, 70], (x, y, z, o) => { const u = x - .205, c = z + .045; let d = box(u, y - .985, c, .026, .058, .056, .014) - .003 * (noise(x * 40, y * 40, z * 40) - .5); d = min(d, box(u - .003, y - 1.022, c, .027, .024, .058, .010)); if (o) o.seam = seams(y - .998, abs(c) - .046); return d }, (x, y, z) => trunkBones(.175, y, z), {twin: true})
+part('pouch', M.cloth, [.14, .90, -.15], [.30, 1.08, .06], .0030, [1100, 320, 70], (x, y, z, o) => { const u = x - .222, c = z + .045; let d = box(u, y - .985, c, .028, .058, .056, .014) - .003 * (noise(x * 40, y * 40, z * 40) - .5); d = min(d, box(u - .003, y - 1.022, c, .027, .024, .058, .010)); if (o) o.seam = seams(y - .998, abs(c) - .046); return d }, (x, y, z) => trunkBones(.175, y, z), {twin: true})
 part('knee', M.hard, [.02, .42, -.03], [.23, .72, .13], .0029, [1500, 430, 90], (x, y, z, o) => { SHIN.in(x, y, z, K); THIGH.in(x, y, z, L); const s = K[1] * .6 + (L[1] - longT) * .4, u = K[0], v = K[2]; const q = egg(u, s, v - .010, .084, .108, .102); let d = max(abs(q) - .006, .030 - v + 1.6 * s * s, abs(s) - .088); if (o) { o.seam = abs(s) - .062 } return d - .001 }, () => [[BONE.knee_l, 1]], {twin: true})
+// Padded behind: a bent knee opens the plate.
+part('knee cushion', M.cloth, [.02, .42, -.05], [.23, .72, .13], .0040, [500, 150, 30], (x, y, z) => { SHIN.in(x, y, z, K); THIGH.in(x, y, z, L); const s = K[1] * .6 + (L[1] - longT) * .4, u = K[0], v = K[2]; return max(egg(u, s, v - .010, .084, .108, .102) + .004, -melt(.092 - abs(s), v + .012, .03) - .003 * cos(s / .030 * PI * 2)) }, () => [[BONE.knee_l, 1]], {twin: true, soft: true, keep: true, least: () => .45})
 part('knee pad', M.rubber, [.05, .46, .02], [.19, .67, .13], .0024, [900, 240, 40], (x, y, z) => { SHIN.in(x, y, z, K); THIGH.in(x, y, z, L); const s = K[1] * .6 + (L[1] - longT) * .4, u = K[0], v = K[2], q = egg(u, s, v - .010, .084, .108, .102), rib = smooth(-.5, .3, cos(s / .0165 * PI * 2)); return max(abs(q - .006) - .0045 - .003 * rib, flat(u, s, .037 - .010 * smooth(.02, .05, abs(s)), .050, .014), -v) }, () => [[BONE.knee_l, 1]], {twin: true})
 part('shin', M.hard, [.02, .20, -.06], [.23, .47, .12], .0029, [1500, 430, 90], (x, y, z, o) => { SHIN.in(x, y, z, K); const s = K[1] - .225, r = hypot(K[0], K[2] * 1.0), R = .0885 - .055 * s; let d = max(abs(r - R - .004 * smooth(.02, .0, abs(K[0]) - .008)) - .0052, abs(s) - .098 + .5 * K[0] * K[0] / .1, .014 - K[2]); if (o) { o.paint = s + .070; o.seam = s - .055 } return d }, J.calf_l, {twin: true})
 part('leg straps', M.strap, [.01, .24, -.16], [.24, .70, .09], .0032, [900, 260, 0], (x, y, z) => { const d = leg(x, y, z), s = K[1]; return hypot(max(abs(d - .002) - .0022, 0), max(min(abs(s - .172), abs(s - .278)) - .0095, 0)) - .001 }, J.calf_l, {twin: true, soft: true})
@@ -161,8 +169,8 @@ const FOOT = at('foot_l'), HX = FOOT.x, FY = FOOT.y - REST[J.foot_l].y, // bent 
 const footBones = (x, y, z) => { const t = smooth(.10, .185, z - FOOT.z + .25 * max(0, y - .02)); return blend([[J.foot_l, 1 - t], [J.ball_l, t]]) }
 const under = z => -.022 + .034 * smooth(-.052, -.096, z) + .030 * smooth(.185, .256, z) // how high the sole starts
 part('sole', M.rubber, [.03, -.04, -.20], [.21, .10, .20], .0028, [2200, 520, 120], (x, y, z) => { y -= FY; const u = x - HX, c = z - FOOT.z, w = soleW(c), e = max(abs(u - .004 * smooth(.05, .15, c)) - w, c - .249, -.097 - c), low = under(c), lug = .006 * (smooth(-.1, .5, cos(c / .031 * PI * 2)) * smooth(-.6, 0, cos(u / .034 * PI * 2))) * smooth(.012, .004, abs(y - low)); let d = max(e, low - y, y - .012 - .012 * smooth(.02, -.05, c) - .010 * smooth(.19, .25, c)); return max(d, low + .006 - lug - y) }, footBones, {twin: true})
-part('boot', M.dark, [.02, -.01, -.21], [.22, .32, .20], .0029, [3000, 850, 170], (x, y, z, o) => {
-  SHIN.in(x, y, z, K); y -= FY; const u = x - HX - .003, c = z - FOOT.z, toe = egg(u, y - .018, c - .165, .058, .072, .080), mid = egg(u, y - .035, c - .080, .053, .085, .110), heel = egg(u, y - .055, c + .022, .050, .088, .068), s = K[1] - longS, r = hypot(K[0], K[2] + .002); const shaft = max(r - .0665 + .0035 * smooth(-.02, .02, s) - .004 * smooth(-.09, -.13, s), -s - .175, s)
+part('boot', M.rubber, [.02, -.01, -.21], [.22, .32, .20], .0029, [3000, 850, 170], (x, y, z, o) => {
+  SHIN.in(x, y, z, K); y -= FY; const u = x - HX - .003, c = z - FOOT.z, toe = egg(u, y - .018, c - .165, .058, .072, .080), mid = egg(u, y - .035, c - .080, .053, .085, .110), heel = egg(u, y - .055, c + .022, .050, .088, .068), s = K[1] - longS, r = hypot(K[0], K[2] + .002); const shaft = max(r - .0665 + .013 * smooth(-.060, -.085, s) + .0035 * smooth(-.02, .02, s) - .004 * smooth(-.09, -.13, s), -s - .175, s)
   let d = melt(melt(toe, mid, .05), heel, .045); d = melt(d, shaft, .045); d = max(d, .0 - y); if (abs(d) < .02) d -= .0035 * folds(u * 18, c * 18, y + .4, 51, 1.6) * smooth(.03, .08, y) * smooth(.24, .12, y)
   if (o) { o.seam = seams(c + .040 - .25 * y, y - .030); o.toe = toe; o.shaft = s } return d
 }, (x, y, z) => { SHIN.in(x, y, z, K); const s = K[1] - longS; return s < -.02 ? blend(joint(s + .055, .05, J.calf_l, BONE.ankle_l, J.foot_l)) : footBones(x, y, z) }, {twin: true, soft: true})
@@ -185,7 +193,7 @@ part('hoses', M.rubber, [.05, 1.27, -.30], [.23, 1.70, .19], .0030, [2600, 640, 
 part('hose ends', M.metal, [.04, 1.31, .09], [.10, 1.40, .175], .0022, [600, 160, 0], (x, y, z) => { const r = hypot(x - .070, y - 1.353); return min(tube(r, z - .128, .0195, .010), tube(r, z - .144, .0165, .010), tube(r, z - .118, .0230, .004)) }, J.spine_03, {twin: true})
 part('chest unit', M.dark, [-.13, 1.36, .07], [.13, 1.50, .19], .0024, [2000, 520, 100], (x, y, z, o) => { const Y = y - 1.432, c = z - .124; let d = box(x, Y, c, .078, .040, .026, .008), m = M.dark; const t = (e, k) => { if (e < d) { d = e; m = k } }; t(box(x + .030, Y - .006, c - .024, .034, .022, .006, .003), M.rubber); d = cut(d, box(x + .030, Y - .006, c - .030, .029, .017, .004, .001), .001); if (abs(x + .030) < .029 && abs(Y - .006) < .017 && c > .02) m = M.screen; for (const k of [0, 1]) t(tube(hypot(x - .030 - k * .028, Y - .012), c - .030, .0092, .011, .002), k ? M.metal : M.rubber); t(box(x - .044, Y + .022, c - .027, .024, .006, .005, .002), M.strap); if (o) { o.mat = m; o.seam = c - .004 } return d }, J.spine_03)
 { const S1 = curve([[.094, 1.17, .085], [.096, 1.28, .118], [.096, 1.40, .121], [.094, 1.50, .085], [.090, 1.565, .010], [.090, 1.56, -.085], [.092, 1.50, -.150]], 46)
-  part('harness', M.strap, [.06, 1.14, -.19], [.16, 1.62, .15], .0030, [1300, 380, 0], (x, y, z, o) => { let best = 9, k = 0; for (let i = 0; i < S1.length; i++) { const e = (y - S1[i][1]) ** 2 + (z - S1[i][2]) ** 2; if (e < best) { best = e; k = i } } const c = chestBox(x, y, z); let d = hypot(max(abs(c - .003) - .0022, 0), max(abs(x - S1[k][0]) - .0165, 0), max(1.165 - y, 0)) - .0012, m = M.strap; if (z < -.12) d = max(d, -.12 - z); const b = max(abs(c - .006) - .006, abs(x - .102) - .021, abs(y - 1.292) - .014); if (b < d) { d = b; m = M.metal } if (o) o.mat = m; return d }, J.spine_03, {twin: true}) }
+  part('harness', M.strap, [.06, 1.14, -.19], [.16, 1.62, .15], .0030, [1300, 380, 0], (x, y, z, o) => { let best = 9, k = 0; for (let i = 0; i < S1.length; i++) { const e = (y - S1[i][1]) ** 2 + (z - S1[i][2]) ** 2; if (e < best) { best = e; k = i } } const c = chestBox(x, y, z); let d = hypot(max(abs(c - .003) - .0022, 0), max(abs(x - S1[k][0]) - .0165, 0), max(1.195 - y, 0)) - .0012, m = M.strap; if (z < -.12) d = max(d, -.12 - z); const b = max(abs(c - .006) - .006, abs(x - .102) - .021, abs(y - 1.292) - .014); if (b < d) { d = b; m = M.metal } if (o) o.mat = m; return d }, J.spine_03, {twin: true}) }
 // What covers others for good, whatever the pose: under these parts nothing has to be drawn.
 for (const p of parts) p.hides = ['chest', 'helmet', 'chest unit', 'boot', 'sole', 'toe cap', 'neck ring', 'visor'].includes(p.name)
 export {parts, SOLE, REST}

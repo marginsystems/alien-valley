@@ -3,6 +3,9 @@ const side = {round: 90, far: 3.4, high: 1.0, aim: .95, fov: 40}, small = {w: 23
 export const VIEWS = {
   four: {actors: [{path: 'stand'}], at: 1.5, cams: [0, 90, 180, 270].map(round => ({round: round + 12, far: 2.6, high: 1.35, aim: 1.0, fov: 46})), w: 560, h: 1000},
   bust: {actors: [{path: 'stand'}], at: 1.5, cams: [{round: 25, far: 1.5, high: 1.62, aim: 1.52, fov: 42}, {round: 205, far: 1.7, high: 1.6, aim: 1.4, fov: 42}], w: 900, h: 900},
+  pit: {actors: [{path: [[9, {}, {scan: true, pitch: .06}]]}], at: 1.5, cams: [{round: -70, far: .95, high: 1.35, aim: 1.32, fov: 44}, {round: -35, far: .95, high: 1.3, aim: 1.3, fov: 44}], w: 900, h: 900},
+  hip: {actors: [{path: 'walk'}], at: 2.5, cams: [{round: 80, far: 1.1, high: 1.0, aim: .95, fov: 44}, {round: 120, far: 1.1, high: 1.1, aim: .95, fov: 44}], w: 900, h: 900},
+  visor: {actors: [{path: 'stand'}], at: 1.5, cams: [-50, -15, 20, 55].map(round => ({round, far: .85, high: 1.75, aim: 1.72, fov: 40})), w: 700, h: 700},
   legs: {actors: [{path: 'stand'}], at: 1.5, cams: [{round: 30, far: 1.6, high: .75, aim: .40, fov: 42}, {round: 120, far: 1.6, high: .75, aim: .45, fov: 42}], w: 800, h: 900},
   walk: {actors: [{path: 'walk'}], at: 2.4, cam: side, strip: {n: 16, every: 1 / 15, cols: 8}, ...small}, walkfront: {actors: [{path: 'walk'}], at: 2.4, cam: {...side, round: 20}, strip: {n: 16, every: 1 / 15, cols: 8}, ...small},
   run: {actors: [{path: 'run'}], at: 2.6, cam: {...side, far: 3.8}, strip: {n: 16, every: 1 / 20, cols: 8}, ...small}, runback: {actors: [{path: 'run'}], at: 2.6, cam: {...side, round: 205, far: 3.8}, strip: {n: 16, every: 1 / 20, cols: 8}, ...small},
@@ -18,5 +21,8 @@ export const VIEWS = {
   slope: {actors: [{path: 'walk'}], slope: .38, at: 1.2, cam: {...side, far: 3.8}, strip: {n: 16, every: 1 / 12, cols: 8}, ...small},
   pod: {actors: [{path: 'stand', dx: -2.2, dz: 3, look: 1}, {path: 'walk', dx: -3.2, dz: .6}], beside: 'pod', at: 1.6, cam: {round: 150, far: 9, high: 2.2, aim: 1.4, fov: 46, side: 1.5}, w: 1280, h: 720},
   animal: {actors: [{path: [[9, {}, {scan: true}]], heading: 1.25}, {path: 'stand', dx: 1.2, dz: 2.2, look: 3}], beside: 'animal', at: 1.6, cam: {round: -75, far: 7, high: 1.6, aim: 1.1, fov: 46, side: 0}, w: 1280, h: 720},
+  // From where the light versions and the strides from the table are in use, seen through a long lens.
+  middle: {actors: [{path: 'walk'}], at: 2.2, cam: {round: 80, far: 12, high: 1.4, aim: .95, fov: 11.5}, strip: {n: 8, every: 1 / 10, cols: 8}, ...small},
+  away: {actors: [{path: 'run'}], at: 2.2, cam: {round: 80, far: 34, high: 2.4, aim: .95, fov: 4.2}, strip: {n: 16, every: 1 / 14, cols: 8}, ...small},
   far: {actors: [{path: 'walk'}, {path: 'run', dx: 3}], at: 2.6, cams: [{round: 40, far: 20, high: 1.7, aim: 1, fov: 60}, {round: 40, far: 60, high: 1.7, aim: 1, fov: 60}], w: 960, h: 540}
 }

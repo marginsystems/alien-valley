@@ -81,7 +81,9 @@ function make(i, S) {
   list.forEach((s, k) => {
     const x = P[s * 3], y = P[s * 3 + 1], z = P[s * 3 + 2], a = normal[s * 3], b = normal[s * 3 + 1], c = normal[s * 3 + 2]; out.position.set([x, y, z], k * 3); out.normal.set([a, b, c], k * 3)
     const l = Math.hypot(a, c) > .1 ? Math.hypot(a, c) : 1, ux = Math.hypot(a, c) > .1 ? c / l : 1, uy = 0, uz = Math.hypot(a, c) > .1 ? -a / l : 0, vx = b * uz - c * uy, vy = c * ux - a * uz, vz = a * uy - b * ux
-    let light = 0; for (const [r, t, h] of rays) { const X = ux * r + vx * t + a * h, Y = uy * r + vy * t + b * h, Z = uz * r + vz * t + c * h; let far = .009, open = 1; for (let q = 0; q < 9 && far < .3; q++) { const d = world(x + a * .003 + X * far, y + b * .003 + Y * far, z + c * .003 + Z * far); open = Math.min(open, clamp(d / far * 5 + .1)); if (open <= .1) { open = 0; break } far += Math.max(.008, d) } light += open } light /= rays.length
+    // Where two parts meet, a point may lie just inside the other one: its light is taken from right above.
+    let lift = .003; while (lift < .012 && world(x + a * lift, y + b * lift, z + c * lift, i, .02) < .002) lift += .0015
+    let light = 0; for (const [r, t, h] of rays) { const X = ux * r + vx * t + a * h, Y = uy * r + vy * t + b * h, Z = uz * r + vz * t + c * h; let far = .009, open = 1; for (let q = 0; q < 9 && far < .3; q++) { const d = world(x + a * lift + X * far, y + b * lift + Y * far, z + c * lift + Z * far); open = Math.min(open, clamp(d / far * 5 + .1)); if (open <= .1) { open = 0; break } far += Math.max(.008, d) } light += open } light = Math.max(light / rays.length, p.least?.(x, y, z) ?? 0)
     const bend = bends[k]
     o.paint = 0; o.seam = .2; o.mat = p.mat; p.d(x, y, z, o); out.mark.set([Math.round(o.mat), Math.round(clamp(bend * 1.6 + .5) * 255), Math.round(clamp(light) * 255)], k * 3); out.line.set([o.paint, o.seam].map(v => Math.round(clamp(v / .25, -1, 1) * 32767)), k * 2)
     let rest = 255; p.bones(x, y, z).forEach(([B, w], q, all) => { const W = q === all.length - 1 ? rest : Math.min(rest, Math.round(w * 255)); rest -= W; out.bone[k * 4 + q] = typeof B === 'string' ? BONE[B] : B; out.weight[k * 4 + q] = W })

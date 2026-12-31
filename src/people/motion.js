@@ -7,7 +7,7 @@ import {HAND, WRIST_AT} from './hold.js'
 import {Far} from './cycles.js'
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 const X = new V(1, 0, 0), Y = new V(0, 1, 0), Z = new V(0, 0, 1), G = 9.81
-const DIP = .37, LEAN = .60, STAND = .022 // how far the hips go down in a crouch, metres, the back bends, radians, and how much taller somebody stands who waits
+const DIP = .37, SNEAK = .15, LEAN = .60, STAND = .022 // how far the hips go down in a crouch, standing and on the way, metres, how far the back bends, radians, and how much taller somebody stands who waits
 // How much of a look each joint takes over: to the side, up and down.
 const LOOK = [['spine_01', .14, .05], ['spine_02', .32, .12], ['spine_03', .52, .22], ['neck_01', .76, .5]]
 const q1 = new Q(), q2 = new Q(), q3 = new Q(), v1 = new V(), v2 = new V(), v3 = new V(), v4 = new V()
@@ -40,7 +40,7 @@ export class Motion {
     if (cycles) { this.table = cycles; this.wake = 0; this.out = 1 } else if (this.out) { if (!this.wake) { const {x, y, z, yaw, vx, vz} = i; this.stride.place({x, y: i.air ? undefined : y, z, yaw: st.face}); this.stride.read(this.curr); this.prev.copy(this.curr); this.ahead = 0 } this.wake += dt; this.out = 1 - smooth(.55, .85, this.wake) }
     if (this.out === 1 && cycles) this.ahead = 0; else while (this.ahead < 0) {
       this.ahead += this.tick; const t = this.ahead / this.tempo, s = this.prev; this.prev = this.curr; this.curr = s
-      this.stride.step({x: i.x + i.vx * t, y: i.air ? undefined : i.y, z: i.z + i.vz * t, vx: i.vx, vz: i.vz, face: st.face, strafe: st.strafe, dip: Math.max(0, this.crouch * lerp(.25, DIP, this.still) + this.dip) - STAND * this.still * (1 - this.crouch)}, this.tempo); this.stride.read(this.curr)
+      this.stride.step({x: i.x + i.vx * t, y: i.air ? undefined : i.y, z: i.z + i.vz * t, vx: i.vx, vz: i.vz, face: st.face, strafe: st.strafe, dip: Math.max(0, this.crouch * lerp(SNEAK, DIP, this.still) + this.dip) - STAND * this.still * (1 - this.crouch)}, this.tempo); this.stride.read(this.curr)
       const c = this.stride.contacts; if (c && !i.air) for (const k of [0, 1]) { if (c[k] && !this.stands[k] && speed > .25) this.steps.push({kind: 'step', side: k ? -1 : 1}); this.stands[k] = c[k] }
     }
     if (calm) return this.body

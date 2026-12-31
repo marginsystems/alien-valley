@@ -10,7 +10,7 @@ function* take(engine, {v, dip = 0, way = 0}) {
   const [a, b] = at.length > 1 ? at : [list.length - 61, list.length - 1], n = b - a, poses = Array.from({length: FRAMES}, (_, i) => { const t = i / FRAMES * n, k = Math.floor(t), p = new Body().mix(list[a + k], list[a + k + 1], t - k), w = i / FRAMES; return p.mix(p, list[Math.max(0, a - n + k)], Math.max(0, w - .75) * 2) }) // the end runs into the beginning
   return {v, poses, long: n * dt * v}
 }
-export function* record(engine) { const kinds = {stand: {v: 0}, low: {v: 0, dip: .37}, walk: {v: 2.3}, run: {v: 5.4}, sneak: {v: 1.15, dip: .37}, back: {v: 1.7, way: Math.PI}}, out = {}; for (const k in kinds) out[k] = yield* take(engine, kinds[k]); return out }
+export function* record(engine) { const kinds = {stand: {v: 0}, low: {v: 0, dip: .37}, walk: {v: 2.3}, run: {v: 5.4}, sneak: {v: 1.15, dip: .15}, back: {v: 1.7, way: Math.PI}}, out = {}; for (const k in kinds) out[k] = yield* take(engine, kinds[k]); return out }
 const a = new Body(), turn = new Q()
 export class Far {
   constructor() { this.phase = 0; this.body = new Body(); this.spots = spots() }

@@ -7,6 +7,7 @@ import {plain} from './plain.js'
 import {stand} from './stand.js'
 import {Motion} from './motion.js'
 import {record} from './cycles.js'
+import {survey} from './mirror.js'
 import {PATCHES} from './patches.js'
 
 // The recorded movement is not part of this repository. Where its folder is there, it is used.
@@ -19,7 +20,8 @@ export async function createPeople({renderer, scene, camera, world, quality = 1,
   const [bytes, engine] = await Promise.all([fetch(`${assets}suit.bin`).then(r => { if (!r.ok) throw Error('people/suit.bin: ' + r.status); return r.arrayBuffer() }), move()])
   const {geometry, levels} = unpack(bytes), paint = createPaint({light: world.light, quality}), all = new Set(), view = new T.Matrix4(), frustum = new T.Frustum(), eye = new T.Vector3(); let cycles = null
   // Strides for those far away, taken a little at a time.
-  const making = record(engine), more = () => { if (cycles) return; const r = making.next(); if (r.done) cycles = r.value }
+  const making = record(engine), {uRange, uRangeOn} = paint.uniforms, around = survey(world.ground, world.ground.starts?.[0] ?? {x: 0, z: 0}, uRange.value.image.data); let seen = false
+  const more = () => { if (!cycles) { const r = making.next(); if (r.done) cycles = r.value; return } if (!seen) { seen = around.next().done; if (seen) uRange.value.needsUpdate = true; return } if (uRangeOn.value < 1) uRangeOn.value = Math.min(1, uRangeOn.value + .02) }
   let frame = -1; const look = () => { if (frame === renderer.info.render.frame) return; frame = renderer.info.render.frame; more(); camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld); frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)) }
 
   // The paint is ready before the first one comes.
@@ -58,5 +60,5 @@ export async function createPeople({renderer, scene, camera, world, quality = 1,
     const gone_ = () => { if (!all.has(one)) return; all.delete(one); scene.remove(group); skeleton.dispose() }
     one.set({name, look: {...wish}}); all.add(one); scene.add(group); return one
   }
-  return {add, all, engine: engine.name, paint, get ready() { return !!cycles }, dispose() { for (const o of all) { scene.remove(o.group); o.group.children[0].skeleton.dispose() } all.clear(); geometry.dispose(); paint.dispose() }}
+  return {add, all, engine: engine.name, paint, get ready() { return uRangeOn.value === 1 }, dispose() { for (const o of all) { scene.remove(o.group); o.group.children[0].skeleton.dispose() } all.clear(); geometry.dispose(); paint.dispose() }}
 }

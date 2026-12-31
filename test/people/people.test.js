@@ -11,6 +11,7 @@ import {AT, BIND, COUNT, drape} from '../../src/people/plan.js'
 import {Matrix4} from 'three'
 import {unpack} from '../../src/people/suit.js'
 import {Steer} from '../../src/people/steer.js'
+import {HIGH, LOW, SPAN, WIDE, survey} from '../../src/people/mirror.js'
 const ground = valley(), start = ground.starts[0], all = await engines(), here = {x: start.x, z: start.z, heading: 1}
 // What each kind of movement has to hold: slide of a boot over one step in metres (the middle one of all steps, the worst
 // one), how far the middle of hips and shoulders may be from the player (it leans ahead in a run), how fast a joint may turn
@@ -38,4 +39,9 @@ test('the suit in its own pose is the suit as made', () => { const m = drape(BIN
 test('suit.bin: three versions, every point carried by bones that exist', {skip: !existsSync('public/people/suit.bin')}, () => {
   const b = readFileSync('public/people/suit.bin'), {geometry: g, levels} = unpack(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), n = g.attributes.position.count; assert.ok(b.length < 1.6e6); assert.deepEqual(levels.map(l => l.count > 0), [true, true, true]); assert.ok(levels[0].count / 3 < 95000 && levels[1].count / 3 < 26000 && levels[2].count / 3 < 5000)
   const {skinIndex: s, skinWeight: w, position: p} = g.attributes; for (let i = 0; i < n; i++) { let sum = 0; for (let k = 0; k < 4; k++) { assert.ok(s.array[i * 4 + k] < COUNT); sum += w.array[i * 4 + k] } assert.equal(sum, 255) } assert.ok(g.index.array.every(i => i < n)); let top = 0; for (let i = 0; i < n; i++) top = Math.max(top, p.getY(i)); assert.ok(top > 1.8 && top < 2.0, `tall ${top}`)
+})
+test('the visor knows where the mountains stand', () => {
+  const s = survey(ground, start); let r; do r = s.next(); while (!r.done); const d = r.value, tops = Array.from({length: WIDE}, (_, i) => { let row = HIGH - 1; while (row >= 0 && !d[(row * WIDE + i) * 4 + 3]) row--; return LOW + (row + 1) / HIGH * SPAN })
+  assert.ok(Math.max(...tops) > .08 && Math.max(...tops) < LOW + SPAN - .02, `highest ${Math.max(...tops)}`); assert.ok(Math.min(...tops) > -.12, `lowest ${Math.min(...tops)}`)
+  const i = tops.indexOf(Math.max(...tops)), a = (i + .5) / WIDE * Math.PI * 2 - Math.PI, eye = ground.height(start.x, start.z) + 1.8; let most = -1; for (let m = 260; m < 5200; m += 5) most = Math.max(most, Math.atan2(ground.height(start.x + Math.sin(a) * m, start.z + Math.cos(a) * m) - eye, m)); assert.ok(Math.abs(most - tops[i]) < .02, `${most} ${tops[i]}`)
 })

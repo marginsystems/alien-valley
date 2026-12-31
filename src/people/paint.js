@@ -4,6 +4,7 @@ import * as T from 'three'
 import {grain} from '../pod/grain.js'
 import {patches} from './patches.js'
 import {COUNT} from './plan.js'
+import {mirror, mirrorPars, range} from './mirror.js'
 
 // By number, as in tools/people/shape.mjs: colour, roughness, metal, how easily paint comes off
 const LOOKS = [['#b3a890', .93, 0, 0], ['#ffffff', .50, 0, 1], ['#34363a', .60, 0, .7], ['#1f2022', .80, 0, 0], ['#a3a19c', .40, 1, 0], ['#0b0c0e', .06, 0, 0], ['#57483a', .88, 0, 0], ['#d9d6cc', .30, 0, 0], ['#1b2a25', .18, 0, 0], ['#4d5138', .58, 0, .5], ['#7d7365', .92, 0, 0]]
@@ -21,7 +22,7 @@ uniform sampler2D uGrain, uPatches; uniform vec4 uLook[${LOOKS.length}]; uniform
 varying vec3 vRest, vRestN; varying vec4 vMark; varying vec3 vShade; flat varying mat4 vWho; flat varying float vStuff;
 float ppRough, ppMetal, ppHigh, ppDust; vec3 ppGlow = vec3(0.);
 bool ppIs(int a) { return int(vStuff + .5) == a; }
-vec4 ppTri(vec3 p, vec3 n) { return texture(uGrain, p.zy) * n.x + texture(uGrain, p.xz) * n.y + texture(uGrain, p.xy) * n.z; }
+${mirrorPars}vec4 ppTri(vec3 p, vec3 n) { return texture(uGrain, p.zy) * n.x + texture(uGrain, p.xz) * n.y + texture(uGrain, p.xy) * n.z; }
 `
 const surface = /* glsl */`
 {
@@ -41,7 +42,7 @@ const surface = /* glsl */`
     c *= 1. - .72 * line; c *= 1. - .22 * soft * g2.r; ppHigh = -.0011 * line + (g3.g - .5) * .00012;
   } else if (k == 3) { c *= .75 + .6 * g1.r; ppHigh = (g3.g - .5) * .0004; c = mix(c, c * 1.8 + .01, smoothstep(.05, .25, edge) * .5); }
   else if (k == 4) { ppRough += .18 * (g1.r - .5) + .15 * g2.b; c *= .8 + .3 * g1.r; float dull = smoothstep(.45, .8, g2.r) * .5; c = mix(c, c * vec3(.6, .53, .45), dull); ppRough = mix(ppRough, .7, dull); ppMetal -= .4 * dull; }
-  else if (k == 5) { c = vWho[2].rgb * .035 + .004; ppRough = .045 + .05 * smoothstep(.5, .9, g1.r) + .25 * smoothstep(.55, .9, g2.b) * smoothstep(.4, .8, g1.r); }
+  else if (k == 5) { ppMirror = vWho[2].rgb * .24 + .03; c = ppMirror; ppMetal = 1.; ppRough = .045 + .05 * smoothstep(.5, .9, g1.r) + .25 * smoothstep(.55, .9, g2.b) * smoothstep(.4, .8, g1.r); }
   else if (k == 7) ppGlow = vec3(1., .86, .62) * .9; else if (k == 8) ppGlow = vec3(.10, .30, .20) * .5;
   // The emblem, sewn on.
   if (k == 1) { vec2 q = vShade.yz; float r = length(q); if (r < 1.02) { float cell = floor(vWho[1].w + .5); vec3 ink = textureGrad(uPatches, (vec2(mod(cell, 4.), 1. - floor(cell * .25)) + clamp(q * .47 + .5, .01, .99)) * vec2(.25, .5), dFdx(q) * vec2(.1175, .235), dFdy(q) * vec2(.1175, .235)).rgb;
@@ -58,7 +59,7 @@ const bump = /* glsl */`{ float near = 1. - smoothstep(.002, .007, length(fwidth
 export function createPaint({light = {}, quality = 1} = {}) {
   const color = new T.Color(), uniforms = {
     uGrain: {value: grain()}, uPatches: {value: patches()}, uLook: {value: LOOKS.map(([c, r]) => { color.set(c); return new T.Vector4(color.r, color.g, color.b, r) })}, uLook2: {value: LOOKS.map(([, , m, w]) => new T.Vector2(m, w))},
-    hazeColor: light.hazeColor ?? {value: new T.Color(.7, .7, .7)}, hazeDensity: light.hazeDensity ?? {value: 0}
+    hazeColor: light.hazeColor ?? {value: new T.Color(.7, .7, .7)}, hazeDensity: light.hazeDensity ?? {value: 0}, uRange: {value: range()}, uRangeOn: {value: 0}, sunDirection: light.sunDirection ?? {value: new T.Vector3(0, 1, 0)}, sunColor: light.sunColor ?? {value: new T.Color(2, 2, 2)}, skyColor: light.skyColor ?? {value: new T.Color(.5, .5, .5)}, groundColor: light.groundColor ?? {value: new T.Color(.2, .2, .2)}
   }
   const share = s => { Object.assign(s.uniforms, uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + vertexPars).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vertex) }
   const material = new T.MeshStandardMaterial({color: 0xffffff}); material.name = 'people'
@@ -66,7 +67,7 @@ export function createPaint({light = {}, quality = 1} = {}) {
     share(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + pars).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + thin).replace('#include <color_fragment>', surface)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(ppRough, .04, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(ppMetal, 0., 1.);').replace('#include <normal_fragment_maps>', bump)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += ppGlow;')
-      .replace('#include <aomap_fragment>', '{ float ao = mix(.12, 1., vShade.x); reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1., smoothstep(0., .45, ao), .6); reflectedLight.indirectSpecular *= mix(1., ao * ao, ppIs(5) ? .15 : 1.); }')
+      .replace('#include <aomap_fragment>', '{ float ao = mix(.12, 1., vShade.x); reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1., smoothstep(0., .45, ao), .6); reflectedLight.indirectSpecular *= mix(1., ao * ao, ppIs(5) ? .15 : 1.); }' + mirror)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor, 1. - exp(-hazeDensity * length(vViewPosition)));')
   }
   material.customProgramCacheKey = () => 'people'
@@ -74,5 +75,5 @@ export function createPaint({light = {}, quality = 1} = {}) {
   const depth = new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}); depth.name = 'people shadow'
   depth.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nflat varying mat4 vWho;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vWho = getBoneMatrix(${COUNT}.);`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nflat varying mat4 vWho;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + thin) }
   depth.customProgramCacheKey = () => 'people shadow'
-  return {material, depth, uniforms, dispose() { material.dispose(); depth.dispose() }}
+  return {material, depth, uniforms, dispose() { uniforms.uRange.value.dispose(); material.dispose(); depth.dispose() }}
 }

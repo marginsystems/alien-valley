@@ -27,6 +27,7 @@ people.dispose()
 | --- | --- |
 | `bones.js`, `body.js`, `plan.js` | Skeleton (Quaternius names and lengths, CC0), a pose as turns in the world, how the pose carries the suit |
 | `suit.js`, `paint.js`, `patches.js` | Unpacks `public/people/suit.bin`; one material for everybody: cloth, paint, wear, dust, eight emblems |
+| `mirror.js` | The ranges around the valley for the visors: looked up along the ground at the start, a few directions a frame, lit in the shader by the hour |
 | `motion.js`, `steer.js` | One person: hips turn where the way goes, on top jump, crouch, the look, the arm with the scanner, the seat |
 | `plain.js`, `walk/` | Walk and run in code, laid onto rough ground (public, MIT) |
 | `cycles.js` | Beyond 26 m whole strides from a table, made at the start from the movement in use |
