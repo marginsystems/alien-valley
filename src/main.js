@@ -8,7 +8,7 @@ import {Input} from './game/input.js'
 import {Hud} from './game/ui.js'
 import {Bot} from './game/bot.js'
 import {Voices} from './game/voice.js'
-import {Sound} from './sound.js'
+import {Sound, ahead} from './sound.js'
 import {clamp} from './animal/random.js'
 import {plate} from './game/plate.js'
 
@@ -120,7 +120,7 @@ function listen(on = !loud, start = game.state !== 'title') {
   loud = on; if (audio) { audio.c.resume(); audio.out.gain.setTargetAtTime(on ? 1 : 0, audio.c.currentTime, .15) } game.sounds = audio
   for (const b of [$('#sound'), $('#sound2')]) { b.textContent = on ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', on) }
 }
-listen(loud, false)
+listen(loud, false); if (!film) ahead()
 
 // ---- what was found in all valleys so far ----
 const kept = (() => { try { const v = JSON.parse(localStorage.getItem('alien valley') ?? '{}'); return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, n]) => Number.isInteger(n) && n > 0 && n <= 8)) : {} } catch { return {} } })()
