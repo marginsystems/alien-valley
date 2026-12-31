@@ -1,7 +1,7 @@
 // Dust thrown up by feet: low ragged shreds at the foot, a thin haze that hangs behind a run, a few grains that fall.
 // Every speck is worked out in the shader from when and how it left the ground.
 import * as THREE from 'three';
-import { HAZE, HEIGHT, SKY } from './glsl.js';
+import { HAZE, HEIGHT, LAND_ROUGH, SKY } from './glsl.js';
 import { surface } from './load.js';
 
 const MOST = 2400;                                  // enough for four animals running at once
@@ -47,13 +47,12 @@ export function createDust(uniforms, light) {
     uniforms: { ...uniforms, uBillow: { value: billow() }, uSunLight: light.sunColor, uSkyLight: light.skyColor, uGroundLight: light.groundColor },
     vertexShader: /* glsl */`
       #include <common>
-      ${HEIGHT}
+      ${HEIGHT}${LAND_ROUGH}
       attribute vec4 born, move, look;
       uniform float uNow;
       uniform vec3 uWind;
       uniform vec3 uSunDirection, uSunLight, uSkyLight, uGroundLight;
-      uniform sampler2D uLandNear;
-      uniform highp sampler2DArray uCover, uGroundColour;
+      uniform highp sampler2DArray uGroundColour;
       varying vec2 vAt, vAge; varying vec3 vWorld, vLit; varying vec4 vLook; varying float vSoft, vSteep;
       void main() {
         float age = uNow - born.w, life = move.w;
@@ -86,9 +85,8 @@ export function createDust(uniforms, light) {
           }
           vWorld = c + side * q.x * wide + top * q.y * high;
           // What it is made of and the light it lies in: those of the ground right here.
-          vec2 uv = c.xz / 128. + .5;
-          vec4 land = textureLod(uLandNear, uv, 2.);
-          vec3 cover = textureLod(uCover, vec3(uv, 0.), 1.).rgb;
+          vec4 land = landRough(c.xz, 2.);
+          vec3 cover = coverRough(c.xz, 1.);
           vec2 lean = (land.xy * 255. - 128.) / 127.;
           vec3 n = vec3(lean.x, sqrt(max(1. - dot(lean, lean), .02)), lean.y);
           vec3 soil = mix(textureLod(uGroundColour, vec3(.5, .5, 0.), 11.).rgb, textureLod(uGroundColour, vec3(.5, .5, 1.), 11.).rgb, smoothstep(.25, .75, cover.r));
@@ -118,7 +116,7 @@ export function createDust(uniforms, light) {
           float body = 1. - smoothstep(.05, 1., r), torn = mix(.26, .66, vAge.y);
           float thick = smoothstep(torn, torn + .42, n + body * .55 - .22) * smoothstep(0., .35, body);
           float gone = smoothstep(0., .06, vAge.y) * (1. - vAge.y) * (1. - vAge.y * .5);
-          float above = mix(smoothstep(0., 1., (vWorld.y - landHeight(vWorld.xz)) / vSoft), 1., vSteep);
+          float above = mix(smoothstep(0., 1., (vWorld.y - landHeightAs(vWorld.xz, 1.)) / vSoft), 1., vSteep);
           a = thick * gone * vLook.z * above * smoothstep(.15, .9, distance(vWorld, cameraPosition));
           if (a < .003) discard;
           // As bright as the ground it came from. Only right before the sun it lights up a little.

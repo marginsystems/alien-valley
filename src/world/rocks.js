@@ -1,5 +1,6 @@
 // The scanned rocks. Each frame every rock picks its level of detail by how large its error would be on screen,
 // so a change of level is smaller than a pixel, and the two levels mix pixel by pixel on the way. One draw per shape and level.
+// The fourth level comes from tools/world/farther.mjs.
 import * as THREE from 'three';
 import { CONTACT } from './contact.js';
 import { HAZE, NOISE, SKY } from './glsl.js';
@@ -13,18 +14,31 @@ attribute float id;
 vec3 spin(vec4 q, vec3 v) { vec3 t = 2. * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 vec4 placed(int k) { int i = int(id); return texelFetch(uPlaced, ivec2((i % 256) * 3 + k, i / 256), 0); }
 `;
+// Stones of the middle know how much sun reaches their foot and their top. The others ask the ground: at the foot the ground right there, at the
+// top the place where the ray that grazes it comes down.
+const LIT = /* glsl */`
+uniform highp sampler2DArray uLandFar;
+uniform vec3 uSunDirection;
+vec4 litBy(vec4 stone, vec4 place) {
+  if (stone.y >= 0.) return stone;
+  vec4 foot = textureLod(uLandFar, vec3(place.xz / 512. + .5, 0.), 0.);
+  float top = textureLod(uLandFar, vec3((place.xz - uSunDirection.xz / uSunDirection.y * place.w * .8) / 512. + .5, 0.), 0.).b;
+  return vec4(stone.x, foot.b, top, foot.a);
+}
+`;
 
+const SMALL = .8;                                    // pixels: half the width of a stone that is no longer drawn
 const FADE = .82;                                    // from this share of the error allowed on, two levels mix
 
-export async function loadRocks(at, uniforms, look) {
+export async function loadRocks(at, uniforms, look, ground) {
   const anisotropy = look.fine, wrong = look.error;
   const [meta, geo, file, colour, relief] = await Promise.all([
-    json(`${at}rocks.json`), bytes(`${at}rocks.bin`), bytes(`${at}placed.bin`), 
+    json(`${at}rocks.json`), bytes(`${at}rocks.bin`), bytes(`${at}placed.bin`),
     pixels(`${at}rocks_colour.webp`, look.texture).then(p => layers(p, { srgb: true, anisotropy })), pixels(`${at}rocks_relief.avif`, look.texture).then(p => layers(p, { anisotropy }))]);
-  const view = new DataView(file), count = file.byteLength / 32;
+  const more = ground.stones, view = new DataView(file), own_ = file.byteLength / 32, count = own_ + more.count;    // those of the middle first
   const rows = Math.ceil(count / 256), table = new Float32Array(256 * 3 * rows * 4);
-  const X = new Float32Array(count), Y = new Float32Array(count), Z = new Float32Array(count), R = new Float32Array(count), S = new Float32Array(count), K = new Uint8Array(count), stones = new Uint8Array(count * 2);
-  for (let i = 0; i < count; i++) {
+  const X = new Float32Array(count), Y = new Float32Array(count), Z = new Float32Array(count), R = new Float32Array(count), S = new Float32Array(count), K = new Uint8Array(count), stones = new Uint8Array(own_ * 2);
+  for (let i = 0; i < own_; i++) {
     const o = i * 32, t = (Math.floor(i / 256) * 768 + (i % 256) * 3) * 4, f = k => view.getFloat32(o + k * 4, true);
     X[i] = f(0); Y[i] = f(1); Z[i] = f(2); K[i] = view.getUint8(o + 24); R[i] = view.getFloat32(o + 28, true);
     const rock = meta.rocks[K[i]];
@@ -33,6 +47,23 @@ export async function loadRocks(at, uniforms, look) {
     for (let k = 0; k < 4; k++) table[t + 4 + k] = view.getInt16(o + 16 + k * 2, true) / 32767;
     stones[i * 2] = view.getUint8(o + 25); stones[i * 2 + 1] = view.getUint8(o + 26);
     table.set([rock.layer, view.getUint8(o + 25) / 255, view.getUint8(o + 26) / 255, view.getUint8(o + 27) / 255], t + 8);
+  }
+  for (let k = 0, i = own_, turn = [0, 0, 0, 1]; k < more.count; k++, i++) {
+    const t = (Math.floor(i / 256) * 768 + (i % 256) * 3) * 4, rock = meta.rocks[K[i] = more.K[k]];
+    X[i] = more.X[k]; Y[i] = more.Y[k]; Z[i] = more.Z[k]; S[i] = more.S[k] / rock.scale; R[i] = more.S[k] * 1.25;
+    table.set([X[i], Y[i], Z[i], more.S[k]], t); table.set(more.turn(k, turn), t + 4); table.set([rock.layer, -1, -1, 1], t + 8);
+  }
+  // Squares of 16 m, each in three sizes of stone: what is out of sight or too small to be seen is left out as a whole.
+  const square = i => (Math.floor(Z[i] / 16) + 32) * 64 + Math.floor(X[i] / 16) + 32, kind = i => (R[i] < .1 ? 0 : R[i] < .4 ? 1 : 2), key = new Uint32Array(count);
+  for (let i = 0; i < count; i++) key[i] = square(i) * 3 + kind(i);
+  const order = new Uint32Array(count), begins = new Uint32Array(64 * 64 * 3 + 1), groups = [];
+  for (let i = 0; i < count; i++) begins[key[i] + 1]++;
+  for (let k = 0; k < begins.length - 1; k++) begins[k + 1] += begins[k];
+  for (let i = 0, next = begins.slice(); i < count; i++) order[next[key[i]]++] = i;
+  for (let k = 0; k < begins.length - 1; k++) if (begins[k + 1] > begins[k]) {
+    const g = { from: begins[k], to: begins[k + 1], r: 0, lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] };
+    for (let q = g.from; q < g.to; q++) { const i = order[q]; g.r = Math.max(g.r, R[i]); [X[i], Y[i], Z[i]].forEach((v, a) => { g.lo[a] = Math.min(g.lo[a], v - R[i]); g.hi[a] = Math.max(g.hi[a], v + R[i]); }); }
+    groups.push(g);
   }
   const placed = new THREE.DataTexture(table, 768, rows, THREE.RGBAFormat, THREE.FloatType);
   placed.needsUpdate = true;
@@ -110,7 +141,7 @@ export async function loadRocks(at, uniforms, look) {
   material.customProgramCacheKey = () => code + place;
   return material;
   }
-  const material = materialWith(VERTEX, 'vec4 place = placed(0), turn = placed(1); vStone = placed(2); vPart = fract(id);', 'fract(floor(id) * .61803)');
+  const material = materialWith(VERTEX + LIT, 'vec4 place = placed(0), turn = placed(1); vStone = litBy(placed(2), place); vPart = fract(id);', 'fract(floor(id) * .61803)');
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = shader => {
     shader.uniforms.uPlaced = own.uPlaced;
@@ -167,10 +198,10 @@ export async function loadRocks(at, uniforms, look) {
     list.mesh.visible = list.count > 0;
   };
   return {
-    group, count, meta, geo, materialWith, stones,
+    group, count: own_, meta, geo, materialWith, stones,
     // Another hour: the sun at the foot and at the top of every stone.
     shade(sun) {
-      for (let i = 0; i < count; i++) { const t = (Math.floor(i / 256) * 768 + (i % 256) * 3) * 4 + 9; table[t] = sun[i * 2] / 255; table[t + 1] = sun[i * 2 + 1] / 255; }
+      for (let i = 0; i < own_; i++) { const t = (Math.floor(i / 256) * 768 + (i % 256) * 3) * 4 + 9; table[t] = sun[i * 2] / 255; table[t + 1] = sun[i * 2 + 1] / 255; }
       placed.needsUpdate = true;
     },
     update(renderer, camera, focus, radius, sun) {
@@ -181,24 +212,33 @@ export async function loadRocks(at, uniforms, look) {
       for (const l of lists) l.count = 0;
       for (const l of casts) l.count = 0;
       const reach = radius + 1, far = radius * 2.2 + 14;
-      for (let i = 0; i < count; i++) {
-        const x = X[i], y = Y[i], z = Z[i], r = R[i], k = K[i], lods = meta.rocks[k].lods;
+      for (const { from, to, r: most, lo, hi } of groups) {
+        const gx = Math.max(lo[0] - eye.x, 0, eye.x - hi[0]), gy = Math.max(lo[1] - eye.y, 0, eye.y - hi[1]), gz = Math.max(lo[2] - eye.z, 0, eye.z - hi[2]);
+        let some = most * scale > SMALL * Math.sqrt(gx * gx + gy * gy + gz * gz);
+        for (let p = 0; some && p < 6; p++) { const { normal: q, constant } = planes[p]; if (q.x * (q.x > 0 ? hi[0] : lo[0]) + q.y * (q.y > 0 ? hi[1] : lo[1]) + q.z * (q.z > 0 ? hi[2] : lo[2]) + constant < 0) some = false; }
+        const bx = Math.max(lo[0] - focus.x, 0, focus.x - hi[0]), bz = Math.max(lo[2] - focus.z, 0, focus.z - hi[2]), casting = bx * bx + bz * bz < (far + reach + most) ** 2;
+        if (some || casting) for (let n = from; n < to; n++) {
+        const i = order[n], x = X[i], y = Y[i], z = Z[i], r = R[i], k = K[i], lods = meta.rocks[k].lods;
         const d = Math.max(.05, Math.hypot(x - eye.x, y - eye.y, z - eye.z) - r), px = scale / d;
-        let seen = r * px > .7;
+        let seen = some && r * px > SMALL;
         for (let p = 0; seen && p < 6; p++) { const q = planes[p]; if (q.normal.x * x + q.normal.y * y + q.normal.z * z + q.constant < -r) seen = false; }
         if (seen) {
           const e = S[i] * px;
-          const level = lods[2].error * e < wrong ? 2 : lods[1].error * e < wrong ? 1 : 0, l = lists[k * 3 + level];
+          const level = lods[3].error * e < wrong ? 3 : lods[2].error * e < wrong ? 2 : lods[1].error * e < wrong ? 1 : 0, l = lists[k * 4 + level];
           // Shortly before it is too coarse, the next finer one fades in over it. The number carries how far.
           const t = level ? (lods[level].error * e / wrong - FADE) / (1 - FADE) : 0;
-          if (t > 0) { const f = lists[k * 3 + level - 1]; f.id.array[f.count++] = i + .01 + .48 * t; }
-          l.id.array[l.count++] = t > 0 ? i + .51 + .48 * t : i;
+          const s = (SMALL * 1.5 - r * px) / (SMALL * .5);           // the smallest go pixel by pixel, not all at once
+          if (s > 0) { l.id.array[l.count++] = i + .51 + .48 * s; }
+          else if (t > 0) { const f = lists[k * 4 + level - 1]; f.id.array[f.count++] = i + .01 + .48 * t; }
+          if (s <= 0) l.id.array[l.count++] = t > 0 ? i + .51 + .48 * t : i;
         }
         // Into the shadow map: what stands close to the animal, or between it and the sun.
+        if (!casting) continue;
         const ax = x - focus.x, az = z - focus.z, along = ax * sun.x + az * sun.z;
         if (along > -reach - r && along < far + r && Math.abs(ax * sun.z - az * sun.x) < reach + r) {
           const l = casts[k * 2 + (lods[1].error * S[i] * px < wrong * 1.7 ? 1 : 0)];
           l.id.array[l.count++] = i;
+        }
         }
       }
       for (const l of lists) { l.geometry.instanceCount = l.count; flush(l); }

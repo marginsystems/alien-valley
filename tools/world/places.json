@@ -1,0 +1,10 @@
+[
+ {"name": "standing stones", "x": -152, "z": -10, "r": 26},
+ {"name": "dry river", "x": -52, "z": 121, "r": 18},
+ {"name": "rock arch", "x": 30, "z": -148, "r": 16},
+ {"name": "crater", "x": -138, "z": -128, "r": 27},
+ {"name": "salt pan", "x": 117, "z": 9, "r": 32},
+ {"name": "fallen cliff", "x": 160, "z": -62, "r": 22},
+ {"name": "balanced rock", "x": 164, "z": 121, "r": 12},
+ {"name": "bones", "x": -116, "z": 164, "r": 22}
+]

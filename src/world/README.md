@@ -13,17 +13,20 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
 - `createWorld({..., quality})`: 0 phones, 1 everyday computers, 2 film. Without it `?quality=2` in the address decides,
   then the pointer (coarse is 0), else 1. It changes the shadow map, how fine far ground and stones are, pebbles, and how
   often scans are looked up. The heights are the same in all three.
-- Everything loads at once, 22.4 MB. `onProgress` gets the share of bytes, then 1 when everything is built. By then the shaders are being made in the background: `await renderer.compileAsync(scene, camera)` before the first picture waits for the rest of them.
+- Everything for the first picture loads at once, 23.8 MB. `onProgress` gets the share of bytes, then 1 when everything is built. By then the shaders are being made in the background: `await renderer.compileAsync(scene, camera)` before the first picture waits for the rest of them.
 - Tried for a faster first load and left out. Heavy shader functions called once, in loops the Windows compiler cannot unroll: the ground linked in 1.4 s instead of 2.2 s, but nobody waits for that any more and every picture took .12 ms longer. Unpacking the pictures ahead: it takes the processor from the worker that grows the first animal, .3 s slower.
 - `onLight(world)` is called as soon as the light and the heights are known, long before the rest. Storm, pod and
   scanner can be built from that object right away; the finished world is the same object.
 - `tools/world/load.mjs` shows where a first load goes and what happens after the button, `tools/world/creep.mjs` finds things that jump from one picture to the next.
+- `node tools/world/shoot.mjs depths` compares the drawn depth with `ground.height` at thousands of points of every picture.
 - Call `world.update(dt, camera, focus, radius)` once per frame before `renderer.render`. `focus` is the middle of the
   animal, `radius` has to hold the whole animal: the live shadow map is fitted to it.
 - Live shadows (`sun.js`) come from two windows in one map. With a `radius` over 5 m somebody is walking: a tight window (6 mm a dot at
   quality 1) lies on the ground in front of the eye, the wide one holds `focus` and `radius`. Under that the tight one is the
   animal's. Both move by whole dots, so edges stay still. The sun is Three.js's `SunLight`: a material that replaces parts of
   `lights_fragment_begin` finds `getSunLightInfo` and `getSunShadow` there, not the directional ones. Ground casts nothing, its shadows are baked.
+- The ground is drawn at its finest, every 6 cm, within 6 m of the eye: there it and `ground.height` agree to a millimetre or two. Further off it is coarser and may
+  miss a crack by a few centimetres. `world.update(dt, camera, focus, radius, 6)` draws it as finely within 6 m of `focus` too: for wheels seen from a chase camera.
 - Pebbles show below 5 m over the ground, grow in over the last metres and cast shadows in the tight window only.
 - **The day moves on** (`days.js`). `await world.prepareDay(step)` fetches an hour (0 late morning, 1 a low afternoon sun, 2 the last golden
   light; 2.7 MB each) and unpacks it in a worker. `world.day(step)` puts it in place and returns true, or false while it is not here yet: call it
@@ -34,6 +37,20 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
 - A new hour: a line in `tools/world/days.json`, then `fetch.py skies`, `sky.py N` and, when its sun stands elsewhere, `bake.py`.
   `tools/storm/shots.sh d1_ d2_ m1_ m2_` shows them, `tools/storm/hours.mjs` shows them in the game.
 - `weather.fill(seed, x, z)` and `weather.drift(share)` lay fresh sand, on the lee side of stones and in tongues along the wind. `clear()` takes it away.
+- **The wide land.** People and vehicles may go anywhere within `ground.half` (224 m) of the middle, in x and in z. It ends by itself: a dry gully
+  or a step of rock, 4 to 5 m high, wanders along 200 to 221 m out. Few gaps are left in it, so whoever moves still asks at the end:
+  `ground.hold(p, margin)` puts `p` back inside, in place, and says true if it had to. `ground.end(x, z, margin)` is 0 inside and rises to 1 over the last
+  10 m: let engines fade and steering turn with it, then nobody meets a wall.
+- `ground.height`, `base` and `stone` hold out there what they hold in the middle: what is drawn at the finest level and what they answer is the same
+  surface, stones included, and every computer gets the same numbers (table lookups, sums and products only, no `Math.sin` and no graphics card).
+  Out there `height` takes about .4 microseconds, in the middle .15.
+- `ground.places` lists eight spots worth a drive, `[{name, x, z, r}]` (`tools/world/places.json`): each at least 100 m from the pod and at most 166 m out in x and in z. The
+  list is final; the shapes that make each place different are still to be laid into the land there.
+- How it is laid (`tools/world/far.py`): the half metre grid is the shape. Its fine relief, lean and cover come from the middle in 8 m pieces, chosen so
+  that neighbours fit, and blended where they meet. About 72,000 stones are placed one by one, 6 bytes each. `ground.pieces` and `ground.stones`
+  are what the shaders read.
+- The fine light of the wide land (`fine.js`: sun and open sky every 12.5 cm) loads after the first picture, 1 to 2 MB an hour, and comes in within a second.
+  Until then the half metre light is there. `world.settled` says when it is in place. It is only light: nobody stands higher or lower because of it.
 - Put animals on `world.ground.height`, or feet sink. In Node: `openGround({top, info})` with `public/world/top.bin`
   (ArrayBuffer) and `public/world/top.json` (parsed).
 - `heading` turns around Y: 0 looks along +Z, so a step ahead is `x + sin(heading)`, `z + cos(heading)`.
@@ -47,4 +64,4 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
   print stays 90 seconds; `world.clear()` wipes prints and dust at once.
 
 How it is made: `tools/world/fetch.py` (sources), `rocks.mjs`, `surfaces.mjs`, `sky.py` (packing), `land.py` and `bake.py`
-(land, rocks, light). Look at it: `npx vite`, then `/tools/world/view.html`. Pictures: `tools/world/shoot.mjs`.
+(the middle: land, rocks, light), then `far.py` (everything around it; it starts from the middle's files in `tools/world/first/`). Look at it: `npx vite`, then `/tools/world/view.html`. Pictures: `tools/world/shoot.mjs`.

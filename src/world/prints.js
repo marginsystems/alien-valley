@@ -1,5 +1,5 @@
-// Footprints. Every half metre of the playable square remembers its last eight; the ground reads them while it
-// is being shaded, so a print has the light, the shadow and the haze of the soil it is in.
+// Footprints. Every half metre of ground remembers its last eight; the ground reads them while it is being shaded, so a print has the
+// light, the shadow and the haze of the soil it is in. Places 128 m apart share their memory, and a print shows only where it was made.
 import * as THREE from 'three';
 
 const CELLS = 256, SLOTS = 8, WIDE = CELLS * SLOTS * 2;
@@ -38,9 +38,8 @@ float pressed(vec2 q, float seed, float toes, float reach, float side) {
 vec4 printsAt(vec2 p, vec3 world) {
   vec4 sum = vec4(0.);
   printShade = 0.;
-  vec2 c = floor(p * 2.) + ${CELLS / 2}.;
-  if (min(c.x, c.y) < 0. || max(c.x, c.y) > ${CELLS - 1}. || distance(world, cameraPosition) > 70.) return sum;
-  ivec2 at = ivec2(int(c.x) * ${SLOTS * 2}, int(c.y));
+  if (distance(world, cameraPosition) > 70.) return sum;
+  ivec2 c = (ivec2(floor(p * 2.)) + ${CELLS * 8 + CELLS / 2}) & ${CELLS - 1}, at = ivec2(c.x * ${SLOTS * 2}, c.y);
   float flatSun = length(uSunDirection.xz), rise = uSunDirection.y / flatSun;
   for (int i = 0; i < ${SLOTS}; i++) {
     vec4 a = texelFetch(uPrints, at + ivec2(i * 2, 0), 0);
@@ -90,9 +89,10 @@ export function createPrints(ground) {
       // How deep, in radii: small feet are light and still leave a clear mark in dust, giants press deep.
       const deep = (.24 - .07 * Math.min(1, radius / .5)) * (.35 + .65 * force) * (long > 2.5 ? .8 : 1);
       seed = (seed + 7.31) % 97;
-      const x0 = Math.max(0, Math.floor((x - reach) * 2) + CELLS / 2), x1 = Math.min(CELLS - 1, Math.floor((x + reach) * 2) + CELLS / 2);
-      const z0 = Math.max(0, Math.floor((z - reach) * 2) + CELLS / 2), z1 = Math.min(CELLS - 1, Math.floor((z + reach) * 2) + CELLS / 2);
-      for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+      const x0 = Math.floor((x - reach) * 2) + CELLS / 2, x1 = Math.floor((x + reach) * 2) + CELLS / 2;
+      const z0 = Math.floor((z - reach) * 2) + CELLS / 2, z1 = Math.floor((z + reach) * 2) + CELLS / 2;
+      for (let q = z0; q <= z1; q++) for (let p = x0; p <= x1; p++) {
+        const i = p & CELLS - 1, j = q & CELLS - 1;
         const k = j * CELLS + i, slot = next[k];
         next[k] = (slot + 1) % SLOTS;
         const o = (j * WIDE + (i * SLOTS + slot) * 2) * 4;

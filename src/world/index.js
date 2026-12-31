@@ -9,6 +9,7 @@ import { loadRocks } from './rocks.js';
 import { createPrints } from './prints.js';
 import { createDust } from './dust.js';
 import { createLitter } from './litter.js';
+import { createFine } from './fine.js';
 import { contactDefines, createContact } from './contact.js';
 import { createSun } from './sun.js';
 import { createWeather } from './weather.js';
@@ -77,6 +78,8 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     uBounce: light.groundColor, uSoil: { value: soil }, uNow: { value: 0 }, uNoise: { value: noiseMap() }, uPrints: { value: prints.texture },
     uBodies: { value: contact.texture }, uBodiesAt: { value: contact.where },
   };
+  const fine = createFine({ renderer, assets, quality, anisotropy: look.fine });
+  Object.assign(uniforms, { uLandFine: { value: fine.texture }, uFineIn: fine.share, uFineAt: { value: .5 / fine.texture.image.width }, uReliefAt: { value: quality ? .5 / 2048 : .5 / 1024 } });
   const weather = createWeather({ renderer, scene, light, lamp, target, soil, uniforms, prints });
   scene.environment = weather.texture;
   // The shader of the ground takes longest by far, so it is asked for before the pictures of the ground are open.
@@ -89,7 +92,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   onLight(world);
   renderer.compile(terrain.mesh, camera, scene);
   mark('ground asked for');
-  const [{ sunNear, sunFar, ...open }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]), land = {};
+  const [{ sunNear, sunFar, ...open }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look, ground)]), land = {};
   for (const k of LAND_MAPS) { land[k] = uniforms[k]; land[k].value = open[k].value; }
   mark('ground and rocks open');
 
@@ -105,12 +108,14 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   renderer.compile(scene, camera);
   mark('shaders asked for');
   onProgress(1);
+  fine.show(0);                                      // from here on, beside everything else
 
   // The later hours. What has to change with the sun is changed here, in one place.
   const days = createDays({
     renderer, assets, soil: SOIL, density: HAZE_DENSITY, land, rocks, skyDetail: sky.fine, environment: environment.make,
     first: { ...morning, info: sky.info, direction: sky.direction, smooth: sky.smooth, target, detail: sky.fine.image.data, near: sunNear, far: sunFar, stones: rocks.stones },
-    turn(hour) {
+    turn(hour, step, atOnce) {
+      fine.show(step, atOnce);
       const u = dome.material.uniforms;
       light.sunDirection.value.copy(hour.direction); light.hazeDensity.value = hour.density;
       sun.turn(hour.direction); weather.day(hour);
@@ -122,24 +127,26 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   let now = 0, soon = 0;
   const eye = new THREE.Vector3(), foot = new THREE.Vector3();
   return Object.defineProperties(world, Object.getOwnPropertyDescriptors({
-    update(dt, view = camera, focus, radius = 3) {
+    // exact: metres around `focus` where the ground is drawn as finely as right under the eye, for wheels seen from behind.
+    update(dt, view = camera, focus, radius = 3, exact = 0) {
       now += dt;
       uniforms.uNow.value = now;
-      days.update();
-      if (soon && !weather.calm) { days.prepare(soon).catch(() => {}); soon = 0; }
+      days.update(); fine.update(dt);
+      if (soon && !weather.calm) { fine.prepare(soon); days.prepare(soon).catch(() => {}); soon = 0; }
       if (!focus) { focus = eye.setFromMatrixPosition(view.matrixWorld); focus.y = ground.height(focus.x, focus.z); }
       view.updateMatrixWorld();
       foot.setFromMatrixPosition(view.matrixWorld); foot.y = ground.base(foot.x, foot.z);
       const r = sun.fit(view, foot, focus, radius);
-      terrain.update(view, focus, radius);
+      terrain.update(view, focus, radius, exact);
       rocks.update(renderer, view, focus, r, light.sunDirection.value);
       litter?.update(view, ground, sun.tight);
+      shade.follow(foot.x, foot.z);
       contact.draw(renderer, scene, focus, radius, all);
       dust.update(now);
     },
 
     step({ x, y, z, heading = 0, radius = .05, force = 1, leg = 0, side = leg % 2 ? -1 : 1, toes, toe }) {
-      if (!(Math.abs(x) < 64 && Math.abs(z) < 64)) return;
+      if (!(Math.abs(x) < 250 && Math.abs(z) < 250)) return;
       const f = Math.min(1, Math.max(0, force)), r = Math.min(1.2, Math.max(.01, radius));
       const onRock = Math.min(1, ground.stone(x, z) / .03);
       if (onRock < 1) prints.add(x, z, heading, r, f, now, { toes, toe, side });
@@ -150,17 +157,19 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     // beside the page. day(step) puts it in place and says true; false if it is not here yet, so ask again as long as the dust is
     // thick. In a storm it takes about half a second, a piece per frame, in calm air it is done when the call returns.
     get today() { return days.today; },
+    // True once everything that loads after the first picture is in place: the fine light of the wide land.
+    get settled() { return fine.settled; },
     // On a phone an hour is fetched when its storm is here and not before: it takes 60 MB.
-    prepareDay: step => { if (thrift.on) { soon = step; return Promise.resolve(); } return days.prepare(step).then(() => {}); },
+    prepareDay: step => { if (thrift.on) { soon = step; return Promise.resolve(); } fine.prepare(step); return days.prepare(step).then(() => {}); },
     day: step => days.set(step, weather.calm),
 
     // Smooth ground, clean air and the late morning again. While a storm is here only the first two: the hour stays.
-    clear() { if (weather.calm) days.set(0, true); prints.clear(); dust.clear(); weather.drift(0); },
+    clear(keepHour) { if (weather.calm && !keepHour) days.set(0, true); prints.clear(); dust.clear(); weather.drift(0); },
 
     dispose() {
       scene.remove(...all, lamp);
       if (scene.environment === weather.texture) scene.environment = before;
-      days.dispose(); environment.dispose(); weather.dispose(); target.dispose(); lamp.dispose(); terrain.dispose(); rocks.dispose(); litter?.dispose(); contact.dispose(); prints.dispose(); dust.dispose();
+      days.dispose(); fine.dispose(); environment.dispose(); weather.dispose(); target.dispose(); lamp.dispose(); terrain.dispose(); rocks.dispose(); litter?.dispose(); contact.dispose(); prints.dispose(); dust.dispose();
       dome.geometry.dispose(); dome.material.dispose(); shade.geometry.dispose(); shade.material.dispose();
       sky.smooth.dispose(); sky.fine.dispose(); uniforms.uNoise.value.dispose();
       for (const u of Object.values(land)) u.value.dispose();

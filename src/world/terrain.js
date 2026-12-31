@@ -13,10 +13,10 @@ import { UNDER } from './weather.js';
 const LEVELS = 10;
 const PATCH = 2;                                    // metres along the smallest patch
 
-export const LAND_MAPS = ['uHeightNear', 'uHeightFar', 'uLandNear', 'uLandFar', 'uCover', 'uGroundColour', 'uGroundRelief'];
-export async function loadLand(at, ground, { fine: anisotropy, texture }) {
-  const [near, far, cover, colour, relief] = await Promise.all(
-    [['light_near.webp'], ['light_far.webp'], ['cover.webp', { anisotropy: 4 }], ['ground_colour.avif', { srgb: true, repeat: true, anisotropy }], ['ground_relief.avif', { repeat: true, anisotropy }]]
+export const LAND_MAPS = ['uHeightNear', 'uHeightFar', 'uRelief', 'uPieces', 'uLandNear', 'uLandFar', 'uCoverNear', 'uCover', 'uGroundColour', 'uGroundRelief'];
+export async function loadLand(at, ground, { fine: anisotropy, texture, quality }) {
+  const [near, far, coverNear, cover, colour, relief] = await Promise.all(
+    [['light_near.webp'], ['light_far.webp'], ['cover_near.webp'], ['cover_far.webp', { anisotropy: 4 }], ['ground_colour.avif', { srgb: true, repeat: true, anisotropy }], ['ground_relief.avif', { repeat: true, anisotropy }]]
       .map(([n, as]) => pixels(at + n, n.startsWith('ground') ? texture : 0).then(p => as ? layers(p, as) : p)));
   const [A, B, C, D] = ground.grids;
 
@@ -47,12 +47,21 @@ export async function loadLand(at, ground, { fine: anisotropy, texture }) {
   const heightFar = new Float32Array(B.n * B.n * 3);
   [B, C, D].forEach((g, i) => heightFar.set(g.data, i * B.n * B.n));
   const height = (t) => { t.format = THREE.RedFormat; t.type = THREE.FloatType; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
+  // The finer relief that is laid over the half metre shape outside the middle. A phone draws every second point, so it needs no more.
+  const { shift, relief: fine, step } = ground.pieces, skip = quality ? 1 : 2, across = A.n / skip, half = new Uint16Array(across * across);
+  for (let j = 0, o = 0; j < across; j++) for (let i = 0; i < across; i++) half[o++] = THREE.DataUtils.toHalfFloat(fine[(j * A.n + i) * skip] * step);
+  const laid = new THREE.DataTexture(half, across, across, THREE.RedFormat, THREE.HalfFloatType); laid.minFilter = laid.magFilter = THREE.LinearFilter; laid.needsUpdate = true;
+  const S = Math.sqrt(shift.length / 2), where = new Float32Array(S * S * 4);
+  for (let i = 0; i < S * S; i++) { where[i * 4] = shift[i * 2] / 16 + 192; where[i * 4 + 1] = shift[i * 2 + 1] / 16 + 192; }   // in metres
+  const pieces = new THREE.DataTexture(where, S, S, THREE.RGBAFormat, THREE.FloatType); pieces.needsUpdate = true;
   return {
     sunNear, sunFar,
+    uRelief: { value: gone(laid) }, uPieces: { value: pieces },
     uHeightNear: { value: height(new THREE.DataTexture(A.data, A.n, A.n, THREE.RedFormat, THREE.FloatType)) },
     uHeightFar: { value: gone(height(new THREE.DataArrayTexture(heightFar, B.n, B.n, 3))) },
     uLandNear: { value: surface(new THREE.DataTexture(nearMap, A.n, A.n), { anisotropy: Math.min(8, anisotropy) }) },
     uLandFar: { value: surface(new THREE.DataArrayTexture(farMap, B.n, B.n, 3), { anisotropy: Math.min(8, anisotropy) }) },
+    uCoverNear: { value: surface(new THREE.DataTexture(coverNear.data, coverNear.width, coverNear.height), { anisotropy: Math.min(4, anisotropy) }) },
     uCover: { value: cover },
     uGroundColour: { value: colour },
     uGroundRelief: { value: relief },
@@ -295,7 +304,7 @@ export function createTerrain(ground, uniforms, look) {
       let lo = 1e9, hi = -1e9;
       for (let j = 0; j <= 10; j++) for (let i = 0; i <= 10; i++) { const h = ground.base(x + i * size / 10, z + j * size / 10); if (h < lo) lo = h; if (h > hi) hi = h; }
       const slack = (hi - lo) * .3 + .3;
-      if (spans.size > 20000) spans.clear();
+      if (spans.size > 20000) spans.delete(spans.keys().next().value);   // the oldest
       spans.set(key, s = [lo - slack, hi + slack]);
     }
     return s;
@@ -339,11 +348,12 @@ export function createTerrain(ground, uniforms, look) {
 
   return {
     mesh, material, own,
-    update(camera, focus, radius) {
+    update(camera, focus, radius, exact) {
       camera.updateMatrixWorld();
       const e = camera.matrixWorld.elements;
       own.uEye.value.set(e[12], e[14], Math.max(0, e[13] - ground.base(e[12], e[14])));
-      own.uFocus.value.set(focus.x, focus.z, 3 + radius * 1.3);  // small feet need fine ground, large ones do not
+      // Small feet need fine ground, large ones do not, unless somebody asks for it.
+      own.uFocus.value.set(focus.x, focus.z, exact ? RANGE[0] * look.slide - exact : 3 + radius * 1.3);
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
       count = 0;
       const top = PATCH * 2 ** LEVELS;
@@ -358,24 +368,53 @@ export function createTerrain(ground, uniforms, look) {
 
 // What the hills and ledges keep in the shade reaches the animals through this: the land a hand lower than it is,
 // drawn into the shadow map only. Lying below the ground, it never puts a shadow on the ground itself.
+// It is a carpet of squares, 16 m each, that travels with the eye: the square left furthest behind is laid again in front, one per picture.
 export function createShade(ground, S) {
-  const cell = 128 / S, n = S + 1, position = new Float32Array(n * n * 3), index = new Uint32Array(S * S * 6);
-  for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o += 3) {
-    const x = (i - S / 2) * cell, z = (j - S / 2) * cell;
-    let h = 1e9;
-    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) h = Math.min(h, ground.base(x + a * cell * .5, z + b * cell * .5));
-    position[o] = x; position[o + 1] = h - .07; position[o + 2] = z;
-  }
-  for (let j = 0, o = 0; j < S; j++) for (let i = 0; i < S; i++) { const a = j * n + i; index.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], o); o += 6; }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  const WIDE = 16, ACROSS = 8, side = S / ACROSS, cell = 128 / S, n = side + 1, all = ACROSS * ACROSS;
+  const position = new Float32Array(all * n * n * 3), index = new Uint32Array(S * S * 6), lies = new Int32Array(all * 2).fill(1e6);
+  for (let q = 0, o = 0; q < all; q++) for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) { const a = q * n * n + j * n + i; index.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], o); o += 6; }
+  const geometry = new THREE.BufferGeometry(), points = new THREE.BufferAttribute(position, 3).setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', points);
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
   geometry.setDrawRange(0, 0);
+  function lay(q, a, b) {
+    lies[q * 2] = a; lies[q * 2 + 1] = b;
+    for (let j = 0, o = q * n * n * 3; j < n; j++) for (let i = 0; i < n; i++, o += 3) {
+      const x = a * WIDE + i * cell, z = b * WIDE + j * cell;
+      let h = 1e9;
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) h = Math.min(h, ground.base(x + u * cell * .5, z + v * cell * .5));
+      position[o] = x; position[o + 1] = h - .07; position[o + 2] = z;
+    }
+    points.addUpdateRange(q * n * n * 3, n * n * 3); points.needsUpdate = true;
+  }
   const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
   mesh.name = 'shade of the land';
   mesh.frustumCulled = false;
   mesh.castShadow = true;
   mesh.onBeforeShadow = () => geometry.setDrawRange(0, Infinity);
   mesh.onAfterShadow = () => geometry.setDrawRange(0, 0);
+  const wrap = v => (v % ACROSS + ACROSS) % ACROSS;
+  let ax = 1e9, az = 1e9;
+  // most: how many squares it may lay now. Whoever lands somewhere new gets all of them at once.
+  function follow(x, z, most) {
+    const u = Math.floor(x / WIDE), v = Math.floor(z / WIDE), under = wrap(v) * ACROSS + wrap(u);
+    most ??= lies[under * 2] === u && lies[under * 2 + 1] === v ? 1 : all;
+    // Half a square of slack, so that nobody who turns on the spot makes it work.
+    if (Math.abs(x / WIDE - ax) > .8) ax = Math.round(x / WIDE);
+    if (Math.abs(z / WIDE - az) > .8) az = Math.round(z / WIDE);
+    let best = -1, near = 1e9, ba = 0, bb = 0;
+    do {
+      best = -1; near = 1e9;
+      for (let b = az - ACROSS / 2; b < az + ACROSS / 2; b++) for (let a = ax - ACROSS / 2; a < ax + ACROSS / 2; a++) {
+        const q = wrap(b) * ACROSS + wrap(a);
+        if (lies[q * 2] === a && lies[q * 2 + 1] === b) continue;
+        const d = Math.hypot((a + .5) * WIDE - x, (b + .5) * WIDE - z);
+        if (d < near) { near = d; best = q; ba = a; bb = b; }
+      }
+      if (best >= 0) lay(best, ba, bb);
+    } while (best >= 0 && --most > 0);
+  }
+  follow(0, 0);
+  mesh.follow = follow;
   return mesh;
 }

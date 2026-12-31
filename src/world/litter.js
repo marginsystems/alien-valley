@@ -1,14 +1,12 @@
 // Pebbles of one to four centimetres close to the eye. They are worked out from the place they lie at, so the same
 // stone is always in the same spot, and they shrink to nothing before they are left out.
 import * as THREE from 'three';
-import { HEIGHT } from './glsl.js';
+import { HEIGHT, LAND_ROUGH } from './glsl.js';
 
 const CELL = .5, EACH = 5;
 
 const vertex = REACH => /* glsl */`
-${HEIGHT}
-uniform highp sampler2DArray uCover;
-uniform sampler2D uLandNear;
+${HEIGHT}${LAND_ROUGH}
 uniform vec3 uEyeAt;
 attribute vec3 spot;
 vec3 spin(vec4 q, vec3 v) { vec3 t = 2. * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
@@ -17,7 +15,7 @@ vec4 place, turn; vec3 cover;
 void lay() {
   vec4 a = random4(spot + .5), b = random4(spot * 1.7 + 31.);
   vec2 at = (spot.xy + a.xy) * ${CELL.toFixed(2)};
-  cover = textureLod(uCover, vec3(at / 128. + .5, 0.), 0.).rgb;
+  cover = coverRough(at, 0.);
   // Few on gathered sand, many on open gravel, in loose fields.
   float field = .5 + .5 * sin(at.x * .9 + sin(at.y * 1.3) * 2.) * sin(at.y * .8 + sin(at.x * .7) * 2.);
   float wanted = mix(1., .16, smoothstep(.2, .7, cover.r)) * (.25 + .75 * field) * (1. - .5 * cover.b);
@@ -27,7 +25,7 @@ void lay() {
   float yaw = b.x * 6.2832, tip = (b.y - .5) * 1.5;
   turn = vec4(sin(tip * .5) * cos(b.z * 6.28), sin(yaw * .5) * cos(tip * .5), sin(tip * .5) * sin(b.z * 6.28), cos(yaw * .5) * cos(tip * .5));
   turn /= length(turn);
-  place = vec4(at.x, heightNear(at) - size * .35, at.y, size);
+  place = vec4(at.x, landHeight(at) - size * .35, at.y, size);
 }
 `;
 
@@ -37,7 +35,7 @@ export function createLitter(rocks, uniforms, REACH) {
   const group = new THREE.Group();
   group.name = 'pebbles';
   const eyeAt = { value: new THREE.Vector3() };
-  const material = rocks.materialWith(VERTEX, `lay(); vPart = 0.; vStone = vec4(${kinds[0][0].layer}., vec2(textureLod(uLandNear, place.xz / 128. + .5, 0.).b), 1.1);`, 'fract(spot.x * .137 + spot.y * .311 + spot.z * .618)', { ...uniforms, uEyeAt: eyeAt }, '.55');
+  const material = rocks.materialWith(VERTEX, `lay(); vPart = 0.; vStone = vec4(${kinds[0][0].layer}., vec2(landRough(place.xz, 0.).b), 1.1);`, 'fract(spot.x * .137 + spot.y * .311 + spot.z * .618)', { ...uniforms, uEyeAt: eyeAt }, '.55');
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, { uEyeAt: eyeAt });
@@ -79,7 +77,7 @@ export function createLitter(rocks, uniforms, REACH) {
         const i0 = Math.floor((x - REACH) / CELL), i1 = Math.floor((x + REACH) / CELL), j0 = Math.floor((z - REACH) / CELL), j1 = Math.floor((z + REACH) / CELL);
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const cx = (i + .5) * CELL, cz = (j + .5) * CELL;
-          if (Math.hypot(cx - x, cz - z) > REACH || Math.abs(cx) > 62 || Math.abs(cz) > 62 || n >= most) continue;
+          if (Math.hypot(cx - x, cz - z) > REACH || Math.abs(cx) > 246 || Math.abs(cz) > 246 || n >= most) continue;
           ball.center.set(cx, ground.base(cx, cz), cz);
           if (!planes.intersectsSphere(ball)) continue;
           for (const l of lists) { const a = l.spot.array; a[n * 3] = i; a[n * 3 + 1] = j; a[n * 3 + 2] = l.seed; }

@@ -9,35 +9,40 @@ export const HOURS = 3;
 const FILM = [1.20, .97, .68, .7];                   // how the late morning holds the glare around its sun, see glsl.js
 const PIECE = 2 ** 21;                               // bytes handed to the graphics card in one frame
 
-// Unpacks a picture: all four channels, or the first alone. It stands alone, because a worker gets it as text.
-async function unpack(file, one) {
-  const image = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), { width, height } = image;
-  const pen = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
-  pen.drawImage(image, 0, 0); image.close();
-  const all = new Uint8Array(pen.getImageData(0, 0, width, height).data.buffer);
+// Unpacks a picture: all four channels, or the first alone, or the first of two pictures side by side; `side` makes it another size.
+// It stands alone, because a worker gets it as text.
+async function unpack(file, one, other, side) {
+  const read = async f => {
+    const image = await createImageBitmap(f, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), width = side || image.width, height = side || image.height;
+    const pen = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+    pen.drawImage(image, 0, 0, width, height); image.close();
+    return new Uint8Array(pen.getImageData(0, 0, width, height).data.buffer);
+  };
+  const all = await read(file);
   if (!one) return all;
-  const first = new Uint8Array(width * height);
-  for (let i = 0; i < first.length; i++) first[i] = all[i * 4];
-  return first;
+  const more = other ? await read(other) : null, n = all.length / 4, out = new Uint8Array(more ? n * 2 : n);
+  if (more) for (let i = 0; i < n; i++) { out[i * 2] = all[i * 4]; out[i * 2 + 1] = more[i * 4]; }
+  else for (let i = 0; i < n; i++) out[i] = all[i * 4];
+  return out;
 }
 // Beside the page where it allows a worker, in it where not.
-function unpacker() {
+export function unpacker() {
   const asked = new Map();
   let worker, id = 0;
-  const here = a => unpack(a.file, a.one).then(a.yes, a.no);
+  const here = a => unpack(a.file, a.one, a.other, a.side).then(a.yes, a.no);
   const give = () => { const all = [...asked.values()]; asked.clear(); worker?.terminate(); worker = null; all.forEach(here); };
   function hire() {
-    const url = URL.createObjectURL(new Blob([`const unpack = ${unpack}; onmessage = ({ data: { file, one, id } }) => unpack(file, one).then(data => postMessage({ id, data }, [data.buffer]), () => postMessage({ id }));`], { type: 'text/javascript' }));
+    const url = URL.createObjectURL(new Blob([`const unpack = ${unpack}; onmessage = ({ data: { file, one, other, side, id } }) => unpack(file, one, other, side).then(data => postMessage({ id, data }, [data.buffer]), () => postMessage({ id }));`], { type: 'text/javascript' }));
     try { worker = new Worker(url); } catch { worker = null; return; }
     worker.onmessage = ({ data: { id, data } }) => { const a = asked.get(id); asked.delete(id); if (a) data ? a.yes(data) : here(a); };
     worker.onerror = e => { e.preventDefault?.(); give(); };
   }
   return {
-    ask: (file, one = false) => new Promise((yes, no) => {
-      const a = { file, one, yes, no };
+    ask: (file, one = false, other = null, side = 0) => new Promise((yes, no) => {
+      const a = { file, one, other, side, yes, no };
       if (worker === undefined) hire();
       if (!worker) return here(a);
-      asked.set(++id, a); worker.postMessage({ file, one, id });
+      asked.set(++id, a); worker.postMessage({ file, one, other, side, id });
     }),
     rest() { if (!asked.size) { worker?.terminate(); worker = undefined; } },   // until the next picture
     close() { worker?.terminate(); worker = null; },
@@ -104,7 +109,7 @@ export function createDays({ renderer, assets, soil, density, first, land, rocks
       const hour = ready[step];
       if (!hour) { days.prepare(step).catch(() => {}); return false; }
       const was = today; today = step; work.length = 0;
-      turn(hour); rocks.shade(hour.stones);
+      turn(hour, step, atOnce); rocks.shade(hour.stones);
       skyDetail.image.data = hour.detail;
       const near = land.uLandNear.value, far = land.uLandFar.value;
       for (const p of pieces(near.image.width, near.image.height)) work.push(() => shade(near, hour.near, p));

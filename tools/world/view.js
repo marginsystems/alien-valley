@@ -38,10 +38,10 @@ window.shoot = (o, w = 960, h = 540) => {
   renderer.toneMappingExposure = o.exposure ?? .85;
   props.visible = !!o.props;
   if (o.props) put(...o.props); else focus.copy(lift([o.to[0], .5, o.to[2]]));
-  world.clear();
+  world.clear(!!world.today);
   for (const s of o.steps ?? []) { world.step({ ...s, y: world.ground.height(s.x, s.z) }); if (s.wait) world.update(s.wait, camera, focus, o.radius ?? 3); }
   renderer.info.autoReset = false; renderer.info.reset();
-  world.update(o.wait ?? 0, camera, focus, o.radius ?? 3);
+  world.update(o.wait ?? 0, camera, focus, o.radius ?? 3, o.exact);
   renderer.render(scene, camera);
   const picture = renderer.domElement.toDataURL('image/jpeg', .9);
   return { picture, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
@@ -79,6 +79,17 @@ window.creep = ({ from, to, look, follow }, steps, w, h, only) => {
   return { usual: usual / n, over: [2, 4, 8].map(v => pops.filter(p => p.jump > v).length), tiles: n, top: pops.slice(0, 5) };
 };
 
+// Milliseconds the page itself needs per picture while the eye moves at 14 m/s, drawing left out: mean and the slowest of `n`.
+window.drive = (o, n = 300) => {
+  window.shoot(o, 320, 180);
+  const way = new THREE.Vector3(o.to[0] - o.from[0], 0, o.to[2] - o.from[2]).normalize().multiplyScalar(14 / 60), all = [];
+  for (let i = 0; i < n; i++) {
+    camera.position.add(way); focus.add(way); camera.position.y = world.ground.height(camera.position.x, camera.position.z) + o.from[1];
+    const t = performance.now(); world.update(1 / 60, camera, focus, o.radius ?? 6); all.push(performance.now() - t);
+  }
+  all.sort((a, b) => a - b); return { mean: +(all.reduce((a, b) => a + b) / n).toFixed(2), slow: +all[Math.floor(n * .98)].toFixed(2), worst: +all[n - 1].toFixed(2) };
+};
+
 // Milliseconds a picture takes on the graphics card, over many pictures. `without` leaves parts out, to see what each costs.
 window.time = (o, w, h, frames = 120, without = []) => {
   window.shoot(o, w, h);
@@ -90,6 +101,43 @@ window.time = (o, w, h, frames = 120, without = []) => {
   for (const p of parts) p.visible = true;
   world.sun.light.castShadow = true;
   return { ms, calls: renderer.info.render.calls / (frames + 21), triangles: renderer.info.render.triangles / (frames + 21) };
+};
+// Pictures are taken once the fine light of the wide land is there.
+for (let i = 0; i < 2000 && !world.settled; i++) { world.update(.1, camera, focus, 3); await new Promise(r => setTimeout(r, 20)); }
+// Another hour of the day, with its light on the wide land.
+const settle = async () => { for (let i = 0; i < 4000 && !(world.settled && i > 60); i++) { world.update(.1, camera, focus, 3); await new Promise(r => setTimeout(r, 10)); } return world.settled; };
+window.hour = async step => { await world.prepareDay(step); world.day(step); return settle(); };
+
+// Does the picture lie where `height` says? The depth of random points of a picture, turned back into places of the land. Pebbles, which
+// nobody feels, and dust are left out. {n, worst, p50, p99} in millimetres for what faces up within `far` metres, and the worst places.
+const seen = new THREE.WebGLRenderTarget(4, 4, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const reads = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { uDepth: { value: null } }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform highp sampler2D uDepth; void main() { gl_FragColor = vec4(texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r, 0., 0., 1.); }', depthTest: false, depthWrite: false }));
+window.depths = (o, w, h, many = 4000, far = 25) => {
+  window.shoot(o, w, h);
+  const deep = new THREE.WebGLRenderTarget(w, h, { depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) }), was = scene.children.filter(c => c.visible && /pebbles|dust/.test(c.name));
+  for (const c of was) c.visible = false;
+  const hadProps = props.visible;
+  props.visible = false; renderer.setRenderTarget(deep); renderer.render(scene, camera);
+  for (const c of was) c.visible = true; props.visible = hadProps;
+  seen.setSize(w, h); reads.material.uniforms.uDepth.value = deep.depthTexture; renderer.setRenderTarget(seen); renderer.render(reads, flat); renderer.setRenderTarget(null);
+  const all = new Float32Array(w * h * 4); renderer.readRenderTargetPixels(seen, 0, 0, w, h, all); deep.depthTexture.dispose(); deep.dispose();
+  const p = new THREE.Vector3(), n = new THREE.Vector3(), soil = [], stone = [];
+  let s = 11; const random = () => (s = s * 16807 % 2147483647) / 2147483647;
+  for (let k = 0; k < many * 20 && soil.length + stone.length < many; k++) {
+    const x = Math.floor(random() * w), y = Math.floor(random() * h), z = all[(y * w + x) * 4];
+    if (z >= 1) continue;
+    p.set((x + .5) / w * 2 - 1, (y + .5) / h * 2 - 1, z * 2 - 1).unproject(camera);
+    const d = p.distanceTo(camera.position); if (d > far) continue;
+    world.ground.normal(p.x, p.z, n, .04); if (n.y < .8) continue;
+    // The rim of a stone and the brink of a crack are walls: a hair sideways is a lot up and down.
+    const around = [[.06, 0], [-.06, 0], [0, .06], [0, -.06]].map(([a, b]) => world.ground.height(p.x + a, p.z + b)); if (Math.max(...around) - Math.min(...around) > .12) continue;
+    const off = (p.y - world.ground.height(p.x, p.z)) * 1000;
+    (world.ground.stone(p.x, p.z) > .005 ? stone : soil).push({ off: Math.abs(off), sign: Math.sign(off), d: +d.toFixed(1), x: +p.x.toFixed(2), z: +p.z.toFixed(2) });
+  }
+  const sum = a => { a.sort((p, q) => p.off - q.off); const at = f => +(a[Math.min(a.length - 1, Math.floor(a.length * f))]?.off ?? 0).toFixed(1); return { n: a.length, p50: at(.5), p90: at(.9), p99: at(.99), over20: a.filter(v => v.off > 20).length, worst: a.slice(-3) }; };
+  // Where somebody stands: within 6 m of the eye, or of the focus if the shot asks for exact ground there.
+  const close = [...soil, ...stone].filter(v => v.d < 6 || (o.exact && Math.hypot(v.x - focus.x, v.z - focus.z) < o.exact));
+  return { close: sum(close), soil: sum(soil), stone: sum(stone) };
 };
 window.world = world;
 window.ready = `loaded in ${((performance.now() - began) / 1000).toFixed(1)} s`;

@@ -31,7 +31,7 @@ From [Poly Haven](https://polyhaven.com) ([CC0](https://polyhaven.com/license)):
 | [Namaqualand Boulder 03](https://polyhaven.com/a/namaqualand_boulder_03), [04](https://polyhaven.com/a/namaqualand_boulder_04), [05](https://polyhaven.com/a/namaqualand_boulder_05), [06](https://polyhaven.com/a/namaqualand_boulder_06) | Dario Barresi, Greg Zaal, Jenelle van Heerden | boulders |
 | [Namaqualand Boulders 01](https://polyhaven.com/a/namaqualand_boulders_01), [Rocks 01](https://polyhaven.com/a/namaqualand_rocks_01), [Stones 01](https://polyhaven.com/a/namaqualand_stones_01) | Dario Barresi, Greg Zaal, Jenelle van Heerden | stones |
 
-Changes: rocks cut to three levels of detail and repacked, textures levelled and repacked, the sun taken out of the sky
+Changes: rocks cut to four levels of detail and repacked, textures levelled and repacked, the sun taken out of the sky
 photos and drawn as a disc again, the two later skies turned, balanced and exposed to belong to the same day.
 
 Made in code: the land, its light, the colours of the layers, dust, footprints.
