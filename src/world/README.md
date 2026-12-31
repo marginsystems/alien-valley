@@ -38,14 +38,21 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
   `tools/storm/shots.sh d1_ d2_ m1_ m2_` shows them, `tools/storm/hours.mjs` shows them in the game.
 - `weather.fill(seed, x, z)` and `weather.drift(share)` lay fresh sand, on the lee side of stones and in tongues along the wind. `clear()` takes it away.
 - **The wide land.** People and vehicles may go anywhere within `ground.half` (224 m) of the middle, in x and in z. It ends by itself: a dry gully
-  or a step of rock, 4 to 5 m high, wanders along 200 to 221 m out. Few gaps are left in it, so whoever moves still asks at the end:
+  or a step of rock, 4 to 5 m high, wanders along 200 to 221 m out. Down into the gully it goes gently, so a crawler that runs in lands on its wheels and
+  drives home again; its far bank is steep. Few gaps are left, so whoever moves still asks at the end:
   `ground.hold(p, margin)` puts `p` back inside, in place, and says true if it had to. `ground.end(x, z, margin)` is 0 inside and rises to 1 over the last
   10 m: let engines fade and steering turn with it, then nobody meets a wall.
 - `ground.height`, `base` and `stone` hold out there what they hold in the middle: what is drawn at the finest level and what they answer is the same
   surface, stones included, and every computer gets the same numbers (table lookups, sums and products only, no `Math.sin` and no graphics card).
   Out there `height` takes about .4 microseconds, in the middle .15.
-- `ground.places` lists eight spots worth a drive, `[{name, x, z, r}]` (`tools/world/places.json`): each at least 100 m from the pod and at most 166 m out in x and in z. The
-  list is final; the shapes that make each place different are still to be laid into the land there.
+- `ground.places` lists eight spots worth a drive, `[{name, x, z, r}]` (`tools/world/places.json`): each at least 100 m from the pod and at most 166 m out in x and in z. River, crater, salt pan and
+  fallen cliff are part of the ground. The rock arch, the balanced rock, the standing stones and the bones are objects (`places.js`), made in code by `tools/world/places.py` and
+  lit by the same bake: `height` knows nothing of them. `ground.solids` lists circles that hold them, `[{x, z, r}]`; `ground.push(p, radius)` moves `p` out of them, in place, and
+  says true if it had to. Under the arch one walks and drives through. `ground.room(x, z)` is how many metres are left to the nearest of them: below 0 inside, 20 at most, a tenth of a
+  microsecond, so ask it first. `ground.free(p, radius)` is for whatever is put down (a herd, somebody climbing out): it moves `p` to the nearest spot with that much
+  room around it. The player, the crawler and the animals ask these themselves (`player.js`, `drive.js`, `pilot.js`, `herd.js`; `test/world/against.test.js`).
+- `ground.roads` are ways between the places, arrays of `{x, z}` 4 m apart, wide enough for a vehicle of 5 m, no stone over 22 cm on them. The first point of road 0 is at the pod.
+  `ground.roam(k)` is a closed round of about a kilometre through the whole land for herds, k 0..1 like `path`, no stone over 35 cm on it.
 - How it is laid (`tools/world/far.py`): the half metre grid is the shape. Its fine relief, lean and cover come from the middle in 8 m pieces, chosen so
   that neighbours fit, and blended where they meet. About 72,000 stones are placed one by one, 6 bytes each. `ground.pieces` and `ground.stones`
   are what the shaders read.
@@ -64,4 +71,4 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
   print stays 90 seconds; `world.clear()` wipes prints and dust at once.
 
 How it is made: `tools/world/fetch.py` (sources), `rocks.mjs`, `surfaces.mjs`, `sky.py` (packing), `land.py` and `bake.py`
-(the middle: land, rocks, light), then `far.py` (everything around it; it starts from the middle's files in `tools/world/first/`). Look at it: `npx vite`, then `/tools/world/view.html`. Pictures: `tools/world/shoot.mjs`.
+(the middle: land, rocks, light), then `far.py` with `places.py` (everything around it; it starts from the middle's files in `tools/world/first/`) and `places.mjs` (levels of detail for what stands there). Look at it: `npx vite`, then `/tools/world/view.html`. Pictures: `tools/world/shoot.mjs`.

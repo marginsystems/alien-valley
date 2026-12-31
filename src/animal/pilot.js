@@ -17,7 +17,7 @@ export function clear(w, ground, turn) {
   for (let i = 0; i < 7; i++) {
     const q = i / 6, d = nose * .6 + (far - nose * .6) * q
     for (const e of [-1, -.35, .35, 1]) {
-      const a = e * half * (1 + q * .5), x = w.x + s * d + c * a, z = w.z + c * d - s * a, over = Math.max(tall(ground.stone(x, z)), ledge(x, z)); if (!over) continue
+      const a = e * half * (1 + q * .5), x = w.x + s * d + c * a, z = w.z + c * d - s * a, over = Math.max(tall(ground.stone(x, z)), ledge(x, z), ground.room?.(x, z) < .3 ? 1 : 0); if (!over) continue
       const push = over * (1.35 - q); if (e > 0) left = Math.max(left, push); else right = Math.max(right, push)
       w.near = Math.max(w.near, over * (1 - q) * (Math.abs(e) < .5 ? 1 : .6))
     }

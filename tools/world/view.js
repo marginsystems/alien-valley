@@ -55,7 +55,7 @@ window.shoot = (o, w = 960, h = 540) => {
 };
 // Looks for things that pop: the camera travels, and every picture is compared with the one before, tile by tile. A
 // steady move changes a tile steadily. A pop is one picture in which a tile changes far more than just before and after.
-window.creep = ({ from, to, look, follow }, steps, w, h, only) => {
+window.creep = ({ from, to, look, follow, reach = 2 }, steps, w, h, only) => {
   size(w, h); camera.fov = 45; camera.updateProjectionMatrix(); props.visible = false; world.clear();
   const gl = renderer.getContext(), lift = p => new THREE.Vector3(p[0], world.ground.height(p[0], p[2]) + p[1], p[2]);
   const a = lift(from), b = lift(to), at = lift(look), end = follow ? at.clone().add(b).sub(a) : at, now = new Uint8Array(w * h * 4);
@@ -64,7 +64,7 @@ window.creep = ({ from, to, look, follow }, steps, w, h, only) => {
   const pictures = [];
   for (let i = only ? only[0] : 0; i <= (only ? only[1] : steps); i++) {
     camera.position.lerpVectors(a, b, i / steps); aim.lerpVectors(at, end, i / steps); camera.lookAt(aim); focus.copy(aim);
-    world.update(0, camera, focus, 2); renderer.render(scene, camera);
+    world.update(0, camera, focus, reach); renderer.render(scene, camera);
     if (only) { pictures.push(renderer.domElement.toDataURL('image/png')); continue; }
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, now);
     if (last) {

@@ -8,7 +8,7 @@ export class Herd {
   constructor(kind, ground, at, seed) {
     this.kind = kind; this.ground = ground; this.r = seeded(seed ^ 0x51f1); this.members = []; this.x = at.x; this.z = at.z; this.stay = this.r.range(14, 30); this.k = 0; this.round = at.round ?? null
     if (this.round) this.k = Math.atan2(at.x - at.round.x, at.z - at.round.z) / TAU; else this.nearWay()
-    this.way = this.r.chance(.5) ? 1 : -1; this.p = {x: at.x, z: at.z}
+    this.way = this.r.chance(.5) ? 1 : -1; this.p = {x: at.x, z: at.z}; ground.free?.(this, 5) // nobody lives inside a rock
   }
   add(creature, young = false) { const m = new (this.kind.mind ?? Mind)(creature, this, this.r.int(1, 1e9), this.members.length, young); this.members.push(m); return m }
   get size() { return this.members[0]?.a.size ?? 2 }
@@ -30,6 +30,7 @@ export class Herd {
       for (let i = 0; i < 12; i++) { this.k += this.way * this.r.range(.03, .09); this.go(this.k, this.p); if (Math.max(Math.abs(this.p.x), Math.abs(this.p.z)) < this.ground.half - 14) break }
       this.x = this.p.x + this.r.range(-5, 5); this.z = this.p.z + this.r.range(-5, 5)
     }
+    this.ground.free?.(this, 5)
   }
 }
 
@@ -123,10 +124,10 @@ export class Mind {
       const off = wrap(Math.atan2(tx - w.x, tz - w.z) - w.yaw), turn = speed ? clamp(off * 1.7, -1, 1) : 0
       want.speed = speed * (hurry ? 1 : Math.abs(off) > 1.2 ? .6 : 1); want.turn = speed ? clear(w, herd.ground, turn) : 0; want.gaze = gaze; want.low = low
     }
-    this.apart(others)
+    this.apart(others); this.keepOut(dt)
   }
 
-  pickSpot(room) { const {r, herd} = this, a = r.range(0, TAU), l = Math.sqrt(r.next()) * room; this.spot.x = herd.x + Math.sin(a) * l; this.spot.z = herd.z + Math.cos(a) * l }
+  pickSpot(room) { const {r, herd} = this, a = r.range(0, TAU), l = Math.sqrt(r.next()) * room; this.spot.x = herd.x + Math.sin(a) * l; this.spot.z = herd.z + Math.cos(a) * l; herd.ground.free?.(this.spot, 1 + this.a.size * .5) }
 
   // Bold ones: turn to face you, head down, a call. Who stays is run at. It pulls up if you give way.
   charge(dt, you, d, want) {
@@ -141,6 +142,17 @@ export class Mind {
     if (this.left < 0 || d > 24) { this.anger = 0; this.do = 'look'; this.left = 3; this.fear = .1; this.tired = 9 }
   }
 
+  // It steers around what stands in the land, but fright, a mother or a corner can still press it against the rock. There nose, middle and
+  // rump are held out of it, never faster than it goes itself: so it slides along instead of jumping.
+  keepOut(dt) {
+    const {w} = this, g = this.herd.ground; if (!g.room) return; const wide = w.plan.width * .5 + .2; if (g.room(w.x, w.z) > wide + Math.max(w.z1, -w.z0) + .5) return
+    const s = Math.sin(w.yaw), c = Math.cos(w.yaw), o = this.held ??= {x: 0, z: 0}; let left = (Math.abs(w.v) + 1.5) * dt
+    for (const z of [w.z1, 0, w.z0]) {
+      const x0 = w.x + s * z, z0 = w.z + c * z; if (g.room(x0, z0) >= wide) continue
+      o.x = x0; o.z = z0; g.push(o, wide); const dx = o.x - x0, dz = o.z - z0, d = Math.hypot(dx, dz), k = d > left ? left / d : 1; w.x += dx * k; w.z += dz * k; left -= d * k
+      w.yaw += clamp((dx * c - dz * s) * k / (z || 1e9), -.8 * dt, .8 * dt) // pushed at the nose it turns away
+    }
+  }
   // Animals keep out of each other's way.
   apart(others) {
     const {w, a} = this, s = Math.sin(w.yaw), c = Math.cos(w.yaw)

@@ -163,11 +163,36 @@ export function openGround({ top, info }) {
   const stone = (x, z) => over(x, z, x > -60 && x < 60 && z > -60 && z < 60 ? 0 : base(x, z));
   const height = (x, z) => { const h = base(x, z); return h + over(x, z, h); };
 
-  const path = info.path, P = path.length, half = info.half;
+  // A closed way through points, 0..1 along it.
+  const way = points => {
+    const P = points.length;
+    return (k, out = { x: 0, z: 0 }) => {
+      const f = (k - Math.floor(k)) * P, i = Math.floor(f) % P, t = f - Math.floor(f);
+      const p0 = points[(i + P - 1) % P], p1 = points[i], p2 = points[(i + 1) % P], p3 = points[(i + 2) % P];
+      const at = n => .5 * (2 * p1[n] + (p2[n] - p0[n]) * t + (2 * p0[n] - 5 * p1[n] + 4 * p2[n] - p3[n]) * t * t + (3 * p1[n] - p0[n] - 3 * p2[n] + p3[n]) * t * t * t);
+      out.x = at(0); out.z = at(1);
+      return out;
+    };
+  };
+  const half = info.half, solids = info.solids.map(([x, z, r]) => ({ x, z, r }));
+  // The same circles by where they stand, so that asking anywhere else costs nothing.
+  const stands = [];
+  for (const s of solids) {
+    let g = stands.find(g => Math.hypot(g.x - s.x, g.z - s.z) < 45);
+    if (!g) stands.push(g = { x: s.x, z: s.z, r: 0, all: [] });
+    g.all.push(s); g.r = Math.max(g.r, Math.hypot(g.x - s.x, g.z - s.z) + s.r);
+  }
+  // Metres from there to the next thing that stands in the way: below 0 inside it, 20 at most.
+  const room = (x, z) => {
+    let best = 20;
+    for (const g of stands) {
+      if ((x - g.x) ** 2 + (z - g.z) ** 2 > (g.r + best) ** 2) continue;
+      for (const s of g.all) { const d = Math.sqrt((x - s.x) ** 2 + (z - s.z) ** 2) - s.r; if (d < best) best = d; }
+    }
+    return best;
+  };
   return {
     half,
-    // Somewhere to go: [{ name, x, z, r }].
-    places: info.places ?? [],
     starts: info.starts,
     dip: info.dip,
     grids, pieces: { shift, relief, step: FINE }, stones,
@@ -188,12 +213,43 @@ export function openGround({ top, info }) {
     },
 
     // The closed walk, k 0..1 (wraps around).
-    path(k, out = { x: 0, z: 0 }) {
-      const f = (k - Math.floor(k)) * P, i = Math.floor(f) % P, t = f - Math.floor(f);
-      const p0 = path[(i + P - 1) % P], p1 = path[i], p2 = path[(i + 1) % P], p3 = path[(i + 2) % P];
-      const at = n => .5 * (2 * p1[n] + (p2[n] - p0[n]) * t + (2 * p0[n] - 5 * p1[n] + 4 * p2[n] - p3[n]) * t * t + (3 * p1[n] - p0[n] - 3 * p2[n] + p3[n]) * t * t * t);
-      out.x = at(0); out.z = at(1);
-      return out;
+    path: way(info.path),
+    // One longer closed loop through the whole land, 0..1 along it, for herds.
+    roam: way(info.roam),
+    // Somewhere to go: [{ name, x, z, r }]. What stands there is an object, no height: [{ x, z, r }] says where it is in the way.
+    places: info.places,
+    solids,
+    // Ways between the places that a vehicle 5 m wide can take, each an array of { x, z }, 4 m apart.
+    roads: info.roads.map(r => r.map(([x, z]) => ({ x, z }))),
+    // Moves p, in place, out of whatever stands there. radius: of who asks. true if it had to.
+    push(p, radius = .3) {
+      let hit = false;
+      // The circles overlap, so out of one is often into the next: again, until none is touched.
+      for (let turn = 0, again = true; again && turn < 12; turn++) {
+        again = false;
+        for (const g of stands) {
+          if ((p.x - g.x) ** 2 + (p.z - g.z) ** 2 > (g.r + radius) ** 2) continue;
+          for (const s of g.all) {
+            const dx = p.x - s.x, dz = p.z - s.z, r = s.r + radius, d = dx * dx + dz * dz;
+            if (d >= r * r - 1e-6) continue;
+            const l = Math.sqrt(d); hit = again = true;
+            if (l > 1e-6) { p.x = s.x + dx / l * r; p.z = s.z + dz / l * r; } else p.x = s.x + r;
+          }
+        }
+      }
+      return hit;
+    },
+    room,
+    // Moves p, in place, to the nearest spot with `radius` metres of room around it, for whatever is put down somewhere: out of one circle
+    // is often into the next. true if it had to.
+    free(p, radius = .3) {
+      if (room(p.x, p.z) >= radius) return false;
+      const { x, z } = p;
+      for (let d = .25; d < 60; d += .25) for (let i = 0; i < 32; i++) {
+        const u = x + Math.sin(i * .19635) * d, v = z + Math.cos(i * .19635) * d;
+        if (Math.max(Math.abs(u), Math.abs(v)) < half - 2 && room(u, v) >= radius) { p.x = u; p.z = v; return true; }
+      }
+      return false;
     },
 
     // Keeps somebody in the land: 0 inside, rising to 1 over the last metres before its end, for whoever steers or slows down.

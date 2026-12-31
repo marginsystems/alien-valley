@@ -55,6 +55,31 @@ void main() {
   give(clamp(cold, .03, .5), step_, 0., vWorld);
 }`
 
+// What stands in the wide land, of the rock of the ground or of bone: its light and its lean come with its points, the sheets are those of the cliffs.
+const PLACE = /* glsl */`${HEAD}${NOISE}${LAND}${SOIL}
+varying vec3 vWorld, vLean; varying vec2 vLit; varying float vPart;
+void main() {
+  if (vPart > .005) {
+    float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))), t = (vPart < .5 ? vPart - .01 : vPart - .51) / .48;
+    if ((vPart < .5) != (grain < t)) discard;
+  }
+  vec2 p = vWorld.xz; vec3 dx = dFdx(vWorld), dy = dFdy(vWorld), n = normalize(vLean), w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z;
+  float wide = max(length(dx), length(dy)), k = smoothstep(.02, .15, wide), tilt = vWorld.y + .30 * dot(p, uDip), wobble = (noise1(p * .045) - .5) * 2.4 + (noise1(p * .4) - .5) * .5;
+  vec3 a = mix(textureGrad(uGroundRelief, vec3(vWorld.zy / 1.83, 2.), dx.zy / 1.83, dy.zy / 1.83).rgb, textureGrad(uGroundRelief, vec3(vWorld.zy / 13.1, 2.), dx.zy / 13.1, dy.zy / 13.1).rgb, k);
+  vec3 b = mix(textureGrad(uGroundRelief, vec3(vWorld.xy / 1.83, 2.), dx.xy / 1.83, dy.xy / 1.83).rgb, textureGrad(uGroundRelief, vec3(vWorld.xy / 13.1, 2.), dx.xy / 13.1, dy.xy / 13.1).rgb, k);
+  float side = clamp(w.x + w.z, 0., 1.), grain = (dot(vec2(a.b, b.b), w.xz) / max(w.x + w.z, .001) - .5) * side;
+  vec3 lean = w.x * vec3(0., 1. - a.y * 2., a.x * 2. - 1.) + w.z * vec3(b.x * 2. - 1., 1. - b.y * 2., 0.);
+  #ifdef BONE
+  float sheets = (noise1(vec2(tilt * 2.1, dot(p, vec2(.7)))) - .5) * .25, base = .172; lean *= .35; grain *= .5;
+  #else
+  float rows = dot(layersOfRock((tilt + wobble) / 14.), vec3(.33)) / dot(uStrataMean, vec3(.33)) - 1., base = .150;
+  float sheets = rows * .55 + (noise1(vec2(tilt * 5.5 + wobble, dot(p, vec2(-uDip.y, uDip.x)) * .21)) - .5) * .5 * (1. - smoothstep(.05, .3, wide));
+  #endif
+  n = normalize(n + lean * (1. - .5 * smoothstep(.01, .2, wide)));
+  float lit = vLit.x * (.30 + .70 * smoothstep(-.05, .75, dot(n, uSun)));
+  give(clamp((base + .190 * lit + .022 * (1. - vLit.y)) * (1. + grain * .95 + sheets), .03, .5), 0., 0., vWorld);
+}`
+
 const ROCK = /* glsl */`${HEAD}${NOISE}${TRAIL}
 uniform highp sampler2DArray uRockColour, uRockRelief;
 varying vec2 vAt; varying vec3 vWorld, vFace; varying vec4 vStone; varying float vUp, vTint, vPart;
@@ -150,7 +175,7 @@ export function createCold({uniforms, renderer, trail}) {
       m.onBeforeCompile(shader, renderer)
       const v = shader.vertexShader.replace('#include <shadowmap_pars_vertex>', '').replace('#include <shadowmap_vertex>', '').replace('#include <fog_vertex>', '').replace('#include <fog_pars_vertex>', '')
       shader.vertexShader = ours(v, 'transformedNormal', 'mvPosition.xyz')
-      shader.fragmentShader = (kind === 'thing' && shader.uniforms.uBake && /varying [^;]*vBakeUv/.test(v) && /varying float vMat/.test(v) ? '#define BAKED\n' : '') + {ground: GROUND, rock: ROCK, thing: THING, person: PERSON}[kind]
+      shader.fragmentShader = (kind === 'thing' && shader.uniforms.uBake && /varying [^;]*vBakeUv/.test(v) && /varying float vMat/.test(v) ? '#define BAKED\n' : '') + {ground: GROUND, rock: ROCK, place: PLACE, thing: THING, person: PERSON}[kind]
     }
     o.customProgramCacheKey = () => `heat ${kind} ${key}`
     return o
@@ -159,7 +184,7 @@ export function createCold({uniforms, renderer, trail}) {
     const at = vertex.lastIndexOf('}'), open = vertex.search(/void\s+main\s*\(/)
     return `${vertex.slice(0, open)}\nvarying vec3 hView, hNormal, hRest;\n${vertex.slice(open, at)}\nhView = ${view}; hNormal = ${normal}; hRest = position.xyz;\n}`
   }
-  const kindOf = m => m.name === 'valley ground' ? 'ground' : m.name === 'valley rocks' ? 'rock' : m.name === 'valley sky' ? 'sky' : m.name === 'scanner display' ? 'keep' : m.name === 'people' ? 'person' : 'thing'
+  const kindOf = m => m.name === 'valley ground' ? 'ground' : m.name === 'valley rocks' ? 'rock' : m.name === 'valley rock' || m.name === 'valley bones' ? 'place' : m.name === 'valley sky' ? 'sky' : m.name === 'scanner display' ? 'keep' : m.name === 'people' ? 'person' : 'thing'
   const hides = m => !m.visible || m.colorWrite === false || m.transparent || (m.opacity ?? 1) < .5 || m.isPointsMaterial || m.isLineBasicMaterial || m.isSpriteMaterial || !(LIT(m) || m.isShaderMaterial)
   // `who`: what this belongs to, when it has a warmth of its own.
   function of(m, who) {

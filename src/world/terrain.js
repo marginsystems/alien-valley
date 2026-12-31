@@ -136,6 +136,13 @@ void rockAt(vec3 p, vec3 px, vec3 py, vec3 w, float size, float swap, float amou
 vec3 layersOfRock(float q) { return texture(uStrata, vec2(q, .5)).rgb; }
 `;
 
+// Between two levels of detail both are drawn, each pixel by one of them, as with the stones.
+const PART = /* glsl */`
+        if (vPart > .005) {
+          float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))), t = (vPart < .5 ? vPart - .01 : vPart - .51) / .48;
+          if ((vPart < .5) != (grain < t)) discard;
+        }`;
+
 export function createTerrain(ground, uniforms, look) {
   const SIDE = look.side, RANGE = Array.from({ length: LEVELS + 1 }, (_, l) => look.reach[l < 4 ? 0 : l < 5 ? 1 : 2] * 2 ** l);
   // One patch, drawn many times.
@@ -157,12 +164,18 @@ export function createTerrain(ground, uniforms, look) {
     uEye: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() },
     uRanges: { value: RANGE }, uStrata: { value: tones.texture }, uStrataMean: { value: tones.mean }, uDip: { value: new THREE.Vector2(...ground.dip) },
   };
+  // The ground, or with `shape` something of the same rock that stands on it: then the light and the lean come with its points.
+  function make(name, shape, more = {}, defines = {}) {
   const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, dithering: true });
-  material.name = 'valley ground';
-  material.defines = { ...material.defines, ...look.defines };
+  material.name = name;
+  material.defines = { ...material.defines, ...look.defines, ...defines };
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms, own);
-    shader.vertexShader = shader.vertexShader
+    Object.assign(shader.uniforms, uniforms, own, more);
+    if (shape) shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 light; attribute float part; uniform vec3 uHour; varying vec3 vWorld, vLean; varying vec2 vLit; varying float vPart;')
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal; vLean = normal; vLit = vec2(dot(light.xyz, uHour), light.w); vPart = part;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = position; vWorld = (modelMatrix * vec4(position, 1.)).xyz;');
+    else shader.vertexShader = shader.vertexShader
       .replace('#include <common>', /* glsl */`#include <common>
         ${HEIGHT}
         attribute vec4 node;                         // x, z, cell, level
@@ -179,11 +192,11 @@ export function createTerrain(ground, uniforms, look) {
         vec3 transformed = vec3(at.x, landHeight(at), at.y);
         vWorld = transformed;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${NOISE}${SKY}${HAZE}${LAND}${SOIL}${PRINTS}${CONTACT}${UNDER}\nfloat landSun; float landOpen;`)
-      .replace('#include <map_fragment>', /* glsl */`
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${NOISE}${SKY}${HAZE}${LAND}${SOIL}${PRINTS}${CONTACT}${UNDER}\nfloat landSun; float landOpen;${shape ? 'varying vec3 vLean; varying vec2 vLit; varying float vPart;' : ''}`)
+      .replace('#include <map_fragment>', /* glsl */`${shape ? PART : ''}
         vec2 p = vWorld.xz, px = dFdx(p), py = dFdy(p);
         float wide = max(length(px), length(py));
-        Land land = landAt(p, px, py);
+        Land land = ${shape ? 'Land(normalize(vLean), vLit.x, vLit.y, vec3(.3, 1., 0.), 0.)' : 'landAt(p, px, py)'};
         float swap = noise1(p * .31) * .7 + noise1(p * 1.3 + 9.) * .3;
         // Soil: gravel on open ground, fine sand where it has gathered.
         float loose = land.cover.r + (noise1(p * 2.7) - .5) * .3;
@@ -251,6 +264,11 @@ export function createTerrain(ground, uniforms, look) {
 #endif
           vec3 stone = bands * mix(vec3(dot(grain, vec3(.33))), grain, .10);
           stone = mix(stone, vec3(.115, .088, .068) * (.55 + .5 * grain) * (.8 + .4 * noise1(vec2(sheet * .16, s * .02))), blade * .85);
+#ifdef BONE
+          // Bleached above, stained by the soil below and along its cracks.
+          float stain = noise1(vec2(vWorld.x * 1.3 + vWorld.y * .7, vWorld.z * 1.3 - vWorld.y * .9)) * .6 + noise1(vWorld.xz * 5.1 + vWorld.y * 3.) * .4;
+          stone = mix(vec3(.43, .372, .285), vec3(.25, .172, .105), smoothstep(.34, .74, stain + .26 * (.5 - n.y))) * (.55 + .5 * dot(grain, vec3(.33)));
+#endif
           // Soil keeps lying in the low places and on the flat tops.
           float cover = smoothstep(.93, 1., n.y) * (noise1(p * .7) * .6 + noise1(p * 3.7) * .4) * .55;
           float edge = smoothstep(.26, .56, bare - cover + (high - soil.high) * .4);
@@ -264,7 +282,23 @@ export function createTerrain(ground, uniforms, look) {
         soil.colour = mix(soil.colour, soil.colour * vec3(1.12, 1.24, 1.42) + .025, smoothstep(.25, .8, crust + (soil.high - .5) * .4) * (1. - bare) * .7);
         soil.colour = mix(soil.colour, soil.colour * bands / uStrataMean, .25 * (1. - bare));
 
-        vec4 print = printsAt(p, vWorld);
+        // The salt pan: plates a metre and a half wide, their rims pushed up, dust gathered in the middle of each.
+        if (land.salt > .01) {
+          vec2 q = p * .64 + .5 * vec2(noise1(p * .8), noise1(p * .8 + 31.)), c = floor(q), f = q - c; float one = 9., two = 9.; vec2 to1 = vec2(0.), to2 = vec2(0.);
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j)), cell = mod(c + g, 256.), at = g + .15 + .7 * vec2(texelFetch(uNoise, ivec2(cell), 0).r, texelFetch(uNoise, ivec2(mod(cell + 97., 256.)), 0).r) - f; float d = dot(at, at);
+            if (d < one) { two = one; to2 = to1; one = d; to1 = at; } else if (d < two) { two = d; to2 = at; }
+          }
+          vec2 over = normalize(to2 - to1 + 1e-5); float rim = dot(.5 * (to1 + to2), over) / .64 + .05 * (noise1(p * 9.) - .5), near = 1. - smoothstep(.04, .30, wide);
+          float ridge = exp(-rim * rim / .006), fine = scanHigh(p, px, py, 1.1, 1.) - .5, old = noise1(p * .11) * .6 + noise1(p * .43) * .4;
+          vec3 white = mix(vec3(.60, .535, .455), vec3(.44, .335, .245), smoothstep(.45, .95, old + fine * .5 - ridge * .5 * near)) * (.94 + .22 * fine + .10 * ridge * near);
+          float much = smoothstep(.25, .75, land.salt + (soil.high - .5) * .35 + (old - .5) * .3);
+          soil.colour = mix(soil.colour, white, much);
+          offset = mix(offset, offset * .35 + vec3(over.x, 0., over.y) * ridge * 1.1 * sign(rim) * near * step(.012, abs(rim)), much);
+          soil.high = mix(soil.high, .55 + .3 * ridge, much);
+        }
+
+        vec4 print = ${shape ? 'vec4(0.)' : 'printsAt(p, vWorld)'};
         float keep = 1. - bare * .8;
         n = normalize(n + offset + vec3(print.x, 0., print.y) * keep);
         soil.colour *= 1. + print.z * keep;
@@ -290,6 +324,10 @@ export function createTerrain(ground, uniforms, look) {
       .replace('#include <opaque_fragment>', 'outgoingLight = inHaze(outgoingLight, vWorld);\n#include <opaque_fragment>')
       .replace('uniform vec3 diffuse;', 'uniform vec3 diffuse;\nuniform vec3 uBounce; uniform float uGrains;');
   };
+  material.customProgramCacheKey = () => name;
+  return material;
+  }
+  const material = make('valley ground', false);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'ground';
   mesh.frustumCulled = false;
@@ -347,7 +385,7 @@ export function createTerrain(ground, uniforms, look) {
   }
 
   return {
-    mesh, material, own,
+    mesh, material, own, make,
     update(camera, focus, radius, exact) {
       camera.updateMatrixWorld();
       const e = camera.matrixWorld.elements;

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { openGround } from '../../src/world/ground.js';
 import { FILES } from '../../src/world/files.js';
@@ -30,6 +31,11 @@ function* vertices(limit) {
 
 test('the start screen knows the size of every file', () => {
   for (const [name, size] of Object.entries(FILES)) assert.equal(statSync(at(name)).size, size, `${name}: run node tools/world/sizes.mjs`);
+});
+
+test('ground and light come from one bake', () => {
+  const baked = JSON.parse(readFileSync(new URL('../../tools/world/baked.json', import.meta.url))); assert.ok(Object.keys(baked).length > 7);
+  for (const [name, mark] of Object.entries(baked)) assert.equal(createHash('sha1').update(readFileSync(at(name))).digest('hex'), mark, `${name} is from another bake: tools/world/far.py, then places.mjs and sizes.mjs`);
 });
 
 test('opens quickly', () => { console.log(`opened in ${took.toFixed(0)} ms`); assert.ok(took < 3000); });

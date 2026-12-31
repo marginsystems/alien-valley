@@ -10,6 +10,7 @@ import { createPrints } from './prints.js';
 import { createDust } from './dust.js';
 import { createLitter } from './litter.js';
 import { createFine } from './fine.js';
+import { loadPlaces } from './places.js';
 import { contactDefines, createContact } from './contact.js';
 import { createSun } from './sun.js';
 import { createWeather } from './weather.js';
@@ -92,7 +93,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   onLight(world);
   renderer.compile(terrain.mesh, camera, scene);
   mark('ground asked for');
-  const [{ sunNear, sunFar, ...open }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look, ground, sun.tight)]), land = {};
+  const [{ sunNear, sunFar, ...open }, rocks, places] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look, ground, sun.tight), loadPlaces(assets, terrain.make, look)]), land = {};
   for (const k of LAND_MAPS) { land[k] = uniforms[k]; land[k].value = open[k].value; }
   mark('ground and rocks open');
 
@@ -101,21 +102,22 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   dome.material.uniforms.uDisc.value.copy(morning.lamp).multiplyScalar(90);
   const shade = createShade(ground, look.shade);
   const dust = createDust(uniforms, light);
-  const all = [terrain.mesh, rocks.group, shade, dome, dust.mesh, ...(litter ? [litter.group] : [])];
+  const all = [terrain.mesh, rocks.group, places.group, shade, dome, dust.mesh, ...(litter ? [litter.group] : [])];
   scene.add(...all);
   mark('built');
   // The shaders start to be made here, side by side in the background, while the page still grows its first animal.
   renderer.compile(scene, camera);
   mark('shaders asked for');
   onProgress(1);
-  fine.show(0);                                      // from here on, beside everything else
+  // From here on, beside everything else: the fine light of the wide land and the fine shapes of its places.
+  fine.show(0); places.more().catch(e => console.warn('The places stay coarse', e));
 
   // The later hours. What has to change with the sun is changed here, in one place.
   const days = createDays({
     renderer, assets, soil: SOIL, density: HAZE_DENSITY, land, rocks, skyDetail: sky.fine, environment: environment.make,
     first: { ...morning, info: sky.info, direction: sky.direction, smooth: sky.smooth, target, detail: sky.fine.image.data, near: sunNear, far: sunFar, stones: rocks.stones },
     turn(hour, step, atOnce) {
-      fine.show(step, atOnce);
+      fine.show(step, atOnce); places.turn(step);
       const u = dome.material.uniforms;
       light.sunDirection.value.copy(hour.direction); light.hazeDensity.value = hour.density;
       sun.turn(hour.direction); weather.day(hour);
@@ -139,6 +141,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
       const r = sun.fit(view, foot, focus, radius);
       terrain.update(view, focus, radius, exact);
       rocks.update(renderer, view, focus, r, light.sunDirection.value, sun.windows);
+      places.update(renderer, view);
       litter?.update(view, ground, sun.tight);
       shade.follow(foot.x, foot.z);
       contact.draw(renderer, scene, focus, radius, all);
@@ -169,7 +172,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     dispose() {
       scene.remove(...all, lamp);
       if (scene.environment === weather.texture) scene.environment = before;
-      days.dispose(); fine.dispose(); environment.dispose(); weather.dispose(); target.dispose(); lamp.dispose(); terrain.dispose(); rocks.dispose(); litter?.dispose(); contact.dispose(); prints.dispose(); dust.dispose();
+      days.dispose(); fine.dispose(); environment.dispose(); weather.dispose(); target.dispose(); lamp.dispose(); terrain.dispose(); rocks.dispose(); places.dispose(); litter?.dispose(); contact.dispose(); prints.dispose(); dust.dispose();
       dome.geometry.dispose(); dome.material.dispose(); shade.geometry.dispose(); shade.material.dispose();
       sky.smooth.dispose(); sky.fine.dispose(); uniforms.uNoise.value.dispose();
       for (const u of Object.values(land)) u.value.dispose();

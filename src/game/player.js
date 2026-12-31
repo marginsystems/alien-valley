@@ -49,6 +49,7 @@ export class Player {
     // The edge of what the suit's air allows.
     const edge = this.ground.half - 1.5; this.edge = Math.max(Math.abs(pos.x), Math.abs(pos.z)) > edge - .05; pos.x = clamp(pos.x, -edge, edge); pos.z = clamp(pos.z, -edge, edge)
     for (const o of this.solids) { const x = pos.x - o.x, z = pos.z - o.z, d = Math.hypot(x, z), r = o.r + R; if (d < r && d > 1e-4) { pos.x = o.x + x / d * r; pos.z = o.z + z / d * r } }
+    this.ground.push?.(pos, R) // what stands in the land and is no height
     if (this.pod) this.pod.walk(pos, R)
     const mx = (pos.x - ox) / dt, mz = (pos.z - oz) / dt, went = Math.hypot(mx, mz); if (went < Math.hypot(vel.x, vel.z)) { vel.x = lerp(vel.x, mx, .4); vel.z = lerp(vel.z, mz, .4) }
     this.speed = went

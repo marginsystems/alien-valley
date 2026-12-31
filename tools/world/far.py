@@ -1,22 +1,22 @@
 """The land around the middle, out to 256 m: finer relief, stones, light. Runs after bake.py, on a Mergestorm machine:
 
-  mergestorm run --size full --no-setup --fetch 'public/world/**' --fetch 'shots/**' -- ". tools/world/setup.sh; $PY tools/world/far.py"
+  mergestorm run --size full --no-setup --fetch 'public/world/**' --fetch 'tools/world/baked.json' --fetch 'shots/**' -- ". tools/world/setup.sh; $PY tools/world/far.py"
 
-It starts from tools/world/first (what bake.py made: copy top.*, placed.bin, cover.webp and day?_stones.bin there after a new bake) and
+Start nothing else in this worktree meanwhile: a second run sends the old files over the new ones. It starts from tools/world/first (what bake.py made: copy top.*, placed.bin, cover.webp and day?_stones.bin there after a new bake) and
 leaves the middle 120 m as they are. How the relief works: the half metre grid B is the shape of the land. What is finer than
 it is taken from the middle, where every 6 cm were worked out: R = A - smooth A. The land outside is laid with pieces of R, 8 m
 wide, blended over 2 m, each chosen so that its ribs of rock lie where B has them and its rim fits its neighbours. Only the number of
 the piece is stored, so the page and `ground.height` put the same relief together from what they have loaded anyway.
 """
-import json, math, sys, time
+import hashlib, json, math, sys, time
 from pathlib import Path
 import numpy as np
 from numba import njit, prange
-from PIL import Image
+from PIL import Image, ImageDraw
 from io import BytesIO
 from scipy.ndimage import gaussian_filter, uniform_filter
 sys.path.insert(0, str(Path(__file__).parent))
-import land, top
+import land, places, top
 from land import DIP, smooth, fbm, ribs
 
 here = Path(__file__).parent; first = here / 'first'; out = here / '../../public/world'
@@ -49,15 +49,19 @@ def outline(x, z):
     return (np.abs(x) ** 7 + np.abs(z) ** 7) ** (1 / 7) + bays + 1.2 * fbm(x, z, 11, 3, .5, 402)
 
 
+def rocky_end(x, z):
+    """0 where the land ends in a gully, 1 where it ends at a step of rock."""
+    return smooth(-.12, .12, fbm(x, z, 120, 2, .5, 403) + .55 * smooth(90, 190, np.abs(land.across(x, z)[1])) - .22)
+
+
 def end(x, z, h):
     """The land ends in what nobody drives over: deep dry gullies where the valley runs on, broken steps of rock at its sides."""
-    d = outline(x, z) - 221
-    u, w = land.across(x, z)
-    kind = smooth(-.12, .12, fbm(x, z, 120, 2, .5, 403) + .55 * smooth(90, 190, np.abs(w)) - .22)          # 0 gully, 1 step of rock
-    # Gully: a bank as steep as earth stands, a flat sandy bed, smaller cuts running into it.
-    side = 1.1 * fbm(x, z, 7, 3, .55, 404)
-    bed = smooth(-6.2, -3.4, d + side) * (1 - smooth(5.6, 9.5, d + side))
-    gully = -(3.9 + .9 * fbm(x, z, 40, 2, .5, 405)) * bed - .7 * smooth(-16, -5, d) * (1 - smooth(-5, 0, d)) * np.clip(fbm(x, z, 9, 3, .55, 406), 0, 1)
+    d = outline(x, z) - 221; kind = rocky_end(x, z)
+    # Gully: a long way down that a vehicle also gets up again (at most 21 degrees), a flat sandy bed, and on its far side a bank as
+    # steep as earth stands. Whoever drives out here turns round in it; nobody falls into it.
+    side = 1.1 * fbm(x, z, 7, 3, .55, 404); down = np.clip((d + .5 * side + 20) / 15, 0, 1)
+    bed = (.5 * down + .5 * smooth(0, 1, down)) * (1 - smooth(5.0, 8.6, d + side))
+    gully = -(3.7 + .7 * fbm(x, z, 40, 2, .5, 405)) * bed - .7 * smooth(-16, -5, d) * (1 - smooth(-5, 0, d)) * np.clip(fbm(x, z, 9, 3, .55, 406), 0, 1)
     # Step: a wall of layers towards the valley, ledges in it, a long back outwards.
     tall = 4.6 + 2.2 * fbm(x, z, 38, 3, .5, 407)
     face = np.clip((d + 2.9 + side * 1.2) / 3.7, 0, 1); ledge = face * 2.6; i = np.floor(ledge); f = ledge - i
@@ -65,6 +69,9 @@ def end(x, z, h):
     step = tall * face * (1 - smooth(4, 24, d)) + .5 * smooth(-9, -2, d) * (1 - face)
     keep = 1 - smooth(243, 252, np.maximum(np.abs(x), np.abs(z)))
     return h + gaussian_filter(((1 - kind) * gully + kind * step) * keep, .6)       # a point every half metre holds no sharper edge
+
+
+tall_at_ = np.zeros((512, 512)); tall_at_[192:320, 192:320] = delta.reshape(128, 64, 128, 64).max((1, 3))
 
 
 def shape():
@@ -75,15 +82,19 @@ def shape():
     # What the middle has and B had not: the lower ribs and the swell of a few metres.
     less = ribs(tt + wobble * .8 + 3, 3.4, 52, .22, .75) * smooth(-.2, .25, fbm(along, tt * 3, 5, 4, .6, 45))
     more = less * (.25 + .75 * rocky) * .30 + (.62 + .45 * rocky) * .085 * fbm(X, Z, 5.5, 3, .5, 111)
-    h = B + more * smooth(62, 67, M) * (1 - smooth(238, 250, M))
+    h, calm, salt, few, scree, apex, rim = places.ground(X, Z, B); own = smooth(66, 76, M); h = B + (h - B) * own; calm = calm * own; salt = salt * own
+    h = h + more * (1 - calm) * smooth(62, 67, M) * (1 - smooth(238, 250, M))
     h = end(X, Z, h)
+    roads, roam = places.ways(np.where(M < 63, B, h), tall_at_); h, near_road = places.drivable(X, Z, h, roads + [np.vstack([roam, roam[:1]])])
+    calm = np.maximum(calm, .9 * (1 - smooth(3, 7, near_road)) * own); big, rocky, less = big * (1 - calm), rocky * (1 - calm), less * (1 - calm)
     smoothA = gaussian_filter(A, .55 / .0625)[::8, ::8]
     inner = B.copy(); inner[384:640, 384:640] = smoothA
     e = smooth(60, 63.5, M)
-    return inner * (1 - e) + h * e, big, rocky, less
+    return inner * (1 - e) + h * e, big, rocky, less, {'salt': salt, 'few': few, 'scree': scree, 'apex': apex, 'rim': rim, 'calm': calm, 'roads': roads, 'roam': roam, 'near_road': near_road}
 
 
-Bn, big, rocky, less = shape()
+Bn, big, rocky, less, spot = shape()
+log('places and roads', [round(float(np.hypot(*np.diff(p_, axis=0).T).sum())) for p_ in spot['roads']], 'roam', round(float(np.hypot(*np.diff(spot['roam'], axis=0).T).sum())))
 Bn = seen('B', Bn)
 
 
@@ -338,6 +349,20 @@ for _ in range(255): SCALE.append(SCALE[-1] * 1.024)
 SCALE = np.array(SCALE)
 KINDS = {'boulder': [0, 1, 2, 3], 'block': [2, 3, 4, 5, 6], 'stone': [4, 5, 6, 7, 8, 9], 'pebble': [6, 7, 8, 9, 10, 11, 12, 13, 14]}
 stones = []                                          # x, z, shape, pose, yaw, size step, how deep
+objects = places.build(Bn, log); solids = {k: places.circles(v_, t_, Bn) for k, (v_, n_, t_) in objects.items()}
+log('solids', {k: len(v_) for k, v_ in solids.items()})
+from scipy.spatial import cKDTree
+road_tree = cKDTree(np.vstack([places.steps(p_, .5) for p_ in spot['roads']])); roam_tree = cKDTree(places.steps(spot['roam'], .5, True))
+solid_all = np.array([c_ for v_ in solids.values() for c_ in v_]); solid_tree = cKDTree(solid_all[:, :2])
+
+
+def free(x, z, r, tall):
+    """May a stone lie here? Not in the salt, not where wheels go, not inside of what stands there."""
+    j, i = int(round((z + 256) * 2)), int(round((x + 256) * 2))
+    if rng.random() > spot['few'][min(j, 1023), min(i, 1023)]: return False
+    if tall > .13 and road_tree.query((x, z))[0] < 2.9 + r: return False
+    if tall > .25 and roam_tree.query((x, z))[0] < 1.6 + r: return False
+    d, k = solid_tree.query((x, z)); return d > solid_all[k, 2] + r * .5
 
 
 @njit(cache=True)
@@ -355,8 +380,10 @@ def put(kind, x, z, tall, sink, shape=None):
     k = shape if shape is not None else KINDS[kind][rng.integers(len(KINDS[kind]))]
     pose = int(rng.choice(4, p=(.3, .35, .25, .1) if kind in ('boulder', 'block') else (.2, .3, .3, .2)))
     lo, hi, wide = sizes[k * 4 + pose]
+    if tall > .5: sink = min(sink + .12, .5)         # large ones have settled
     n = int(np.clip(np.round(np.log(tall / ((hi - lo) * (1 - sink)) / .015) / np.log(1.024)), 0, 255)); S = SCALE[n]; r = wide * S
     if max(abs(x), abs(z)) - r < 62.1: return 0      # the middle has its own
+    if not free(x, z, r, tall): return 0
     here_ = tri_at(G, x, z); a = np.arange(0, 6.28, .785)
     round_ = [tri_at(G, x + r * .75 * math.cos(b), z + r * .75 * math.sin(b)) for b in a]; lowest = min(round_)
     if r > .06 and max(round_) - lowest > r * 1.2: return 0           # nothing stays lying on a wall
@@ -366,7 +393,6 @@ def put(kind, x, z, tall, sink, shape=None):
     return r
 
 
-from scipy.spatial import cKDTree
 size_of = np.array([r['size'] for r in meta['rocks']])
 tall_of = lambda o: size_of[o['k']][1] * o['s'] * .68
 # The large ones that were there: sand has drifted against them.
@@ -392,12 +418,32 @@ for px, pz, r, tall in large:                        # what has broken off lies 
     for _ in range(rng.poisson(6 if tall > .8 else 3)):
         a, d = rng.uniform(0, 6.283), r * (.8 + rng.exponential(.7)); s_ = min(tall * rng.uniform(.06, .32), .4)
         if s_ > .025: put('stone' if s_ > .07 else 'pebble', px + math.cos(a) * d, pz + math.sin(a) * d, s_, rng.uniform(.15, .4))
+# What belongs to the places: the fallen cliff's boulders, the largest rolled furthest; what the crater threw out; the river's gravel; rubble at every foot.
+def strew(w, n, kind, size, sink=(.2, .45)):
+    c = np.cumsum((w * (M > 66) * (M < 246)).ravel()); c /= c[-1]
+    return sum(put(kind, X.ravel()[i] + rng.uniform(-.25, .25), Z.ravel()[i] + rng.uniform(-.25, .25), size(), rng.uniform(*sink)) > 0 for i in np.searchsorted(c, rng.random(n)))
+ax, az, peak = spot['apex']; d_ = np.hypot(X - ax, Z - az); down = spot['scree'] * (Bn < peak + .5)
+counts = [strew(np.exp(-((d_ - 15) / 8) ** 2) * (Bn < peak - 1.5), 26, 'boulder', lambda: .9 + 1.5 * rng.random() ** 2), strew(np.exp(-((d_ - 10) / 8) ** 2) * (Bn < peak), 80, 'boulder', lambda: .45 + .45 * rng.random()),
+          strew(down, 1500, 'block', lambda: .18 + .4 * rng.random() ** 1.5), strew(down, 3600, 'stone', lambda: .06 + .13 * rng.random() ** 1.5),
+          strew(np.exp(-((spot['rim'] - 1.25) / .3) ** 2), 80, 'boulder', lambda: .5 + 1.0 * rng.random() ** 2.5), strew(np.exp(-((spot['rim'] - 1.3) / .45) ** 2), 900, 'block', lambda: .16 + .35 * rng.random() ** 2)]
+bed = land.distance(X, Z, land.curve(np.array(places.RIVER, float)))[0]; spot['few'] = np.where(bed < 9, 1., spot['few'])
+counts += [strew((bed < 5.5) * (.15 + np.clip(fbm(X, Z, 7, 3, .55, 551), 0, 1)), 5200, 'pebble', lambda: .03 + .06 * rng.random()), strew((bed < 6) * (.1 + np.clip(fbm(X, Z, 9, 3, .55, 552), 0, 1)), 1500, 'stone', lambda: .08 + .14 * rng.random() ** 2), strew(np.exp(-((bed - 6) / 2.5) ** 2), 60, 'boulder', lambda: .5 + .9 * rng.random() ** 2)]
+for name in ('rock arch', 'balanced rock', 'standing stones'):
+    c_ = np.array(solids[name]); d_ = (cKDTree(c_[:, :2]).query(np.stack([X.ravel(), Z.ravel()], 1), workers=-1)[0]).reshape(X.shape); w_ = np.exp(-np.maximum(d_ - 1, 0) / 2.4)
+    counts += [strew(w_, 420, 'block', lambda: .15 + .5 * rng.random() ** 2), strew(w_, 1500, 'stone', lambda: .05 + .12 * rng.random() ** 1.5), strew(w_, 26, 'boulder', lambda: .5 + 1.1 * rng.random() ** 2)]
+log('stones of the places', counts)
 # Rubble along the end of the land: in the gullies and under the steps.
-t2 = np.arange(-250, 250, .5); x, z = np.meshgrid(t2, t2); e = outline(x, z) - 221
+t2 = np.arange(-250, 250, .5); x, z = np.meshgrid(t2, t2); e = outline(x, z) - 221 - 4.5 * (1 - rocky_end(x, z))      # in a gully it lies under the far bank
 w = np.exp(-((e + 1) / 5.5) ** 2) * (.25 + smooth(-.1, .5, fbm(x, z, 14, 3, .55, 411))) * (np.maximum(np.abs(x), np.abs(z)) < 246); c = np.cumsum(w.ravel()); c /= c[-1]
 for n, kind, f in ((420, 'boulder', lambda: .55 + 1.7 * rng.random() ** 2.2), (2600, 'block', lambda: .2 + .4 * rng.random() ** 1.5), (5200, 'stone', lambda: .07 + .16 * rng.random() ** 2)):
     for i in np.searchsorted(c, rng.random(n)): put(kind, x.ravel()[i] + rng.uniform(-.25, .25), z.ravel()[i] + rng.uniform(-.25, .25), f(), rng.uniform(.2, .45))
+# `free` asks the circle whose middle is nearest, and a larger one beside it can reach further: what lies in such a one is left out here, at
+# the end, so that every other stone keeps its place. (The land in public/world was baked before this: 660 of its 85330 stones still reach into
+# the foot of a place, where they look like blocks that lean on it. The next bake leaves them out and moves no other.)
 stones = np.array(stones)
+reach_ = np.array([sizes[int(a) * 4 + int(b)][2] * SCALE[int(c_)] for a, b, c_ in stones[:, [2, 3, 5]]])
+clear_ = np.array([(np.hypot(solid_all[:, 0] - a, solid_all[:, 1] - b) - solid_all[:, 2]).min() > r_ * .5 for a, b, r_ in zip(stones[:, 0], stones[:, 1], reach_)])
+log('left out, inside of what stands there', int((~clear_).sum())); stones = stones[clear_]
 cell = (np.floor(stones[:, 1] / 8 + 32) * PIECES + np.floor(stones[:, 0] / 8 + 32)).astype(int)
 stones = stones[np.lexsort((-stones[:, 5], cell))]; cell = np.sort(cell)
 sz, sx = np.divmod(cell, PIECES)
@@ -411,6 +457,10 @@ log('stones', len(stones), 'with the pieces', fitted, 'over .3 m', int((tall > .
 
 # ---------- writing the heights ----------
 blob2, info2 = b'', {'version': 2, 'half': HALF, 'grids': [], 'dip': info['dip']}
+two = lambda p_: [[round(float(a), 2), round(float(b), 2)] for a, b in p_]
+info2['places'] = [{'name': n_, 'x': x_, 'z': z_, 'r': r_} for n_, x_, z_, r_ in places.PLACES]
+info2['solids'] = [list(c_) for v_ in solids.values() for c_ in v_]
+info2['roads'] = [two(places.steps(p_, 4)) for p_ in spot['roads']]; info2['roam'] = two(places.steps(spot['roam'], 6, True))
 def add(b):
     global blob2
     at = len(blob2); blob2 += b + bytes(-len(b) % 4); return at
@@ -428,7 +478,6 @@ info2['stones'] = {'count': len(stones), 'cells': PIECES, 'per': add(np.bincount
                    'poses': [[round(c_, 6) for c_ in p] for p in POSES], 'wide': WIDE, 'step': .002, 'low': -.8,
                    'tops': [{'n': v_.shape[0], 'at': add(b_), 'bytes': len(b_), 'reach': round(s_[2], 4)} for v_, b_, s_ in zip(tables, b, sizes)]}
 for k in ('path', 'starts', 'sun'): info2[k] = info[k]
-info2['places'] = json.loads((here / 'places.json').read_text())
 (out / 'top.bin').write_bytes(blob2); json.dump(info2, open(out / 'top.json', 'w'))
 old[kept].tofile(out / 'placed.bin')
 for d in (1, 2): np.fromfile(first / f'day{d}_stones.bin', np.uint8).reshape(-1, 2)[kept].tofile(out / f'day{d}_stones.bin')
@@ -464,10 +513,16 @@ for st in stones:
     cover_with(T, tri_at(G, st[0], st[1]) + S * (deep / 255 * 1.8 - 1.3), st[0], st[1], S, turn[yaw][0], turn[yaw][1], tb.astype(np.float64), tb.shape[0], sizes[k * 4 + pose][2] * S)
 T[3072:5120, 3072:5120] += delta[::4, ::4]
 picture(T[::4, ::4], .25, 'far_land.jpg')
+for name, x_, z_, r_ in places.PLACES: i, j = int((x_ + 256) * 16), int((z_ + 256) * 16); picture(T[max(j - 640, 0):j + 640, max(i - 640, 0):i + 640], 1 / 16, f"far_{name.replace(' ', '_')}.jpg")
+plan = Image.open(shots / 'far_land.jpg').convert('RGB'); pen = ImageDraw.Draw(plan)
+for p_, c_ in [(p_, (255, 80, 40)) for p_ in spot['roads']] + [(np.vstack([spot['roam'], spot['roam'][:1]]), (60, 160, 255))]: pen.line([((a + 256) * 4, (b + 256) * 4) for a, b in p_], fill=c_, width=5)
+for v_ in solids.values():
+    for x_, z_, r_ in v_: pen.ellipse([((x_ - r_) + 256) * 4, ((z_ - r_) + 256) * 4, ((x_ + r_) + 256) * 4, ((z_ + r_) + 256) * 4], outline=(255, 230, 0))
+plan.save(shots / 'far_plan.jpg', quality=88)
 for name, (cx, cz) in {'far_seam': (64, 10), 'far_out': (-150, -60), 'far_end': (215, 40), 'far_mid': (-20, 20)}.items():
     i, j = int((cx + 256) * 16), int((cz + 256) * 16); picture(T[max(j - 512, 0):j + 512, max(i - 512, 0):i + 512], 1 / 16, name + '.jpg')
 log('stones laid into the land')
-if quick: sys.exit()
+if quick: places.store(here / 'cache', objects, {k_: np.ones((len(o_[0]), 4)) for k_, o_ in objects.items()}); sys.exit()
 
 
 # ---------- light ----------
@@ -534,8 +589,9 @@ own = {'B': G[::8, ::8].copy(), 'C': Cn.astype(np.float32), 'D': Dn.astype(np.fl
 far_sun = [[], [], []]; far_open = []
 for k, cell_, f, reach_, scale in (('B', .5, .5, 2600., 1.75), ('C', 2., 2., 5200., 1.75), ('D', 8., 8., 6000., 1.7)):
     ground_only = G if k == 'B' else T               # stones out there take their sun and sky from B alone, so B is baked without them: none stands in its own shade
-    for d, S in enumerate(SUNS): far_sun[d].append(gray(sunny(1024, cell_, S, ground_only, Cf, Df, f, reach_ * (2 if d else 1), own[k], .012 + .3 * cell_, -1, 1e9)))
-    far_open.append(gray(openness(1024, cell_, ground_only, Cf, Df, f, scale, own[k], -1, 1e9))); log('light', k)
+    points = [v_.astype(np.float32) for v_ in (X, own['B'], Z)] if k == 'B' else None; less_ = lambda v_, S=None: v_ if k != 'B' else v_ * (1 - places.shadows(objects, points, S))
+    for d, S in enumerate(SUNS): far_sun[d].append(gray(less_(sunny(1024, cell_, S, ground_only, Cf, Df, f, reach_ * (2 if d else 1), own[k], .012 + .3 * cell_, -1, 1e9), S)))
+    far_open.append(gray(less_(openness(1024, cell_, ground_only, Cf, Df, f, scale, own[k], -1, 1e9)))); log('light', k)
 Image.fromarray(np.vstack([v_ for p in zip(far_sun[0], far_open) for v_ in p])).save(out / 'light_far.webp', quality=86, method=5)
 for d in (1, 2): Image.fromarray(np.vstack(far_sun[d])).save(out / f'day{d}_far.webp', quality=86, method=5)
 
@@ -549,14 +605,26 @@ def squares(a, quality):
     return np.array([len(p) for p in parts], '<u4').tobytes() + b''.join(parts)
 
 
-fine_own = G[::2, ::2].copy()
+fine_own = G[::2, ::2].copy(); n_ = (np.arange(4096, dtype=np.float32) - 2048) / 8; points = [np.broadcast_to(n_, (4096, 4096)), fine_own, np.broadcast_to(n_[:, None], (4096, 4096))]
 for d, S in enumerate(SUNS):
-    v_ = gray(sunny(4096, .125, S, T, Cf, Df, .1, 1800. * (2 if d else 1), fine_own, .05, 57, 251)); (out / f'land_sun{d}.bin').write_bytes(squares(v_, 80))
+    v_ = gray((1 - places.shadows(objects, points, S)) * sunny(4096, .125, S, T, Cf, Df, .1, 1800. * (2 if d else 1), fine_own, .05, 57, 251)); (out / f'land_sun{d}.bin').write_bytes(squares(v_, 80))
     if d == 0: Image.fromarray(v_[1536 + 512:1536 + 1536, 2560 - 256:2560 + 768]).save(shots / 'far_sun.jpg', quality=90)
     log('fine light', d, (out / f'land_sun{d}.bin').stat().st_size, 'mean', round(float(v_.mean()) / 255, 3))
-v_ = gray(openness(4096, .125, T, Cf, Df, .1, 1.62, fine_own, 57, 251)); (out / 'land_open.bin').write_bytes(squares(v_, 80))
+v_ = gray((1 - places.shadows(objects, points)) * openness(4096, .125, T, Cf, Df, .1, 1.62, fine_own, 57, 251)); (out / 'land_open.bin').write_bytes(squares(v_, 80))
 Image.fromarray(v_[1536 + 512:1536 + 1536, 2560 - 256:2560 + 768]).save(shots / 'far_open.jpg', quality=90)
 log('fine open sky', (out / 'land_open.bin').stat().st_size)
+
+
+@njit(cache=True, parallel=True)
+def sun_at(x, y, z, S, T, C, D):
+    out_ = np.empty(x.shape[0], np.float32)
+    for n in prange(x.shape[0]): out_[n] = sunlit(x[n], y[n], z[n], S[0], S[1], S[2], T, C, D, 2.5, 3600., .15)
+    return out_
+
+
+# The shapes of the places take their light from the same sun, behind the same hills.
+lights = {k_: places.lit(*o_, SUNS, lambda x, y, z, S: sun_at(x, y, z, S, G, Cf, Df)) for k_, o_ in objects.items()}
+places.store(here / 'cache', objects, lights); log('light of the places')
 
 
 # ---------- what lies on the ground, see bake.py ----------
@@ -569,11 +637,16 @@ def cover(k, h, cell_):
     _, w_ = land.across(x, z)
     crust = smooth(.12, .5, fbm(x, z, 75, 3, .5, 302)) * smooth(-.1, .25, hollow * 3 + .3 * fbm(x, z, 9, 3, .5, 303)) * (1 - smooth(.12, .3, slope)) * (1 - smooth(200, 480, np.abs(w_)))
     if k != 'B': crust = land.blades(x, z)[1]; bare = np.maximum(bare, crust)
+    if k == 'B':                                     # over .65 the page draws salt
+        crust = np.maximum(np.minimum(crust, .58), spot['salt']); sand = np.maximum(sand * (1 - .8 * spot['salt']), .8 * (bed < 6) * smooth(-.25, .2, patch + .3 * fbm(x, z, 5, 3, .5, 304))); bare = bare * (1 - spot['salt'])
     return np.stack([gray(gaussian_filter(v_, .7)) for v_ in (sand, bare, crust)], -1)
 
 
 Image.fromarray(np.vstack([cover('B', Bn, .5), cover('C', Cn, 2.), cover('D', Dn, 8.)])).save(out / 'cover_far.webp', quality=80, method=5)
 Image.open(first / 'cover.webp').convert('RGB').crop((0, 0, 1024, 1024)).save(out / 'cover_near.webp', lossless=True, exact=True, method=6)
 (out / 'cover.webp').unlink(missing_ok=True)
+# Which ground this light belongs to: a test holds it against the files, so no old one lies among them.
+mark_ = lambda b: hashlib.sha1(b).hexdigest()
+json.dump({'top.bin': mark_(blob2), **{f.name: mark_(f.read_bytes()) for f in sorted(out.glob('land_*.bin')) + sorted(out.glob('*_far.webp')) if f.name != 'land_places.bin'}}, open(here / 'baked.json', 'w'), indent=1)
 log('done')
 for f in sorted(out.iterdir()): print(f.name, f.stat().st_size)

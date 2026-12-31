@@ -47,6 +47,7 @@ export class Game {
   async prepare(wave) { const s = this.valley.species.filter(s => s.wave === wave), jobs = s.map(k => this.body(k)); for (const k of s) if (k.young) jobs.push(this.body(k, true)); await Promise.all(jobs) }
   born(kind, at, {young = false, herd, id = this.freeId()} = {}) {
     const g = this.grown.get(this.keyOf(kind, young))?.ready; if (!g) return null
+    if (herd) this.solid.free?.(at, 1 + (g.plan.gap * (g.plan.pairs - 1) + g.plan.front + g.plan.rear) * .5)
     const n = seeded(this.valley.number * 4099 + id * 31).int(1, 1e6), plan = {...g.plan, seed: g.plan.seed + n, skin: {...g.plan.skin, seed: g.plan.skin.seed + n % 997}}
     const a = new Creature(Object.assign(g, {}), {ground: this.ground, scene: this.scene, place: at, skin: this.make.skin({plan, twin: g.base})}); a.wear.keep = true; a.walker.random = seeded(n); a.onStep = (c, e) => this.hear(c, e); if (kind.veiled) this.heat?.veil(a)
     if (!herd) { a.id = id; return a } const m = herd.add(a, young); m.id = id; m.onCall = (mind, what) => this.cry(mind, what); m.onHit = () => m.you?.who ? this.net?.hit(m.you.who, m) : this.struck(m); this.minds.push(m); return m
@@ -214,7 +215,7 @@ export class Game {
   getIn() { const b = this.beside(); if (!b || this.finds.near) return; this.boarded = true; this.seat = b; this.head.yaw = 0; this.head.pitch = -.04; this.chase = false; this.glide(); this.tool.click?.(); this.say(b.place ? 'You ride along.' : `${this.hud?.touch ? 'The left thumb drives.' : 'W A S D drive, Shift gives all it has, Space brakes, L lamps, V looks from behind, E climbs out.'} The cabin keeps the storm out.`, 7, 'drive' + b.place) }
   getOut(force = false) {
     const r = this.rides[this.seat.ride]; if (!force && Math.abs(r.speed) > 3) { if (this.seat.place) this.say('Climb out when it is slower.', 3); else this.leaving = true; return } this.leaving = false
-    const {out} = r.seat(this.seat.place), yaw = this.player.yaw; this.seat = null; this.glide(); r.leave?.(); this.player.place({x: out.x, z: out.z, heading: yaw}, clamp(this.head.pitch, -.5, .5)); this.boarded = true; if (this.self) { this.self.remove(); this.self = null } this.tool.click?.()
+    const {out} = r.seat(this.seat.place), yaw = this.player.yaw; this.seat = null; this.glide(); r.leave?.(); this.solid.free?.(out, .35); this.player.place({x: out.x, z: out.z, heading: yaw}, clamp(this.head.pitch, -.5, .5)); this.boarded = true; if (this.self) { this.self.remove(); this.self = null } this.tool.click?.()
   }
   // The eye goes over to its new place instead of being there at once.
   glide() { this.from2 = {p: this.camera.position.clone(), q: this.camera.quaternion.clone(), t: 0} }

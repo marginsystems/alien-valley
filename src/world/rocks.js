@@ -2,7 +2,8 @@
 // so a change of level is smaller than a pixel, and the two levels mix pixel by pixel on the way. One draw per shape and level.
 // The fourth level comes from tools/world/farther.mjs.
 // Into the shadow map a stone goes twice, once for each window (sun.js): the near one gets only stones whose shadow it can show, the
-// wide one takes each as coarse as a dot of its map is large, and leaves out what is smaller than a dot.
+// wide one takes each as coarse as a dot of its map is large, and leaves out what is smaller than a dot. Far from the eye both take
+// coarser ones, whose error is smaller on screen than that of the stones themselves.
 import * as THREE from 'three';
 import { CONTACT } from './contact.js';
 import { HAZE, NOISE, SKY } from './glsl.js';
@@ -156,7 +157,7 @@ export async function loadRocks(at, uniforms, look, ground, tight) {
   group.name = 'rocks';
   const total = new Uint32Array(meta.rocks.length);
   for (let i = 0; i < count; i++) total[K[i]]++;
-  const lists = [], casts = [];                      // casts, for each shape: near 0 and 1, wide 0 to 3
+  const lists = [], casts = [];                      // casts, for each shape: near 0 to 3, wide 0 to 3
   meta.rocks.forEach((rock, k) => {
     rock.lods.forEach((l, level) => {
       const part = (T, n, o) => new T(geo, o, n);
@@ -181,14 +182,14 @@ export async function loadRocks(at, uniforms, look, ground, tight) {
       list.mesh.receiveShadow = true;
       list.mesh.renderOrder = -1;                    // rocks hide ground, so they go first
       lists.push(list);
-      for (const near of level < 2 ? [true, false] : [false]) {
+      for (const near of [true, false]) {
         const cast = make(true);
         cast.mesh.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
         cast.mesh.castShadow = true;
         cast.mesh.customDepthMaterial = depth;
         cast.mesh.onBeforeShadow = (r, o, view, window) => { cast.geometry.instanceCount = (window === tight) === near ? cast.count : 0; };
         cast.mesh.onAfterShadow = () => { cast.geometry.instanceCount = 0; };
-        casts[k * 6 + level + (near ? 0 : 2)] = cast;
+        casts[k * 8 + level + (near ? 0 : 4)] = cast;
       }
     });
   });
@@ -238,10 +239,10 @@ export async function loadRocks(at, uniforms, look, ground, tight) {
         if (!casting) continue;
         const ax = x - focus.x, az = z - focus.z, along = ax * sun.x + az * sun.z;
         if (along > -reach - r && along < far + r && Math.abs(ax * sun.z - az * sun.x) < reach + r) {
-          const fine = lods[1].error * S[i] * px < wrong * 1.7 ? 1 : 0;
-          if (!apart || (Math.abs(x * right.x + z * right.z - close.a) < close.half + r && Math.abs(x * up.x + y * up.y + z * up.z - close.b) < close.half + r)) { const l = casts[k * 6 + fine]; l.id.array[l.count++] = i; }
+          const fine = lods[1].error * S[i] * px < wrong * 1.7 ? 1 : 0, small = apart ? wrong * .8 / px / S[i] : 0;
+          if (!apart || (Math.abs(x * right.x + z * right.z - close.a) < close.half + r && Math.abs(x * up.x + y * up.y + z * up.z - close.b) < close.half + r)) { const l = casts[k * 8 + (lods[3].error < small ? 3 : lods[2].error < small ? 2 : fine)]; l.id.array[l.count++] = i; }
           if (r > grain * 1.2) {
-            const off = grain * .6 / S[i], l = casts[k * 6 + 2 + (lods[3].error < off ? 3 : lods[2].error < off ? 2 : lods[1].error < off ? 1 : fine)];
+            const off = Math.max(grain * .6 / S[i], small), l = casts[k * 8 + 4 + (lods[3].error < off ? 3 : lods[2].error < off ? 2 : lods[1].error < off ? 1 : fine)];
             l.id.array[l.count++] = i;
           }
         }

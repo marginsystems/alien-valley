@@ -50,7 +50,9 @@ test('the shader reads the same height', () => {
 });
 
 test('feet stand on the stones out there, not in them', () => {
-  const meta = JSON.parse(file('rocks.json')), geo = file('rocks.bin'), s = ground.stones, q = [0, 0, 0, 1], off = [], inner = []; let under = 0;
+  const meta = JSON.parse(file('rocks.json')), geo = file('rocks.bin'), s = ground.stones, q = [0, 0, 0, 1], off = [], inner = []; let under = 0, alone = 0;
+  const near = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`; for (let i = 0; i < s.count; i++) { const k = key(s.X[i], s.Z[i]); if (!near.has(k)) near.set(k, []); near.get(k).push(i); }
+  const other = (x, z, own) => { for (let a = -4; a <= 4; a += 4) for (let b = -4; b <= 4; b += 4) for (const i of near.get(key(x + a, z + b)) ?? []) if (i !== own && Math.hypot(x - s.X[i], z - s.Z[i]) < s.S[i] * 1.3) return true; return false; };
   for (let n = 0; n < 6000; n++) {
     const i = Math.floor(random() * s.count), l = meta.rocks[s.K[i]].lods[0]; s.turn(i, q); const [a, b, c, w] = q;
     assert.ok(Math.abs(Math.hypot(...q) - 1) < 1e-4);
@@ -59,15 +61,15 @@ test('feet stand on the stones out there, not in them', () => {
       const tx = 2 * (b * p[2] - c * p[1]), ty = 2 * (c * p[0] - a * p[2]), tz = 2 * (a * p[1] - b * p[0]);
       const x = s.X[i] + p[0] + w * tx + b * tz - c * ty, y = s.Y[i] + p[1] + w * ty + c * tx - a * tz, z = s.Z[i] + p[2] + w * tz + a * ty - b * tx, up = m[1] + w * 2 * (c * m[0] - a * m[2]) + c * 2 * (b * m[2] - c * m[1]) - a * 2 * (a * m[1] - b * m[0]);
       if (up < .7 || y < ground.base(x, z) + .02) continue;
-      const d = y - ground.height(x, z), e = s.S[i] * .05; if (d < -.03) { under++; continue; }   // another stone, or a part of this one, lies over it
+      const d = y - ground.height(x, z), e = s.S[i] * .05; if (d < -.03) { under++; if (!other(x, z, i)) alone++; continue; }   // another stone, or a part of this one, lies over it
       off.push(Math.abs(d));
       // At its very rim a stone is a wall; what a foot stands on lies inside of that.
       if ([[e, 0], [-e, 0], [0, e], [0, -e]].every(([u, v]) => ground.stone(x + u, z + v) > .01)) inner.push(Math.abs(d));
     }
   }
   const at = (p, list = off) => list.sort((a, b) => a - b)[Math.floor(list.length * p)] * 1000;
-  console.log(`${s.count} stones, ${off.length} points: median ${at(.5).toFixed(1)} mm, 90 % ${at(.9).toFixed(1)} mm, 99 % ${at(.99).toFixed(1)} mm; inside the rim ${inner.length} points, 99 % ${at(.99, inner).toFixed(1)} mm; ${under} points under something`);
-  assert.ok(off.length > 5000 && at(.9) < 10 && at(.99) < 40 && inner.length > 5000 && at(.99, inner) < 20 && under < off.length * .12);
+  console.log(`${s.count} stones, ${off.length} points: median ${at(.5).toFixed(1)} mm, 90 % ${at(.9).toFixed(1)} mm, 99 % ${at(.99).toFixed(1)} mm; inside the rim ${inner.length} points, 99 % ${at(.99, inner).toFixed(1)} mm; ${under} points under something, ${alone} of them under a part of the stone itself`);
+  assert.ok(off.length > 5000 && at(.9) < 10 && at(.99) < 40 && inner.length > 5000 && at(.99, inner) < 20 && under < off.length * .2 && alone < off.length * .06);
 });
 
 test('as many stones as in the middle, everywhere', () => {

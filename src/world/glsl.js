@@ -118,7 +118,7 @@ uniform highp sampler2DArray uCover;
 uniform sampler2D uLandFine;
 uniform float uFineIn;                               // 0..1, how much of it is there
 uniform float uFineAt;                               // half a texel of the fine map, which is 2048 or 4096 across
-struct Land { vec3 normal; float sun; float open; vec3 cover; };
+struct Land { vec3 normal; float sun; float open; vec3 cover; float salt; };
 vec2 leanOf(vec2 raw) { vec2 n = (raw * 255. - 128.) / 127.; return n / sqrt(max(1. - dot(n, n), .02)); }
 // Lean and cover that one piece of the middle brings along.
 void bring(ivec2 c, float share, vec2 p, vec2 dx, vec2 dy, inout vec2 lean, inout vec3 cover) {
@@ -129,7 +129,7 @@ void bring(ivec2 c, float share, vec2 p, vec2 dx, vec2 dy, inout vec2 lean, inou
 Land landAt(vec2 p, vec2 dx, vec2 dy) {
   float m = max(abs(p.x), abs(p.y));
   float a = 1. - smoothstep(60., 62.5, m), b = 1. - smoothstep(225., 250., m), c = 1. - smoothstep(880., 1000., m);
-  vec4 v = vec4(0.); vec3 k = vec3(0.);
+  vec4 v = vec4(0.); vec3 k = vec3(0.); float salt = 0.;
   if (a > 0.) {
     v += a * textureGrad(uLandNear, p / 128. + .5 + .5 / 2048., dx / 128., dy / 128.);
     k += a * textureGrad(uCoverNear, p / 128. + .5 + .5 / 1024., dx / 128., dy / 128.).rgb;
@@ -153,7 +153,8 @@ Land landAt(vec2 p, vec2 dx, vec2 dy) {
       w.zw = mix(w.zw, fine, uFineIn * (1. - smoothstep(240., 250., m)));
     }
     v += (1. - a) * b * w;
-    k += (1. - a) * b * vec3(clamp(near.r + (wide.r - .35) * .6, 0., 1.), max(near.g, wide.g), wide.b);
+    salt = (1. - a) * b * smoothstep(.66, .90, wide.b);     // that high it is no crust any more
+    k += (1. - a) * b * vec3(clamp(near.r + (wide.r - .35) * .6, 0., 1.), max(near.g, wide.g) * (1. - salt), min(wide.b, .6));
   }
   if (b < 1. && c > 0.) {
     vec3 q = vec3(p / 2048. + .5 + .5 / 1024., 1.);
@@ -166,7 +167,7 @@ Land landAt(vec2 p, vec2 dx, vec2 dy) {
     k += (1. - c) * textureGrad(uCover, q, dx / 8192., dy / 8192.).rgb;
   }
   vec2 n = (v.xy * 255. - 128.) / 127.;
-  return Land(normalize(vec3(n.x, sqrt(max(1. - dot(n, n), .02)), n.y)), v.z, v.w, k);
+  return Land(normalize(vec3(n.x, sqrt(max(1. - dot(n, n), .02)), n.y)), v.z, v.w, k, salt);
 }
 `;
 // The same for pebbles and dust, in a vertex shader: raw light and cover at a point.

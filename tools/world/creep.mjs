@@ -1,6 +1,6 @@
 // Does anything pop while the camera travels through the valley? Eight metres, four centimetres a picture (a walk at
 // 2.4 m/s and 60 pictures a second). On a real graphics card:
-//   mergestorm run --size nvidia -- "node tools/world/creep.mjs q=2 w=960 h=540 [names of ways]"
+//   mergestorm run --size nvidia -- "node tools/world/creep.mjs q=2 w=960 h=540 [reach=24, as the game has it] [names of ways]"
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -23,8 +23,14 @@ const ways = {
   // The same land as slowly as the middle above, so that the numbers compare.
   wide: { from: [-150, 4, -40], to: [-142, 4, -41], look: [-130, 1, -60] },
   wide_eye: { from: [120, 1.7, 60], to: [128, 1.7, 61], look: [150, 1, 70] },
+  // Past what stands in the wide land, towards it, so that its levels change.
+  arch: { from: [16, 1.7, -112], to: [18, 1.7, -120], look: [30, 5, -148] },
+  pillars: { from: [-120, 4, -14], to: [-128, 4, -13], look: [-152, 4, -10] },
+  bones: { from: [-94, 1.7, 148], to: [-100, 1.7, 153], look: [-116, 2, 164] },
+  fall: { from: [134, 4, -84], to: [141, 4, -80], look: [164, 2, -62] },
   seam: { from: [30, 4, 8], to: [76, 4, 14], look: [50, 1, 12], follow: true },
 };
+for (const way of Object.values(ways)) way.reach = option('reach', 2);
 // show=high:2-5 saves those pictures of a way into shots/ instead, to look at a jump.
 const only = process.argv.slice(2).filter(a => !a.includes('='));
 const show = process.argv.find(a => a.startsWith('show='))?.slice(5).split(/[:-]/);

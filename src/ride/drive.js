@@ -9,6 +9,7 @@ export const STEP = 1 / 120
 const G = 9.81, N = UNITS.length, clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v
 const LONG = 2 * WHEEL.z * K, BEND = (Math.tan(STEER.front) - Math.tan(STEER.rear)) / LONG
 const IP = 11.6, IR = 4.4, STIFF = 5.2, W = Math.sqrt(G * STIFF)  // inertia over mass, spring, its own beat (about 1.1 times a second)
+const WIDE = (WHEEL.x + WHEEL.half) * K, NOSE = HULL.front * K, TAIL = HULL.back * K
 // Where the outline of a tyre is sampled: along it, and how much lower the tread is there.
 const RIM = [-.92, -.70, -.46, -.23, 0, .23, .46, .70, .92].map(s => [s * TYRE * K, (1 - Math.sqrt(1 - s * s)) * TYRE * K])
 const SHOE = [[-1.22, .16], [-.86, 0], [-.43, 0], [0, 0], [.43, 0], [.86, 0], [1.22, .16]].map(([z, d]) => [z * K, d * K])
@@ -104,6 +105,12 @@ export class Drive {
     for (const [x, z] of [[-.42, 6.62], [.42, 6.62], [-.42, -6.62], [.42, -6.62]]) { this.world(x * K, -2.4 * K, z * K); ask(x * K, z * K, this.wy, .14) }
     // The bumpers, high over the ground.
     for (const [x, z] of [[-1.6, HULL.front], [0, HULL.front], [1.6, HULL.front], [-1.6, HULL.back], [0, HULL.back], [1.6, HULL.back]]) { this.world(x * K, HULL.floor * K, z * K); ask(x * K, z * K, this.wy, .05) }
+    // What stands in the land and is no height, like the feet of the arch: circles, against the outline seen from above.
+    if ((g.room?.(s[S.x], s[S.z]) ?? 20) < 7) for (const o of g.solids) {
+      const dx = o.x - s[S.x], dz = o.z - s[S.z]; if (dx * dx + dz * dz > (o.r + 7) ** 2) continue
+      const lx = dx * cy - dz * sy, lz = dx * sy + dz * cy, px = clamp(lx, -WIDE, WIDE), pz = clamp(lz, TAIL, NOSE), ex = px - lx, ez = pz - lz, d = Math.hypot(ex, ez); if (d >= o.r) continue
+      const nx = d > 1e-4 ? ex / d : lx > 0 ? -1 : 1, nz = d > 1e-4 ? ez / d : 0; this.shove(s[S.x] + px * cy + pz * sy, s[S.z] - px * sy + pz * cy, nx * cy + nz * sy, nz * cy - nx * sy, Math.min(.05, o.r - d)); hard = 1
+    }
     // The end of the world is a slope nobody gets up.
     const far = (g.half ?? 60) - 3; for (const [x, z] of [[WHEEL.x + .6, HULL.front], [-WHEEL.x - .6, HULL.front], [WHEEL.x + .6, HULL.back], [-WHEEL.x - .6, HULL.back]]) { const a = s[S.x] + (x * cy + z * sy) * K, b = s[S.z] + (-x * sy + z * cy) * K; if (Math.abs(a) > far) this.shove(a, b, -Math.sign(a), 0, Math.min(.05, Math.abs(a) - far)), hard = 1; if (Math.abs(b) > far) this.shove(a, b, 0, -Math.sign(b), Math.min(.05, Math.abs(b) - far)), hard = 1 }
     this.blocked += (hard - this.blocked) * .1
@@ -111,6 +118,10 @@ export class Drive {
   // Free way ahead, up to `far` metres: tyres and differential against what is too high for them.
   ahead(dir, far) {
     const s = this.now, g = this.ground, cy = Math.cos(s[S.yaw]), sy = Math.sin(s[S.yaw]), climb = Math.max(0, this.slopeLong * dir), bend = BEND * s[S.steer] / 2, z0 = (WHEEL.z + TYRE) * K * dir, floor = dir > 0 ? [this.under[0], this.under[1]] : [this.under[6], this.under[7]], mid = (floor[0] + floor[1]) / 2 - TYRE * K
+    if ((g.room?.(s[S.x], s[S.z]) ?? 20) < far + 7) for (const o of g.solids) {
+      const dx = o.x - s[S.x], dz = o.z - s[S.z], z = dx * sy + dz * cy, gap = z * dir - (dir > 0 ? NOSE : -TAIL); if (gap < 0 || gap - o.r > far) continue
+      const side = Math.max(0, Math.abs(dx * cy - dz * sy - bend * z * z) - WIDE); if (side < o.r) far = Math.min(far, Math.max(0, gap - Math.sqrt(o.r * o.r - side * side) - .1))
+    }
     for (let d = .1; d < far; d += .22) for (const [x, low, most] of [[2.95, floor[0] - TYRE * K, .84], [3.9, floor[0] - TYRE * K, .84], [-2.95, floor[1] - TYRE * K, .84], [-3.9, floor[1] - TYRE * K, .84], [0, mid, .92]]) { const z = z0 + d * dir - (x ? 0 : .8 * dir), w = x * K + bend * z * z, a = s[S.x] + w * cy + z * sy, b = s[S.z] - w * sy + z * cy; if (g.height(a, b) - low > most + climb * (d + 1.1) * 1.15) return Math.max(0, d - .12) }
     return far
   }
