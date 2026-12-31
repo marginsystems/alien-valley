@@ -5,6 +5,7 @@ import {sculpt} from './flesh.js'
 import {createRig} from './rig.js'
 import {mould} from './mould.js'
 import {display} from './morphology.js'
+import {lashes} from './lashes.js'
 
 const v = (x, y, z) => new Vector3(x, y, z), SHADE = [.018, .05, .12, .22], SHARE = [.34, .32, .26, .2]
 
@@ -196,12 +197,20 @@ export function assemble(plan, walker) {
   }
 
   display(plan, {walker, ids: rig.ids, out, P, hard, bothSides})
+  lashes(plan, f, rig.ids, out, weight, nb, bothSides)
 
   const eyes = []; for (const o of f.eyes) for (const s of [1, -1]) {
     const c = f.inHead(o.p.x, o.p.y, o.p.z, [0, 0, 0]), l = (q, m) => v(q.x * m, q.y * f.up.y + q.z * f.up.z, q.y * f.dir.y + q.z * f.dir.z)
     eyes.push({centre: v(c[0] * s, c[1], c[2]).multiplyScalar(L), r: o.r, out: l(o.out, s), up: l(o.up, s), axis: l(o.along, s), close: -s * 1.12})
   }
   return {
+    // A compact rest frame for markings. The sockets and nostrils have moved
+    // since the plan was drawn, to sit on the actual surface of this skull.
+    face: {
+      frame: [f.H0.y, f.H0.z, f.up.y, f.up.z],
+      orbits: eyes.filter((_, i) => i % 2 === 0).map(e => [...e.centre.toArray(), e.r].map(v => v / L)),
+      nose: [f.nostril[0], f.nostril[1] - .02, f.nostril[2] - .03]
+    },
     sheets: out.sheets, position: out.position.done(), normal: out.normal.done(), tone: out.tone.done(), part: out.part.done(), grain: out.grain.done(),
     bone: out.bone.done(), weight: out.weight.done(), index: out.index.done(), eyes: eyes.map(e => ({...e, centre: e.centre.toArray(), out: e.out.toArray(), up: e.up.toArray(), axis: e.axis.toArray()}))
   }

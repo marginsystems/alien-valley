@@ -27,6 +27,7 @@ export class Creature {
   constructor(grown, {ground, scene, skin, place}) {
     const {plan} = grown, w = this.wear = wardrobe(grown); w.users++
     this.plan = plan; this.scene = scene; this.skin = skin; this.eyesAt = w.eyes
+    if (grown.body.face) skin.face?.(grown.body.face)
     this.walker = new Walker(plan, ground, place); this.rig = createRig(plan, this.walker, this.eyesAt)
     const bones = this.rig.matrices.map(m => { const b = new T.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; b.matrixWorld = m; return b }), skeleton = new T.Skeleton(bones, w.inverse), stay = new T.Matrix4()
     const mesh = this.mesh = new T.SkinnedMesh(w.looks[0], skin.material); mesh.bind(skeleton, stay); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = plan.name
@@ -59,7 +60,7 @@ export class Creature {
       z.copy(e.out).applyAxisAngle(e.up, w.head.eye); z.z += .12; z.normalize(); x.crossVectors(e.up, z).normalize(); y.crossVectors(z, x)
       o.matrix.multiplyMatrices(head, t.makeBasis(x.multiplyScalar(e.r), y.multiplyScalar(e.r), z.multiplyScalar(e.r)).setPosition(e.centre)); o.matrixWorldNeedsUpdate = true
     })
-    this.skin.update(dt, {jiggle: w.jiggle})
+    this.skin.update(dt, {jiggle: w.jiggle, blink: w.head.blink})
     // Middle of the body, for the camera and the shadow.
     const a = w.spine[0].p, b = w.spine[w.parts].p, c = w.head.base; this.focus.set((a.x + b.x + c.x * .5) / 2.5, (a.y + b.y + c.y * .5) / 2.5 - plan.height * .22, (a.z + b.z + c.z * .5) / 2.5)
   }

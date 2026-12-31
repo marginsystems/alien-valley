@@ -128,12 +128,13 @@ export function display(plan, context) {
     const width = runner ? head.broad : head.snoutWide, span = r.range(.42, .62)
     for (let i = 0; i < count; i++) {
       const f = i / (count - 1), z = runner ? .21 - .09 * f : .82 - .13 * f
-      const y = runner ? .012 - .093 * f : -.04 + .027 * f
+      const y = runner ? .012 - .093 * f : -.042 + .036 * f + .017 * Math.sin(i * 2.4)
       const reach = span * (1 - .43 * f), back = runner ? .67 - .13 * f : .06 + .34 * f
-      const tip = y + (runner ? .18 : .075) - f * .32
+      const tip = y + (runner ? .18 : .08 + .075 * Math.sin(i * 2.9)) - f * .32
       bothSides([P(width * (runner ? .15 : .22), y, z), P(width * (runner ? .49 : .53) + reach * .25, y - .025, z - back * .1),
         P(width * .53 + reach * .82, lerp(y, tip, .54), z - back * .56), P(width * .5 + reach, tip, z - back)],
-      t => L * (.0015 + (runner ? .041 * (.78 + .58 * Math.sin(Math.PI * t)) : .012) * (1 - t) ** .68),
+      t => L * (runner ? .0015 + .041 * (.78 + .58 * Math.sin(Math.PI * t)) * (1 - t) ** .68
+        : .00045 + .0058 * (1 - t) ** .81 + .004 * Math.exp(-((t - .16) ** 2) * 130)),
       {bone: ids.head, side: walker.head.dir, long: L * reach, flat: runner ? .38 : 1,
         rings: 12, sides: runner ? 10 : 7, horn: runner ? .17 : .87, thin: runner ? .64 : 0})
     }

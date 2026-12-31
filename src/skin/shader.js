@@ -2,6 +2,7 @@
 // `vRest` however the bones move, and the slope found there is turned into the picture by the same matrix
 // that turns the normal (`vTurn`).
 
+import {facePars, faceMarks} from './face.js'
 import {hideDetail, wetDetail, scaleDetail} from './surface.js'
 
 export const skinVertexPars = /* glsl */`
@@ -66,6 +67,7 @@ varying vec4 vRest; varying vec4 vRestN; varying vec4 vTone; varying vec4 vPart;
 uniform sampler2D skinMap; uniform vec4 skinMapSize; // tile in grains, steepness
 uniform vec3 skinBase, skinBack, skinBelly, skinMark, skinHorn, skinDisplay;
 uniform vec2 skinHead; // length and relative width
+${facePars}
 uniform vec4 skinLook;  // grain, pattern size, contrast, dust
 uniform vec4 skinBody;  // hip height, pattern, two numbers of the seed
 uniform float skinFolds; uniform vec2 skinLegs; uniform vec4 skinStyle; // depth of the net, wrinkles, size of the net, worn
@@ -262,7 +264,9 @@ export const skinSurface = /* glsl */`
   float flag = smoothstep(.16, .9, vPart.z) * (.72 + .23 * c.a + .12 * soft.g);
   if (warning) flag *= smoothstep(.81, .97, vTone.x + .036 * c.r);
   skin = mix(skin, skinBack * .64, .68 * mask * smoothstep(.15, .55, t));
-  skin = mix(skin, skinDisplay, flesh * max(flag, max(.88 * throat, mask * (.9 * cheek + .72 * blaze))));
+  float stripe = faceEye.w > 0. ? 0. : mask * (.9 * cheek + .72 * blaze);
+  skin = mix(skin, skinDisplay, flesh * max(flag, max(.88 * throat, stripe)));
+  ${faceMarks}
   #ifdef SKIN_SCALES
     // Structural colour shifts with the angle of a scale. It is reflected
     // pigment, so the flash still falls into shadow with the rest of the skin.
@@ -317,6 +321,8 @@ export const skinSurface = /* glsl */`
   }
   // Lips, nostrils and the rim of the eye are dark and wet.
   skin = mix(skin, skin * vec3(.4, .3, .28) + vec3(.006, .002, .002), wet * flesh * .9); skWet = wet * flesh; skRough = mix(skRough, .16, skWet * .9); slope *= 1. - .6 * skWet;
+  skRough = max(skRough, nosePad * (.345 + .05 * grit.r));
+  skCoat *= 1. - .81 * nosePad;
 
   float level = length(slope); slope *= 1. / (1. + .28 * level); // no groove is steeper than light can show
   slope -= N * dot(N, slope);

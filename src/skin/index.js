@@ -13,6 +13,7 @@ import {fitBody, legLength, SPOTS, CELLS} from './fit.js'
 import {reliefMap, askReliefs, noiseBlock, TILE, STEEP} from './maps.js'
 import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars, skinPars, skinSurface, skinLights, skinSky, haze, scan, scanPars, splitShadow} from './shader.js'
 import {createEye} from './eye.js'
+import {faceUniforms} from './face.js'
 import {surfaces} from './surface.js'
 
 const PATTERNS = ['plain', 'patches', 'stripes', 'spots', 'saddle', 'rings', 'bands', 'eyespots', 'rosettes', 'network']
@@ -42,8 +43,9 @@ export function createSkin({plan, light = {}, renderer, laid, twin}) {
     hazeColor: given('hazeColor', new T.Color(.6, .65, .7)), hazeDensity: given('hazeDensity', 0)
   }
   const noise = noiseBlock(), color = (hex, other) => ({value: new T.Color(hex || other)}), luck = (look.seed | 0) * .6180339887 % 1, dice = n => (luck * (n * 37 + 11)) % 1
+  const face = faceUniforms(plan), closure = {value: 0}
   const uniforms = {
-    ...world, skinNoise: {value: noise}, skinMap: {value: renderer ? reliefMap(renderer, map) : null}, skinMapSize: {value: new T.Vector4(TILE[map], STEEP[map], surfaces[look.surface] ?? 0, 0)},
+    ...face.uniforms, ...world, skinNoise: {value: noise}, skinMap: {value: renderer ? reliefMap(renderer, map) : null}, skinMapSize: {value: new T.Vector4(TILE[map], STEEP[map], surfaces[look.surface] ?? 0, 0)},
     skinDisplay: color(look.display, look.mark || '#ab6428'), skinBase: color(look.base, '#7a6a58'), skinBack: color(look.back, '#4b4036'), skinBelly: color(look.belly, '#b3a48c'), skinMark: color(look.mark, '#2c241d'), skinHorn: color(look.horn, '#6f624f'),
     skinHead: {value: new T.Vector2(plan.head?.length || .4, plan.head?.broad || .5)},
     skinLook: {value: new T.Vector4(look.grain || .015, look.patternScale || .2, look.contrast ?? .5, look.dust ?? .4)},
@@ -122,12 +124,15 @@ export function createSkin({plan, light = {}, renderer, laid, twin}) {
     if (!object.customDepthMaterial) object.customDepthMaterial = depth
   }
 
-  const eye = createEye({plan, uniforms: world, noise}), target = new T.Vector3()
+  const eye = createEye({plan, uniforms: {...world, eyeClosure: closure}, noise}), target = new T.Vector3()
   return {
-    material, eye, depth, fit, fits, kind, laid, scan: uniforms.skinScan.value,
+    material, eye, depth, fit, fits, kind, laid, face: face.set, scan: uniforms.skinScan.value,
     // Hands the layout of a body to the graphics card before anybody looks at it.
     ready(geometry) { const f = fit(geometry); if (renderer) for (const k of ['fit', 'spots', 'lists', 'shift']) if (f[k]) renderer.initTexture(f[k]) },
-    update(dt, {jiggle} = {}) { jiggle ? uniforms.skinJiggle.value.copy(jiggle) : uniforms.skinJiggle.value.copy(target) },
+    update(dt, {jiggle, blink = 0} = {}) {
+      uniforms.skinJiggle.value.copy(jiggle ?? target)
+      closure.value = Math.sin(Math.PI * Math.min(1, blink)) ** 1.5
+    },
     dispose() { material.dispose(); depth.dispose(); eye.dispose(); worn = null; if (!twin) { for (const f of fits.values()) for (const k of ['fit', 'spots', 'lists', 'shift']) f[k]?.dispose(); fits.clear() } }
   }
 }

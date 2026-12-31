@@ -6,6 +6,7 @@ import {worldPars, skyPars, haze, splitShadow} from './shader.js'
 
 const pars = /* glsl */`
 varying vec3 vBall, vInto; varying mat3 vBallTurn;
+uniform float eyeClosure;
 uniform vec3 eyeColor; uniform vec4 eyeShape; // kind of pupil, how open, seed, ring
 float eyLid = 1., eyWhite = 0.; vec2 eyAt = vec2(0.);
 `
@@ -16,7 +17,10 @@ const surface = /* glsl */`
   vec2 round1 = p / max(r, 1e-4);
   vec4 a = texture(skinNoise, vec3(round1 * .62, r * .16 + eyeShape.z)) * 2. - 1., b = texture(skinNoise, vec3(round1 * 1.9, r * .3 + eyeShape.z)) * 2. - 1., c = texture(skinNoise, vec3(p * .8, eyeShape.z)) * 2. - 1.;
   // Pupil: round, an upright slit, or a bar.
-  float open1 = eyeShape.y, hole; int kind = int(eyeShape.x + .5);
+  // Dilate on the shaded side of the head and under the low evening sun.
+  vec3 forward = transformDirectionByInverseViewMatrix(normalize(vBallTurn[2]), viewMatrix);
+  float daylight = smoothstep(-.31, .79, dot(forward, sunDirection)) * smoothstep(.07, .52, sunDirection.y);
+  float open1 = eyeShape.y * mix(1.19, .76, daylight), hole; int kind = int(eyeShape.x + .5);
   if (kind == 0) hole = r - .33 * open1;
   else if (kind == 1) { vec2 q = vec2(abs(p.x), p.y); float k = .56; float bow = (k * k + (.13 * open1) * (.13 * open1)) / (.26 * open1); hole = length(vec2(q.x + bow - .13 * open1, q.y)) - bow; }
   else { float h = .1 + .06 * open1; vec2 q = vec2(p.x, p.y + .10 * p.x * p.x); q.y += .022 * sin(p.x * 17. + 6.28 * eyeShape.z) * smoothstep(-.02, .1, q.y); hole = length(q - vec2(clamp(q.x, -.26, .26), 0.)) - h; }
@@ -33,6 +37,9 @@ const surface = /* glsl */`
   vec3 iris = eyeColor * mix(.34, 1.53, clamp(fibre, 0., 1.));
   iris *= mix(vec3(1.29, .82, .45), vec3(.91, 1.04, 1.17), smoothstep(-.05, .08, band));
   iris *= 1. - .63 * crypt;
+  // Fine amber spokes and pale flecks where the outer fibres meet the rim.
+  float rays = smoothstep(.38, .77, fine.g + .43 * b.r) * smoothstep(.26, .53, r);
+  iris += rays * vec3(.23, .12, .033);
   iris += (eyeColor * vec3(.86, .66, .41) + vec3(.055, .03, .012)) * collar * (.68 + .46 * fine.r);
   float rim = r + .033 * c.r + .022 * a.g;
   iris *= mix(1., .045, smoothstep(wide * .71, wide * .96, rim)) * (1. + .33 * c.g);
@@ -42,7 +49,10 @@ const surface = /* glsl */`
   vec3 white = mix(vec3(.16, .1, .07), eyeColor * .25, .5) * (1. + .3 * c.a);
   eyWhite = outside; diffuseColor.rgb = mix(min(iris, vec3(.92)), white * .6, outside);
   // Lids stand around the ball: dark towards the rim, darkest below the upper lid.
-  eyLid = (1. - .85 * smoothstep(.5, .95, side)) * mix(1., .3, smoothstep(.05, .62, n.y));
+  float cover = smoothstep(.27 - 1.24 * eyeClosure, .82 - 1.24 * eyeClosure, n.y);
+  eyLid = (1. - .85 * smoothstep(.5, .95, side)) * mix(1., .20, cover);
+  // A film gathers under the lid as it crosses the cornea.
+  diffuseColor.rgb *= 1. - cover * eyeClosure * .83;
 }
 `
 const lights = /* glsl */`
@@ -53,7 +63,7 @@ void RE_Direct_Eye(const in IncidentLight directLight, const in vec3 geometryPos
   // The catch light. It is spread over at least a pixel, so it stays when the animal is far away, and the
   // bright sky around the sun keeps a little of it even below a brow.
   vec3 bounceDir = reflect(-geometryViewDir, geometryNormal); vec3 step1 = fwidth(geometryNormal); float glint = saturate(dot(bounceDir, directLight.direction)), wide1 = .0017 + 1.5 * dot(step1, step1);
-  reflectedLight.directSpecular += directLight.color * .048 * (mix(.25, 1., shade) * exp(-2. * (1. - glint) / wide1) * min(8., .03 / wide1) + .05 * pow(glint, 14.));
+  reflectedLight.directSpecular += directLight.color * .063 * mix(.11, 1., eyLid) * (mix(.25, 1., shade) * exp(-2. * (1. - glint) / wide1) * min(8., .03 / wide1) + .05 * pow(glint, 14.));
   // The cornea gathers the sun and throws it on the far side of the iris.
   float falls = saturate(l.z + .25) / 1.25, far = saturate(.5 - .5 * dot(eyAt, l.xy / max(.05, length(l.xy))) * 1.1);
   float gather = falls * mix(.35, 2.1, far * far) * mix(1., .6, length(eyAt));
