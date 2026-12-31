@@ -4,7 +4,7 @@ import {clamp, lerp, smooth, seeded} from './random.js'
 import {sculpt} from './flesh.js'
 import {createRig} from './rig.js'
 
-const v = (x, y, z) => new Vector3(x, y, z)
+const v = (x, y, z) => new Vector3(x, y, z), SHADE = [.018, .05, .12, .22], SHARE = [.34, .32, .26, .2]
 
 export function assemble(plan, walker) {
   const rig = createRig(plan, walker), f = sculpt(plan, walker, rig), {pos, index, total, count, one, data} = f
@@ -15,15 +15,19 @@ export function assemble(plan, walker) {
   const twin = bones.map((b, i) => b.part === 'leg' ? rig.ids.legs[b.k ^ 1][b.seg] : b.part === 'lid' || b.part === 'ear' ? bones.findIndex(o => o.part === b.part && o.e === b.e && o.side === -b.side) : i)
 
   // Shapes that matter around each place, so that shading does not ask all of them.
-  const room = H * .16, lists = new Map(), dist = new Float32Array(count)
-  const near = (x, y, z) => {
-    const i = Math.floor(x / room), j = Math.floor(y / room), k = Math.floor(z / room), key = (i + 512) * 1048576 + (j + 512) * 1024 + k + 512
-    let l = lists.get(key); if (l) return l
-    const cx = Math.abs((i + .5) * room), cy = (j + .5) * room, cz = (k + .5) * room; let m = 1e9
-    for (let q = 0; q < count; q++) { dist[q] = one(q, cx, cy, cz); if (dist[q] < m) m = dist[q] }
-    const c = []; for (let q = 0; q < count; q++) if (dist[q] < Math.max(m, 0) + room * 1.75 + data[q * 14 + 9]) c.push(q)
-    l = {c, n: c.length}; lists.set(key, l); return l
+  // `near` for the surface itself, `about` also knows what stands a hand's width away, for the shade.
+  const dist = new Float32Array(count), around = (room, reach) => {
+    const lists = new Map()
+    return (x, y, z) => {
+      const i = Math.floor(x / room), j = Math.floor(y / room), k = Math.floor(z / room), key = (i + 512) * 1048576 + (j + 512) * 1024 + k + 512
+      let l = lists.get(key); if (l) return l
+      const cx = Math.abs((i + .5) * room), cy = (j + .5) * room, cz = (k + .5) * room; let m = 1e9
+      for (let q = 0; q < count; q++) { dist[q] = one(q, cx, cy, cz); if (dist[q] < m) m = dist[q] }
+      const c = []; for (let q = 0; q < count; q++) if (dist[q] < Math.max(m, 0) + reach + data[q * 14 + 9]) c.push(q)
+      l = {c: Int32Array.from(c), n: c.length}; lists.set(key, l); return l
+    }
   }
+  const near = around(H * .05, H * .125), about = around(H * .16, H * .28)
 
   const normal = new Float32Array(total * 3), tone = new Float32Array(total * 4), part = new Float32Array(total * 4), grain = new Float32Array(total * 3)
   let weight = new Float32Array(total * nb)
@@ -34,15 +38,15 @@ export function assemble(plan, walker) {
   const some = bones.map((b, i) => i).filter(i => thick[i]), nl = some.length, ln = new Float64Array(nl * 9)
   some.forEach((i, q) => { const {a, b} = segs[i], k = bones[i]; ln.set([i, a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z, thick[i], k.part === 'leg' ? (k.side > 0 ? 1 : 2) : k.part === 'spine' || k.part === 'neck' || k.part === 'head' ? -1 : 0], q * 9) })
   for (let i = 0; i < total; i++) {
-    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], {c, n} = near(x, y, z)
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], near1 = near(x, y, z), {c, n} = near1
     f.inHead(x, y, z, h); const onHead = h[2] > -.05 && Math.abs(h[1]) < .55 && Math.abs(h[0]) < .6, e = onHead ? L * .0035 : H * .0035
     const n0 = f.full(x + e, y - e, z - e, c, n), n1 = f.full(x - e, y - e, z + e, c, n), n2 = f.full(x - e, y + e, z - e, c, n), n3 = f.full(x + e, y + e, z + e, c, n)
     let nx = n0 - n1 - n2 + n3, ny = n2 + n3 - n0 - n1, nz = n1 + n3 - n0 - n2
     if (x === 0) nx = 0; const q = 1 / (Math.hypot(nx, ny, nz) || 1); nx *= q; ny *= q; nz *= q
     normal[i * 3] = nx; normal[i * 3 + 1] = ny; normal[i * 3 + 2] = nz
     // Open sky: how much flesh stands in the way along the normal.
-    let shut = 0; for (const [s, w] of [[.018, .34], [.05, .32], [.12, .26], [.22, .2]]) { const d = s * H; shut += w * clamp((d - f.field(x + nx * d, y + ny * d, z + nz * d, c, n)) / d, 0, 1) }
-    const open = Math.pow(clamp(1 - shut * 1.15, 0, 1), 1.25)
+    let shut = 0; { const far = about(x, y, z); for (let k = 0; k < 4; k++) { const d = SHADE[k] * H, l = k > 1 ? far : near1; shut += SHARE[k] * clamp((d - f.field(x + nx * d, y + ny * d, z + nz * d, l.c, l.n)) / d, 0, 1) } }
+    const dip = f.lines.at(Math.abs(x), y, z) / (onHead ? L * .011 : H * .0075), open = Math.pow(clamp(1 - shut * 1.15, 0, 1), 1.25) * (1 - .58 * clamp(-dip, 0, 1))
     // Nearest bone, weights, direction of growth.
     let legness = 0, sum = 0; dirV.set(0, 0, 0)
     let gx = 0, gy = 0, gz = 0; const side0 = 0, side1 = smooth(-D * .004, D * .2, x) // the middle belongs to the spine, or left and right legs tear it apart
@@ -76,7 +80,7 @@ export function assemble(plan, walker) {
         const a = (ex * o.out.x + ey * o.out.y + ez * o.out.z) / o.r, b = (ex * o.up.x + ey * o.up.y + ez * o.up.z) / o.r
         const lid = smooth(1.5, .8, Math.atan2(b, a)) * smooth(.02, .2, b) * smooth(1.62, 1.28, s) * smooth(-.2, .2, a)
         if (lid > 0) { const b0 = id.lids[k * 2]; for (let b = 0; b < nb; b++) weight[i * nb + b] *= 1 - lid; weight[i * nb + b0] += lid }
-        part[i * 4 + 1] = Math.max(part[i * 4 + 1], smooth(1.22, 1.02, s) * smooth(-.3, .1, a))
+        part[i * 4 + 1] = Math.max(part[i * 4 + 1], smooth(1.27, 1.04, s) * smooth(-.3, .1, a))
       })
       const lipE = Math.abs(h[1] - f.mouthLine(h[2], Math.abs(h[0]))), ns = Math.hypot(Math.abs(h[0]) - f.nostril[0], h[1] - f.nostril[1] + .02, h[2] - f.nostril[2] + .03)
       part[i * 4 + 1] = Math.max(part[i * 4 + 1], smooth(.02, .004, lipE) * smooth(plan.head.gape, plan.head.gape + .1, h[2]) * .8, smooth(.055, .02, ns), smooth(.8, .92, h[2]) * .35 * (plan.head.beak ? 0 : 1))
@@ -97,18 +101,19 @@ export function assemble(plan, walker) {
   }
 
   // Neighbours even out the weights, so skin stretches instead of creasing.
+  let next = new Float32Array(total * nb); const seen = new Uint16Array(total)
   for (let pass = 0; pass < 8; pass++) {
-    const next = new Float32Array(total * nb), seen = new Uint16Array(total)
-    for (let t = 0; t < index.length; t += 3) for (let e = 0; e < 3; e++) { const a = index[t + e] * nb, b = index[t + (e + 1) % 3] * nb; for (let q = 0; q < nb; q++) { next[a + q] += weight[b + q]; next[b + q] += weight[a + q] } seen[a / nb]++; seen[b / nb]++ }
+    next.fill(0); seen.fill(0)
+    for (let t = 0; t < index.length; t += 3) for (let e = 0; e < 3; e++) { const i = index[t + e], j = index[t + (e + 1) % 3]; if (i > j) continue; const a = i * nb, b = j * nb; for (let q = 0; q < nb; q++) { next[a + q] += weight[b + q]; next[b + q] += weight[a + q] } seen[i]++; seen[j]++ }
     for (let i = 0; i < total; i++) { const k = .6 / (seen[i] || 1); for (let q = 0; q < nb; q++) next[i * nb + q] = weight[i * nb + q] * .4 + next[i * nb + q] * k }
     // Lids and lips stay sharp.
     for (let i = 0; i < total; i++) { let s = weight[i * nb + rig.ids.jaw]; for (const b of rig.ids.lids) s += weight[i * nb + b]; f.inHead(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], h); if (s > .001 || (h[2] > .05 && Math.abs(h[1]) < .5)) for (let q = 0; q < nb; q++) next[i * nb + q] = weight[i * nb + q] }
-    weight = next
+    [weight, next] = [next, weight]
   }
 
   // ---- both halves, then the hard parts ----
   const out = {position: [], normal: [], tone: [], part: [], grain: [], bone: [], weight: [], index: []}
-  const top4 = (o, map) => { const best = [0, 0, 0, 0], w = [0, 0, 0, 0]; for (let q = 0; q < nb; q++) { const a = weight[o + q]; if (a <= w[3]) continue; let k = 3; while (k > 0 && a > w[k - 1]) { w[k] = w[k - 1]; best[k] = best[k - 1]; k-- } w[k] = a; best[k] = q } const s = w[0] + w[1] + w[2] + w[3]; for (let k = 0; k < 4; k++) { out.bone.push(map ? twin[best[k]] : best[k]); out.weight.push(w[k] / s) } }
+  const best = [0, 0, 0, 0], w = [0, 0, 0, 0], top4 = (o, map) => { best.fill(0); w.fill(0); for (let q = 0; q < nb; q++) { const a = weight[o + q]; if (a <= w[3]) continue; let k = 3; while (k > 0 && a > w[k - 1]) { w[k] = w[k - 1]; best[k] = best[k - 1]; k-- } w[k] = a; best[k] = q } const s = w[0] + w[1] + w[2] + w[3]; for (let k = 0; k < 4; k++) { out.bone.push(map ? twin[best[k]] : best[k]); out.weight.push(w[k] / s) } }
   const mirror = new Int32Array(total)
   for (const side of [1, -1]) for (let i = 0; i < total; i++) {
     const mid = pos[i * 3] === 0
@@ -138,7 +143,8 @@ export function assemble(plan, walker) {
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = base + i * (m + 1) + j, b = a + m + 1; out.index.push(a, a + 1, b, b, a + 1, b + 1) }
   }
   const flip = p => v(-p.x, p.y, p.z), bothSides = (points, rad, o, right = o) => { hard(points, rad, {...o}); hard(points.map(flip), rad, {...o, ...right, side: flip(o.side ?? v(1, 0, 0))}) }
-  for (const c of f.claws) { const long = c.points[0].distanceTo(c.points[2]); bothSides(c.points, t => c.r * Math.pow(1 - t, .62) + c.r * .03, {bone: rig.ids.legs[c.leg][c.seg], flat: .72, rings: 9, sides: 9, long, foot: true}, {bone: rig.ids.legs[c.leg ^ 1][c.seg]}) }
+  for (const c of f.claws) if (c.nail) bothSides(c.points, t => c.r * Math.pow(Math.max(0, 1 - (1 - 2 * Math.min(.5, t)) ** 2), .5) * (1 - .12 * t) + c.r * .02, {bone: rig.ids.legs[c.leg][c.seg], flat: 1, rings: 14, sides: 16, long: c.r * 3, foot: true, side: c.side}, {bone: rig.ids.legs[c.leg ^ 1][c.seg]})
+  else { const long = c.points[0].distanceTo(c.points[2]); bothSides(c.points, t => c.r * Math.pow(1 - t, .62) + c.r * .03, {bone: rig.ids.legs[c.leg][c.seg], flat: .72, rings: 9, sides: 9, long, foot: true}, {bone: rig.ids.legs[c.leg ^ 1][c.seg]}) }
 
   const {P} = f, hs = plan.head.skull, hb = plan.head.broad, x = plan.extras, hl = x.hornLength / L, hd = rig.ids.head
   if (x.horns === 'swept') for (let k = 0; k < x.hornPairs; k++) { const s = 1 - k * .35, y = r.range(.1, .7), o = r.range(.15, .5); bothSides([P(hb * .2, hs * .28, .2 - k * .1), P(hb * .34 + hl * o * .35 * s, hs * .5 + hl * .28 * s, .1 - k * .12 - hl * .12), P(hb * .4 + hl * o * s, hs * .5 + hl * (.4 + y * .4) * s, -hl * .55 * s), P(hb * .36 + hl * o * .9 * s, hs * .5 + hl * (.45 + y) * s, -hl * .95 * s)], t => L * .062 * s * Math.pow(1 - t, .75) + L * .004, {bone: hd, rings: 30, sides: 16, long: x.hornLength}) }
@@ -167,12 +173,12 @@ export function assemble(plan, walker) {
     const row = m + 1, half = (n + 1) * row; for (const s of [0, 1]) for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = base + s * half + i * row + j, b = a + row; if (s) out.index.push(a, b, a + 1, b, b + 1, a + 1); else out.index.push(a, a + 1, b, b, a + 1, b + 1) }
   }
   if (x.ears) { // cupped leaves
-    const n = 12, m = 10, e = x.ears, root = [hb * .4, hs * .32, .1]
+    const n = 18, m = 14, e = x.ears, root = [hb * .4, hs * .32, .1]
     for (const s of [1, -1]) for (const face of [1, -1]) { const base = out.position.length / 3, id = rig.ids.ears[s > 0 ? 0 : 1], pts = []
-      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const t = i / n, a = (j / m - .5) * 2, w = e * .34 * Math.pow(Math.sin(Math.PI * clamp(.12 + t * .88, 0, 1)), .75), cup = (1 - a * a) * w * .55; pts.push(P(root[0] + t * e * .82 - .03, root[1] + t * e * .5 - (1 - Math.abs(a)) * .0 + a * w * .55, root[2] - t * e * .32 + a * w * .55 - cup).addScaledVector(f.dir, face * L * .006 * (1 - a * a)).setX(((root[0] + t * e * .82 - .03) + cup * .15) * L)) }
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const t = i / n, a = (j / m - .5) * 2, w = e * .34 * Math.pow(Math.sin(Math.PI * clamp(.1 + t * .9, 0, 1)), .85) * (1 + .05 * Math.sin(t * 9 + a * 2) * Math.abs(a)), cup = (1 - Math.abs(a) ** 2.6) * w * lerp(1.35, .45, Math.sqrt(t)), lean = e * .1 * t * t; pts.push(P(root[0] + t * e * .82 - .03, root[1] + t * e * .5 - (1 - Math.abs(a)) * .0 + a * w * .55, root[2] - t * e * .32 - lean + a * w * .55 - cup).addScaledVector(f.dir, face * L * (.004 + .009 * (1 - a * a)) * (1 - .6 * t)).setX(((root[0] + t * e * .82 - .03) + cup * .15) * L)) }
       const N = pts.map(() => v(0, 0, 0)), tri = []; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; tri.push([a, a + 1, b], [b, a + 1, b + 1]) }
       for (const [a, b, c] of tri) { const q = pts[b].clone().sub(pts[a]).cross(pts[c].clone().sub(pts[a])); N[a].add(q); N[b].add(q); N[c].add(q) }
-      pts.forEach((p, i) => { const q = N[i].normalize().multiplyScalar(face); out.position.push(p.x * s, p.y, p.z); out.normal.push(q.x * s, q.y, q.z); const t = Math.floor(i / (m + 1)) / n; out.tone.push(face > 0 ? .55 : .9, face > 0 ? .35 : .7, .1, 1); out.part.push(0, 0, smooth(.05, .4, t), 0); out.grain.push(s * .8, .5, -.3); out.bone.push(id, hd, 0, 0); const w = smooth(0, .15, t); out.weight.push(w, 1 - w, 0, 0) })
+      pts.forEach((p, i) => { const q = N[i].normalize().multiplyScalar(face); out.position.push(p.x * s, p.y, p.z); out.normal.push(q.x * s, q.y, q.z); const t = Math.floor(i / (m + 1)) / n, a = Math.abs((i % (m + 1)) / m - .5) * 2; out.tone.push(face > 0 ? lerp(lerp(.2, .62, t), 1, a * a) : .95, face > 0 ? lerp(.08, .55, a ** 6) : .7, 0, 1); out.part.push(0, 0, smooth(.05, .4, t), 0); out.grain.push(s * .8, .5, -.3); out.bone.push(id, hd, 0, 0); const w = smooth(0, .15, t); out.weight.push(w, 1 - w, 0, 0) })
       for (const [a, b, c] of tri) if (face * s > 0) out.index.push(base + a, base + b, base + c); else out.index.push(base + a, base + c, base + b)
     }
   }
