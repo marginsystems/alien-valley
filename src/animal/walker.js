@@ -124,7 +124,7 @@ export class Walker {
     o.x = x; o.z = z; o.yaw = yaw
     return o
   }
-  goalSpeed() { return clamp(this.want.speed, 0, this.plan.top) }
+  goalSpeed() { return clamp(this.want.speed, 0, this.plan.top) * (1 - .85 * clamp(this.near ?? 0, 0, 1)) } // `near`: something big close ahead
   pull(goal) { return G * (this.plan.giant ? .07 : .22) * (goal < this.v ? 1.35 : 1) }
   get twist() { return (this.plan.giant ? .22 : .7) / (this.T * this.T) * .32 }
   goalTurn() {
@@ -164,8 +164,8 @@ export class Walker {
     const r = this.span / 2 + this.girdles[0].footOut, foot = Math.max(this.v, Math.abs(this.w) * r * .8), froude = foot * foot / (G * h)
     if (plan.agile) { if (froude > 2.7) this.gallop = 1; else if (froude < 1.9) this.gallop = 0 }
     let stride = h * Math.max(.55, 2.3 * Math.pow(froude, .3))
-    const room = plan.pairs > 2 && plan.stance !== 'column' ? Math.min(1.1 * h, plan.gap * (plan.stance === 'arch' ? 1.7 : .92)) : (plan.stance === 'column' ? .8 : 1.12) * h
-    const least = plan.pairs === 1 ? .36 : plan.pairs === 2 ? (this.gallop ? .27 : plan.stance === 'column' ? .56 : .36) : plan.pairs === 3 ? .42 : .46
+    const room = plan.pairs > 2 && plan.stance !== 'column' ? Math.min(1.1 * h, plan.gap * (plan.stance === 'arch' ? 1.7 : .92)) : (plan.stance === 'column' ? .46 : 1.12) * h
+    const least = plan.pairs === 1 ? .36 : plan.pairs === 2 ? (this.gallop ? .27 : plan.stance === 'column' ? .64 : .36) : plan.stance === 'column' ? .64 : plan.pairs === 3 ? .42 : .46
     stride = Math.min(stride, room / least)
     let duty = clamp(.53 * Math.pow(Math.max(froude, .01), -.14), least, .8)
     duty = Math.max(least, Math.min(duty, room / stride))
@@ -197,7 +197,7 @@ export class Walker {
       if (l.stands) {
         const due = p >= beta && p < beta + (1 - beta) * .6 && l.since > .35 * beta / Math.max(this.rate, calm)
         const late = l.back > this.travel * .5 * 1.3 + .06 * h && foot > .1 * Math.sqrt(G * h) && l.since > .1 * T, far = l.stretch > .985 && l.since > .12 * T && l.back > 0 && this.v > .1 * Math.sqrt(G * h)
-        if ((due && (foot > .08 * Math.sqrt(G * h) || l.error > tol * .6)) || late || (far && flying < this.legs.length / 2)) { this.lift(l); flying++ }
+        if ((due && (foot > .08 * Math.sqrt(G * h) || l.error > tol * .6)) || late || (far && (flying < this.legs.length / 2 || (l.stretch > 1.02 && plan.pairs === 2)))) { this.lift(l); flying++ }
       } else {
         const goal = p < beta ? 1 : (p - beta) / (1 - beta)
         l.u += dt * swing * (1 + clamp(3 * (goal - l.u), -.4, .8))
@@ -230,7 +230,7 @@ export class Walker {
     if (u < .72) { const x = l.to.x, z = l.to.z; this.aimFoot(l); l.to.x += l.aside[0]; l.to.z += l.aside[1]; if (u > .02) { const k = .35; l.to.x = lerp(x, l.to.x, k); l.to.z = lerp(z, l.to.z, k) } }
     this.footing(l.to, l.toNormal)
     // Leaves gently, crosses fast, is at rest over the ground when it lands.
-    const s = u * u * u * (u * (u * 6 - 15) + 10), k = lerp(u * u * (3 - 2 * u), s, .6)
+    const s = u * u * u * (u * (u * 6 - 15) + 10), k = lerp(u * u * (3 - 2 * u), s, .35)
     const f = l.foot
     f.x = lerp(l.from.x, l.to.x, k); f.z = lerp(l.from.z, l.to.z, k)
     const bow = Math.sin(Math.PI * u) * H * (plan.pairs === 1 ? .035 : .02) * l.side
@@ -277,8 +277,8 @@ export class Walker {
     // Legs swing wide at speed, so the trunk rides a little lower.
     const half = this.travel / 2 * this.moving, w0 = 1.9 / T
     for (const g of this.girdles) {
-      const l = this.legs[this.girdles.indexOf(g) * 2], out = g.footOut - g.hipOut, long = l.reach * (plan.stance === 'column' ? .985 : .955)
-      const ride = Math.min(g.ride, Math.sqrt(Math.max(.2 * H * H, long * long - half * half - out * out)) + g.hipDrop) - (this.moving * .015 * H)
+      const pad = plan.stance === 'column' ? g.sole : 0, l = this.legs[this.girdles.indexOf(g) * 2], out = g.footOut - g.hipOut, long = l.reach * (plan.stance === 'column' ? .985 : .955)
+      const ride = Math.min(g.ride, Math.sqrt(Math.max(.2 * H * H, long * long - half * half - out * out)) + g.hipDrop + pad) - (this.moving * (pad ? .004 : .015) * H)
       const push = lerp(1, g.sum / (2 * this.duty), this.moving)
       g.load = push
       g.bias = (g.bias ?? 0) + (push - 1 - (g.bias ?? 0)) * Math.min(1, dt / (2.2 * T))
@@ -287,7 +287,7 @@ export class Walker {
       // Bend for a low landing before it comes.
       for (const side of [0, 1]) {
         const leg = this.legs[this.girdles.indexOf(g) * 2 + side]; if (leg.stands || leg.u < .15) continue
-        const top = leg.to.y + Math.sqrt(Math.max(.05, (.96 * leg.reach) ** 2 - half * half - out * out)) + g.hipDrop
+        const top = leg.to.y + Math.sqrt(Math.max(.05, (.96 * leg.reach) ** 2 - half * half - out * out)) + g.hipDrop + pad
         if (top < target) target = lerp(target, top, smooth(.15, .8, leg.u))
       }
       const off = (g.y - target) / (.1 * H)
@@ -297,7 +297,7 @@ export class Walker {
       // A leg is only so long.
       for (const side of [0, 1]) {
         const leg = this.legs[this.girdles.indexOf(g) * 2 + side]; if (!leg.stands) continue
-        const flat = Math.hypot(leg.foot.x - leg.hip.x, leg.foot.z - leg.hip.z), top = leg.foot.y + Math.sqrt(Math.max(0, (.985 * leg.reach) ** 2 - flat * flat)) + g.hipDrop
+        const flat = Math.hypot(leg.foot.x - leg.hip.x, leg.foot.z - leg.hip.z), top = leg.foot.y + Math.sqrt(Math.max(0, (.985 * leg.reach) ** 2 - flat * flat)) + g.hipDrop + pad
         const over = g.y - top
         if (over > 0) { g.y -= Math.min(over * Math.min(1, dt * 9 / T), 1.1 * Math.sqrt(G * H) * dt); if (g.vy > 0) g.vy *= 1 - Math.min(1, dt * 8 / T) }
       }
@@ -429,11 +429,13 @@ export class Walker {
       // `side` points left and the tail points back: a positive turn about it lifts the tail.
       const curl = tail.heavy ? (i === 0 ? lift : long ? (i < 4 ? -.05 : .055) : i < n * .4 ? -.03 : .05) : i === 0 ? lift * .6 : i === 1 ? lift * .4 : -.03
       dir.applyAxisAngle(side, curl)
-      rest.copy(dir).addScaledVector(off, .82).normalize()
+      rest.copy(dir).addScaledVector(off, tail.heavy ? .82 : .9).normalize()
       if (now || !dt) { s.v.set(0, 0, 0); s.t.copy(rest) } else {
-        const w = lerp(8.5, 3, Math.pow(t, .8)) / T * .8
-        s.v.addScaledVector(s.t, -w * w * dt).addScaledVector(rest, w * w * dt).multiplyScalar(Math.max(0, 1 - 1.05 * w * dt)); s.v.y -= jolt * .1 * t / plan.height
+        const w = tail.heavy ? lerp(8.5, 3, Math.pow(t, .8)) / T * .8 : lerp(9, 5.5, t) / T, calm = tail.heavy ? 1.05 : 1.7
+        s.v.addScaledVector(s.t, -w * w * dt).addScaledVector(rest, w * w * dt).multiplyScalar(Math.max(0, 1 - calm * w * dt)); s.v.y -= jolt * (tail.heavy ? .1 : .035) * t / plan.height
         s.t.addScaledVector(s.v, dt).normalize()
+        // A tail is a curve and never a zigzag: each piece may only leave the one before by so much.
+        if (i) { const was = from.t, most = (tail.heavy ? .24 : .1) + Math.abs(curl), turn = Math.acos(clamp(was.dot(s.t), -1, 1)); if (turn > most) s.t.lerp(was, 1 - most / turn).normalize() }
       }
       s.p.copy(from.p).addScaledVector(s.t, seg)
       const floor = this.ground.height(s.p.x, s.p.z) + tail.thick * lerp(.6, .14, t)
@@ -467,12 +469,19 @@ export class Walker {
     dt = Math.min(dt, .1)
     const n = Math.max(1, Math.ceil(dt / STEP - 1e-6)), h = dt / n
     for (let i = 0; i < n; i++) if (h > 0) this.step(h)
-    this.pose()
+    this.pose(dt)
   }
 
   // ---- bones of the legs ----
-  pose() { for (const l of this.legs) this.solve(l) }
-  solve(l) {
+  pose(dt = 0) { for (const l of this.legs) this.solve(l, dt) }
+  // A joint has mass below it: it follows its goal on a stiff spring and never turns faster than a tendon can pull.
+  follow(l, key, goal, dt) {
+    const o = l[key] ??= {x: goal, v: 0}; if (!dt) { o.x = goal; o.v = 0; return goal }
+    const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n, w = 15 / this.T, most = 7.5 / this.T
+    for (let i = 0; i < n; i++) { o.v = clamp(o.v + (w * w * (goal - o.x) - 1.8 * w * o.v) * h, -most, most); o.x += o.v * h }
+    return o.x
+  }
+  solve(l, dt) {
     const {plan} = this, g = l.g, [a, b, c] = g.bone, stance = plan.stance
     const F = this.f1 ??= V(), S = this.f2 ??= V(), D = this.f3 ??= V(), M = this.f4 ??= V(), P = this.f5 ??= V(), K = this.f6 ??= V()
     F.set(Math.sin(g.yaw), 0, Math.cos(g.yaw)); S.set(Math.cos(g.yaw), 0, -Math.sin(g.yaw))
@@ -487,12 +496,12 @@ export class Walker {
       // The foot bone: heel low when the foot lands, rising as the body passes over, folded in the air.
       const soft = .5 * (theta + Math.sqrt(theta * theta + .012)), back = theta - soft
       const planted = -g.lean + (g.kind === 'fore' ? 1.0 : 1.25) * soft + (g.kind === 'fore' ? .9 : .4) * back
-      const folded = theta + (stance === 'column' ? .45 : g.kind === 'fore' ? 1.15 : .62)
-      const alpha = lerp(planted, folded, air)
+      const folded = theta + (stance === 'column' ? (g.kind === 'fore' ? .3 : .2) : g.kind === 'fore' ? 1.15 : .62)
+      const alpha = this.follow(l, 'heel', lerp(planted, folded, air), dt)
       M.copy(UP).multiplyScalar(Math.cos(alpha)).addScaledVector(F, Math.sin(alpha)).addScaledVector(S, clamp(over / high, -.6, .6) * .85).normalize()
-      toe = air * (stance === 'column' ? .35 : .95) - (l.stands ? 0 : .16 * smooth(.6, .85, u) * (1 - smooth(.9, 1, u)))
+      toe = air * (stance === 'column' ? .18 : .95) - (l.stands ? 0 : .16 * smooth(.6, .85, u) * (1 - smooth(.9, 1, u)))
     } else if (stance === 'sprawl') {
-      M.copy(UP).multiplyScalar(.8).addScaledVector(S, -l.side * .1).addScaledVector(F, -.62 + 1.1 * Math.max(0, theta) + air * .8).normalize()
+      M.copy(UP).multiplyScalar(.8).addScaledVector(S, -l.side * .1).addScaledVector(F, this.follow(l, 'heel', -.62 + 1.1 * Math.max(0, theta) + air * .8, dt)).normalize()
       toe = air * .6
     } else {
       // Arched legs stand on their tips, the last bone steep, the knee above the back.
@@ -501,10 +510,12 @@ export class Walker {
       toe = .5
     }
     const ankle = l.ankle.copy(ball).addScaledVector(M, c), long = a + b
-    if (ankle.distanceTo(hip) > long * .985) { // straighten the foot bone towards the hip
+    const need = ankle.distanceTo(hip), soft = long * (stance === 'column' ? .97 : .86), most = long * .985
+    if (need > soft) { // straighten the foot bone towards the hip, early and little by little
+      const goal = soft + (most - soft) * (1 - Math.exp(-(need - soft) / (most - soft)))
       K.copy(D).normalize(); let k = 0
-      for (let s = .5; s > .01; s /= 2) { P.w = 0; const q = this.f7 ??= V(); q.copy(M).lerp(K, k + s).normalize(); if (ankle.copy(ball).addScaledVector(q, c).distanceTo(hip) > long * .985) k += s }
-      const q = this.f7.copy(M).lerp(K, Math.min(1, k + .01)).normalize(); ankle.copy(ball).addScaledVector(q, c)
+      for (let s = .5; s > .002; s /= 2) { P.w = 0; const q = this.f7 ??= V(); q.copy(M).lerp(K, k + s).normalize(); if (ankle.copy(ball).addScaledVector(q, c).distanceTo(hip) > goal) k += s }
+      const q = this.f7.copy(M).lerp(K, Math.min(1, k + .002)).normalize(); ankle.copy(ball).addScaledVector(q, c)
     }
     D.subVectors(ankle, hip); let d = D.length(); D.divideScalar(d)
     // Close to straight the knee would snap. It approaches instead, and the hip gives the rest.
@@ -520,7 +531,7 @@ export class Walker {
     // Toes lie on the ground and trail in the air.
     const y = l.yaw + l.out, t = l.tip.set(Math.sin(y), 0, Math.cos(y)); t.addScaledVector(l.n, -t.dot(l.n)).normalize()
     l.across.crossVectors(l.n, t).normalize()
-    if (toe) t.applyAxisAngle(l.across, toe)
+    toe = this.follow(l, 'toes', toe, dt); if (toe) t.applyAxisAngle(l.across, toe)
     t.multiplyScalar(g.toe).add(ball)
     l.fold = toe
   }

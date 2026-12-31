@@ -22,7 +22,7 @@ export class Creature {
   }
   update(dt, world) {
     this.walker.update(dt)
-    for (const e of this.walker.events) world.step(e); this.walker.events.length = 0
+    for (const e of this.walker.events) { world.step(e); this.onStep?.(this, e) } this.walker.events.length = 0
     this.follow(dt)
   }
   follow(dt) {
@@ -42,13 +42,13 @@ export class Creature {
 
 // Grows animals beside the picture, so that a key press never waits.
 export class Nursery {
-  constructor() {
-    this.jobs = new Map(); this.id = 0
+  constructor({plain = false} = {}) {
+    this.plain = plain; this.jobs = new Map(); this.id = 0
     try { this.worker = new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}); this.worker.onmessage = ({data}) => { this.jobs.get(data.id)?.(data); this.jobs.delete(data.id) }; this.worker.onerror = () => { this.worker = null } } catch { this.worker = null }
   }
   grow(seed, wish = {}) {
     const id = ++this.id
-    if (this.worker) return new Promise(done => { this.jobs.set(id, done); this.worker.postMessage({id, seed, wish}) })
+    if (this.worker) return new Promise(done => { this.jobs.set(id, done); this.worker.postMessage({id, seed, wish, plain: this.plain}) })
     return Promise.all([import('./genome.js'), import('./assemble.js')]).then(([{grow}, {assemble}]) => { const plan = grow(seed, wish); return {plan, body: assemble(plan, new Walker(plan, flat))} })
   }
 }
