@@ -40,3 +40,10 @@ test('frames of any length, also none at all, leave everybody somewhere', async 
   for (let i = 0; i < 1500; i++) { const dt = r[i % r.length]; g.advance(dt, bot.update(dt)) }
   sane(g); assert.ok(g.time > 5)
 })
+test('the scanner sees through the window and the open door, over the roof, and through no wall', async () => {
+  const g = await visit(); const {x, z, heading: h} = g.home, y = ground.height(x, z), at = (ahead, side, up) => new T.Vector3(x + Math.sin(h) * ahead + Math.cos(h) * side, y + up, z + Math.cos(h) * ahead - Math.sin(h) * side), stand = at(-.75, 0, 2.4)
+  g.pod.door(true); for (let i = 0; i < 300; i++) g.pod.update(1 / 60)
+  assert.equal(g.wall(stand, at(-12, 1, 2.6)), false, 'through the window'); assert.equal(g.wall(stand, at(-9, 0, 9)), true, 'not through the ceiling'); assert.equal(g.wall(stand, at(0, 12, 2)), true, 'not through the side')
+  assert.equal(g.wall(at(.4, 0, 2.4), at(12, 0, 2)), false, 'through the open door')
+  assert.equal(g.wall(at(9, 0, 1.7), at(-9, 0, 1.5)), true, 'not through the pod'); assert.equal(g.wall(at(9, 0, 1.7), at(-9, 0, 7)), false, 'over the roof'); assert.equal(g.wall(at(9, 4, 1.7), at(-9, 4, 1.5)), false, 'past it')
+})

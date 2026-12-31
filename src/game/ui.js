@@ -4,14 +4,14 @@ const $ = s => document.querySelector(s)
 
 // Something that is there or not, and moves a little when it comes and goes.
 export class Show {
-  constructor(el, {y = 10, x = 0, k = 150, on = false} = {}) { this.el = el; this.y = y; this.dx = x; this.k = k; this.on = on; this.v = 0; this.a = on ? 1 : 0; this.last = -1; this.paint() }
-  set(on) { this.on = !!on; return this }
+  constructor(el, {y = 10, x = 0, k = 150, on = false} = {}) { this.el = el; this.y = y; this.dx = x; this.k = k; this.on = on; this.v = 0; this.a = on ? 1 : 0; this.last = -1; this.set(on); this.paint() }
+  set(on) { this.on = !!on; const p = on ? '' : 'none'; if (this.el.style.pointerEvents !== p) this.el.style.pointerEvents = p; return this }
   update(dt) {
     const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, c = 1.75 * Math.sqrt(this.k); for (let i = 0; i < n; i++) { this.v += (this.k * ((this.on ? 1 : 0) - this.a) - c * this.v) * h; this.a += this.v * h }
     if (!this.on && this.a < .002 && Math.abs(this.v) < .02) this.a = this.v = 0
     this.paint()
   }
-  paint() { if (Math.abs(this.a - this.last) < 5e-4 && this.a !== 0) return; if (this.a === this.last) return; this.last = this.a; const s = this.el.style; s.opacity = clamp(this.a, 0, 1).toFixed(3); s.transform = `translate(${((1 - this.a) * this.dx).toFixed(2)}px, ${((1 - this.a) * this.y).toFixed(2)}px)`; s.visibility = this.a > .002 ? 'visible' : 'hidden'; s.pointerEvents = this.on ? '' : 'none' }
+  paint() { if (Math.abs(this.a - this.last) < 5e-4 && this.a !== 0) return; if (this.a === this.last) return; this.last = this.a; const s = this.el.style; s.opacity = clamp(this.a, 0, 1).toFixed(3); s.transform = `translate(${((1 - this.a) * this.dx).toFixed(2)}px, ${((1 - this.a) * this.y).toFixed(2)}px)`; s.visibility = this.a > .002 ? 'visible' : 'hidden' }
 }
 // Words that change: the old ones leave, then the new ones come.
 export class Words {
@@ -42,7 +42,7 @@ export class Hud {
     const box = $('#pages'); if (!this.cell.length) for (const s of species) { const c = document.createElement('article'); c.append(document.createElement('figure'), document.createElement('div')); box.append(c); this.cell.push({el: c, state: ''}) }
     species.forEach((s, i) => {
       const c = this.cell[i], state = found.has(s) ? stored.has(s) ? 'stored' : 'carried' : 'missing'; if (c.state === state) return; c.state = state; c.el.className = state; const [fig, text] = c.el.children
-      if (state === 'missing') { fig.replaceChildren(); text.innerHTML = '<h3>Not met yet</h3>' } else { const page = found.get(s).page; if (page && !fig.contains(page)) { const copy = document.createElement('canvas'); copy.width = page.width; copy.height = page.height; copy.getContext('2d').drawImage(page, 0, 0); fig.replaceChildren(copy) } text.innerHTML = `<h3>${s.name}</h3><p>${words(s)}</p><p class="mood">${state === 'stored' ? s.mood : 'Bring it to the pod to keep it.'}</p>` }
+      if (state === 'missing') { fig.replaceChildren(); text.innerHTML = `<h3>Not met yet</h3><p>${['Feeds near the pod', 'Comes after the first storm', 'Only seen when a storm drives it here'][s.wave]}</p>` } else { const page = found.get(s).page; if (page && !fig.contains(page)) { const copy = document.createElement('canvas'); copy.width = page.width; copy.height = page.height; copy.getContext('2d').drawImage(page, 0, 0); fig.replaceChildren(copy) } text.innerHTML = `<h3>${s.name}</h3><p>${words(s)}</p><p class="mood">${state === 'stored' ? s.mood : 'Bring it to the pod to keep it.'}</p>` }
     })
     $('#pagesof').textContent = `${found.size} of ${species.length} kinds, ${stored.size} stored in the pod`
   }

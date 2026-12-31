@@ -1,6 +1,6 @@
 // The page: loads the valley, plants the pod, and hands keyboard, clock and picture to the game.
 import * as T from 'three'
-import {Nursery} from './animal/creature.js'
+import {Creature, Nursery} from './animal/creature.js'
 import {createWorld, createSkin, createStorm, createPod, createTool} from './parts.js'
 import {valley} from './game/valley.js'
 import {Game} from './game/game.js'
@@ -16,12 +16,12 @@ const ask = new URLSearchParams(location.search), $ = s => document.querySelecto
 const canvas = $('#view'), bar = $('#bar'), touch = matchMedia('(pointer: coarse)').matches, quality = +(ask.get('quality') ?? (touch ? 0 : 1))
 const marks = window.marks = [], mark = name => marks.push(name + ' ' + (performance.now() / 1000).toFixed(1)); mark('page')
 const HOME = {x: 3, z: 32, heading: 1.15}
-if (film) document.body.classList.add('film')
+if (film) document.body.classList.add('film'); if (touch) document.body.classList.add('touch')
 const renderer = new T.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: film, powerPreference: 'high-performance'})
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(64, 1, .03, 4000)
 let sharp = film ? +(ask.get('dpr') ?? 1) : Math.min(devicePixelRatio, touch ? 1.25 : 1.5)
-function size() { renderer.setPixelRatio(sharp); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect > 1 ? 64 : 74; camera.updateProjectionMatrix() }
+function size() { renderer.setPixelRatio(sharp); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect > 1 ? 64 : 74; camera.updateProjectionMatrix(); document.documentElement.style.setProperty('--zoom', clamp(Math.min(innerHeight / 820, innerWidth / 1300), 1, 1.6).toFixed(3)) }
 addEventListener('resize', size); size()
 
 let number = Math.max(1, +(ask.get('valley') ?? 1) | 0)
@@ -43,34 +43,62 @@ async function arrive(v) {
 // Everything is drawn once behind the veil: a graphics card prepares a thing when it sees it for the first time, and
 // that must not happen while somebody plays.
 async function rehearse(g) {
-  const at = camera.position.clone(), turn = camera.quaternion.clone(), breath = () => new Promise(r => setTimeout(r)), look = a => { camera.position.set(a.focus.x + a.size + 2, a.focus.y + 1, a.focus.z + 1); camera.lookAt(a.focus); camera.updateMatrixWorld(); a.detail(camera.position); a.mesh.visible = a.shade.visible = true; for (const e of a.eyes) e.visible = true; world.update(1 / 60, camera, a.focus, 24); renderer.render(scene, camera) }
+  const at = camera.position.clone(), turn = camera.quaternion.clone(), breath = () => new Promise(r => setTimeout(r)), seen = new Set(), look = a => { camera.position.set(a.focus.x + a.size + 2, a.focus.y + 1, a.focus.z + 1); camera.lookAt(a.focus); camera.updateMatrixWorld(); a.mesh.visible = a.shade.visible = true; for (const e of a.eyes) e.visible = true; world.update(1 / 60, camera, a.focus, 24); const {looks, shades} = a.wear, all = !seen.has(a.wear); seen.add(a.wear)
+    for (let i = all ? looks.length - 1 : 0; i >= 0; i--) { a.mesh.geometry = looks[i]; a.shade.geometry = shades[Math.min(i, shades.length - 1)]; renderer.render(scene, camera) } }
   for (const h of g.herds) for (const m of h.members) { look(m.a); await breath() }
+  // The other kinds of skin too, on a borrowed body: they come with the next herds. Kept, or their shaders are thrown away.
+  if (!rehearse.skins) {
+    const m = g.minds[0], own = m && g.grown.get(m.kind.form)?.ready, had = new Set(g.minds.map(m => m.a.skin.kind)); rehearse.skins = []
+    if (own) for (const kind of ['hide', 'scales', 'smooth']) if (!had.has(kind)) {
+      const plan = {...own.plan, skin: {...own.plan.skin, kind}}, a = new Creature({...own, shared: null}, {ground: g.ground, scene, place: {x: m.w.x, z: m.w.z, heading: 0}, skin: make.skin({plan, laid: own.laid})})
+      await renderer.compileAsync(a.group, camera, scene).catch(() => {}); look(a); await breath(); scene.remove(a.group); rehearse.skins.push(a)
+    }
+  }
   const a = g.minds[0]?.a; if (a) { plate(a, {renderer, scene, sun: world.sun.direction, draw: c => renderer.render(scene, c)}); await breath() }
+  // Every kind of stone, also what lies behind the eye or far away: its pictures travel to the graphics card now.
+  if (!rehearse.stones) {
+    rehearse.stones = true; const was = [], idle = () => {}
+    scene.traverse(o => {
+      const many = o.geometry?.isInstancedBufferGeometry; if (!o.isMesh || o.isSkinnedMesh || !(many ? /rocks|pebbles/.test(o.parent?.name) : /^pod/.test(o.material.name))) return
+      was.push([o, o.visible, o.frustumCulled, o.geometry.instanceCount, o.onBeforeShadow]); o.visible = true; o.frustumCulled = false; if (many && !o.geometry.instanceCount) { o.geometry.instanceCount = 1; o.onBeforeShadow = idle }
+    })
+    renderer.render(scene, camera); for (const [o, visible, culled, count, before] of was) { o.visible = visible; o.frustumCulled = culled; o.onBeforeShadow = before; if (count !== undefined) o.geometry.instanceCount = count } await breath()
+  }
+  // The hand with the scanner up, and a scan that glows.
+  const hand = up => { for (let i = 0; i < 40; i++) tool.update(.05, {speed: 0, crouch: 0, turn: {x: 0, y: 0}, raise: up, storm: 0}) }
+  hand(1); if (a) a.skin.scan.y = .3; g.draw(1 / 60); await breath(); if (a) a.skin.scan.y = 0; hand(0)
   if (!rehearse.storm) { rehearse.storm = true; storm.start({from: 4.75, warn: 2, hold: 6}); for (let i = 0; i < 6; i++) { storm.update(1, camera.position); g.draw(1 / 60); await breath() } storm.flash?.(.01, 0, 0); storm.update(.1, camera.position); g.draw(1 / 60); storm.clear(); await breath() }
   camera.position.copy(at); camera.quaternion.copy(turn); camera.updateMatrixWorld()
 }
 game = await arrive(here); bar.style.transform = 'scaleX(1)'
 
-// ---- sound: off until asked for ----
-let audio = null, loud = false
-function listen(on = !loud) {
-  if (on && !audio) { const c = new AudioContext(), out = c.createGain(); out.gain.value = 0; const steps = new Sound(c, out); steps.wind(0, .05); audio = {c, out, steps, voices: new Voices(c, steps.out)}; storm.sound(c, steps.out); pod.sound(c, steps.out); tool.sound(c, steps.out) }
+// ---- sound: starts with the first step out of the door, unless it was switched off before ----
+let audio = null, loud = !film && !ask.has('bot') && !ask.has('mute')
+function listen(on = !loud, start = game.state !== 'title') {
+  if (on && start && !audio) { const c = new AudioContext(), out = c.createGain(); out.gain.value = 0; const steps = new Sound(c, out); out.connect(c.destination); steps.wind(0, .05); audio = {c, out, steps, voices: new Voices(c, steps.out)}; storm.sound(c, steps.out); pod.sound(c, steps.out); tool.sound(c, steps.out) }
   loud = on; if (audio) { audio.c.resume(); audio.out.gain.setTargetAtTime(on ? 1 : 0, audio.c.currentTime, .15) } game.sounds = audio
   for (const b of [$('#sound'), $('#sound2')]) { b.textContent = on ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', on) }
 }
+listen(loud, false)
+
+// ---- what was found in all valleys so far ----
+const kept = (() => { try { const v = JSON.parse(localStorage.getItem('alien valley') ?? '{}'); return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, n]) => Number.isInteger(n) && n > 0 && n <= 8)) : {} } catch { return {} } })()
+function count() { const all = Object.values(kept), n = all.reduce((a, b) => a + b, 0); $('#kept').textContent = `Valley ${number}.` + (n ? ` Your guide holds ${n} kinds from ${all.length} valley${all.length > 1 ? 's' : ''}.` : '') }
+const keep = g => { g.onStore = n => { if (film || n <= (kept[g.valley.number] ?? 0)) return; kept[g.valley.number] = n; try { localStorage.setItem('alien valley', JSON.stringify(kept)) } catch { /* a page that may not remember */ } count() } }
+keep(game); count()
 
 // ---- the page around the game ----
 const lines = touch ? 'Left thumb walks, right thumb looks.' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> run <kbd>C</kbd> crouch <kbd>E</kbd> door <kbd>Tab</kbd> guide, left button scans'
 $('#keysline').innerHTML = lines; let paused = false
-const play = () => { paused = false; hud.pause.set(false); input.on = true; if (!touch) input.lock() }
-const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = true; input.on = false; input.drop(); hud.pause.set(true) }
-$('#go').onclick = () => { if (game.state === 'title') { game.begin(); play() } }
+const play = () => { paused = game.resting = false; hud.pause.set(false); input.on = true; if (!touch) input.lock() }
+const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = game.resting = true; input.on = false; input.drop(); hud.pause.set(true) }
+$('#go').onclick = () => { if (game.state === 'title') { game.begin(); play(); listen(loud, true) } }
 $('#on').onclick = play; $('#sound').onclick = $('#sound2').onclick = () => listen()
 $('#stay').onclick = () => { game.state = 'play'; play() }
 async function elsewhere() {
   if (elsewhere.busy) return; elsewhere.busy = true; input.on = false; input.free(); $('#waitText').textContent = 'Flying to another valley'; bar.style.transform = 'scaleX(.1)'; $('#veil').classList.remove('gone'); await new Promise(r => setTimeout(r, 1250))
-  const old = game; number++; storm.clear(); old.empty(); for (const j of old.grown.values()) if (j.ready) { j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
-  game = await arrive(valley(number)); game.sounds = audio; game.ready = true; hud.end.set(false); bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
+  const old = game; number++; storm.clear(); old.empty(); for (const j of old.grown.values()) if (j.ready) { j.ready.trial?.dispose(); j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
+  game = await arrive(valley(number)); game.sounds = audio; keep(game); count(); game.ready = true; hud.end.set(false); bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
 }
 $('#other').onclick = $('#again').onclick = elsewhere
 $('#closeBook').onclick = () => { game.reading = false; play() }
@@ -83,16 +111,22 @@ addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) listen();
 let auto = ask.has('bot') ? new Bot(game) : null // ?bot: the page plays by itself, for measuring
 const nothing = {x: 0, z: 0, turnX: 0, turnY: 0, hits: []}
 function step(dt, want) { game.advance(dt, want); game.draw(dt) }
-window.game = () => game; window.parts = {T, Bot, Voices, Sound, renderer, scene, camera, world, storm, pod, tool, hud, input, valley, listen}
+window.game = () => game; window.parts = {T, Bot, plate, Voices, Sound, renderer, scene, camera, world, storm, pod, tool, hud, input, valley, listen}
 if (film) { window.step = step; window.ready = true } else {
   game.ready = true; step(1 / 60, nothing); mark('first picture'); $('#veil').classList.add('gone'); window.ready = true
-  let last = performance.now(), slow = 0, count = 0
+  let last = performance.now(), slow = 0, count = 0, late = 0, calm = 0, tries = 0, most = sharp; const least = touch ? .65 : 1
   renderer.setAnimationLoop(t => {
     const raw = (t - last) / 1000; last = t; if (elsewhere.busy) return; const dt = clamp(raw, 0, .05)
     const own = input.read(), want = auto && input.on ? (auto.g === game ? auto : auto = new Bot(game)).update(dt) : own; if (!paused) game.advance(dt, input.on ? want : nothing); else hud.update(dt)
     if (game.reading && input.locked) input.free(); if (game.state === 'end' && input.on) { input.on = false; input.free(); $('#endTitle').textContent = 'The guide is full'; $('#endLine').textContent = `All eight kinds of valley ${number}, in ${Math.floor(game.took / 60)} minutes ${Math.round(game.took % 60)} seconds. ${game.storms} storm${game.storms === 1 ? '' : 's'} sat out in the pod.` }
     game.draw(paused ? 0 : dt)
-    // A slow machine gets a softer picture instead of a stuttering one.
-    if (!paused && raw < .2) { slow += raw; if (++count === 90) { const each = slow / 90; slow = count = 0; if (each > .0215 && sharp > .65) { sharp = Math.max(.65, sharp * .86); size() } } }
+    // A machine that stays slow gets a softer picture, never below one dot a point on a computer. One slow moment does
+    // not count, and after a while it is tried sharp again.
+    if (!paused && raw < .2) {
+      slow += raw; if (++count === 90) {
+        const each = slow / 90; slow = count = 0; late = each > .0215 ? late + 1 : 0; calm = each < .0185 ? calm + 1 : 0
+        if (late === 2 && sharp > least) { sharp = Math.max(least, sharp * .85); late = 0; tries++; size() } else if (calm === 12 && sharp < most && tries < 3) { calm = 0; sharp = Math.min(most, sharp / .85); size() }
+      }
+    }
   })
 }

@@ -32,6 +32,7 @@ const plainNumbers = a => { if (!a?.normalized) return a?.array; const top = 1 /
 
 // `twin`: another skin of the same body. The new one shares its layout and only keeps its own colours and wobble.
 export function createSkin({plan, light = {}, renderer, laid, twin}) {
+  laid ??= twin?.laid // or the page works out for seconds what the worker already did
   const look = plan.skin, kind = ['hide', 'scales', 'smooth'].includes(look.kind) ? look.kind : 'hide', map = kind === 'smooth' ? 'smooth' : 'hide'
   const given = (name, value) => light[name] || {value}
   const world = {
@@ -119,7 +120,9 @@ export function createSkin({plan, light = {}, renderer, laid, twin}) {
 
   const eye = createEye({plan, uniforms: world, noise}), target = new T.Vector3()
   return {
-    material, eye, depth, fit, fits, kind, scan: uniforms.skinScan.value,
+    material, eye, depth, fit, fits, kind, laid, scan: uniforms.skinScan.value,
+    // Hands the layout of a body to the graphics card before anybody looks at it.
+    ready(geometry) { const f = fit(geometry); if (renderer) for (const k of ['fit', 'spots', 'lists', 'shift']) if (f[k]) renderer.initTexture(f[k]) },
     update(dt, {jiggle} = {}) { jiggle ? uniforms.skinJiggle.value.copy(jiggle) : uniforms.skinJiggle.value.copy(target) },
     dispose() { material.dispose(); depth.dispose(); eye.dispose(); worn = null; if (!twin) { for (const f of fits.values()) for (const k of ['fit', 'spots', 'lists', 'shift']) f[k]?.dispose(); fits.clear() } }
   }
