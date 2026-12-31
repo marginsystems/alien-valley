@@ -6,7 +6,7 @@ import {createServer} from 'vite'
 import {mkdirSync} from 'node:fs'
 
 const args = process.argv.slice(2), take = (name, other) => { const i = args.indexOf('--' + name); return i < 0 ? other : args.splice(i, 2)[1] }
-const [w, h] = take('size', '960x540').split('x').map(Number), out = take('out', 'shots'), type = take('type', 'jpeg'), page0 = take('page', '/tools/skin/index.html'), workers = +take('workers', 2)
+const [w, h] = take('size', '960x540').split('x').map(Number), out = take('out', 'shots'), type = take('type', 'jpeg'), page0 = take('page', '/tools/skin/index.html'), workers = +take('workers', 2), valley = args.includes('--valley') && args.splice(args.indexOf('--valley'), 1)
 mkdirSync(out, {recursive: true})
 const server = await createServer({server: {port: 5311}, logLevel: 'error', root: process.cwd()}); await server.listen()
 const box = process.env.MERGESTORM_BOX === '1'
@@ -17,6 +17,7 @@ async function run(jobs) {
   page.on('console', m => { const t = m.text(); if (m.type() === 'error' || m.type() === 'warning') { if (!/GPU stall|swiftshader|Automatic fallback/i.test(t)) { bad++; console.log(m.type(), t.slice(0, 3000)) } } else if (/^(sun|note)/.test(t)) console.log(t) })
   page.on('pageerror', e => { bad++; console.log('page error', e.message, e.stack?.slice(0, 600)) })
   await page.goto('http://localhost:5311' + page0); await page.waitForFunction('window.ready', null, {timeout: 240000})
+  if (valley) await page.evaluate(() => window.bench.settle())
   for (const job of jobs) {
     const [look, list] = job.split(':')
     if (look === 'eyes') { // eyes:elephant/50 monitor/120y.5p.2g.3
@@ -32,7 +33,7 @@ async function run(jobs) {
       for (const one of list.trim().split(/\s+/)) {
         const m = one.match(/^(\w+)@([\d.]+)\/(\d+)(?:w([\d.]+))?(?:r([\d.]+))?$/); if (!m) throw new Error('What is ' + one)
         const ms = await page.evaluate(o => window.bench.visit(o), {at: m[1], far: +m[2], sunAt: +m[3], walk: +(m[4] || 0), run: +(m[5] || 0)})
-        const file = `${out}/${look}-${one.replace(/[@/]/g, '-')}.jpg`; await page.screenshot({path: file, type: 'jpeg', quality: 90}); console.log(file, ms + ' ms')
+        const file = `${out}/${valley ? 'v' : ''}${look}-${one.replace(/[@/]/g, '-')}.jpg`; await page.screenshot({path: file, type: 'jpeg', quality: 90}); console.log(file, ms + ' ms')
       }
       continue
     }
