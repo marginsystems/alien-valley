@@ -1,5 +1,5 @@
 // What ten animals cost: node tools/skin/herd.mjs kind,kind width height (on a machine with a graphics card)
-// Draws the same picture many times, with the herd and without it, and waits for the card each time.
+// Draws the same picture many times, with the herd and without it in short turns, and waits for the card each time.
 import {open} from '../film/browser.mjs'
 const [kinds = 'grazer,runner,hexer', width = 1920, height = 1080] = process.argv.slice(2), {page, errors, close} = await open('?play&bare=pod,storm&quality=1', {width: +width, height: +height})
 console.log(await page.evaluate(() => { const g = parts.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : '' }))
@@ -11,7 +11,7 @@ for (const f of kinds.split(',')) console.log(f, await page.evaluate(async f => 
   for (const a of herd) { a.detail(eye, line, 1); for (const e of a.eyes) e.visible = true } world.update(1 / 60, camera, herd[4].focus, 14)
   const time = n => { const t = []; for (let i = 0; i < n; i++) { const t0 = performance.now(); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t.push(performance.now() - t0) } t.sort((a, b) => a - b); return t[n >> 1] }
   const show = on => { for (const a of herd) a.group.visible = on }; time(20); const rounds = []
-  for (let r = 0; r < 5; r++) { show(true); time(3); const a = time(50); const n = renderer.info.render.triangles; show(false); time(3); rounds.push([a, time(50), n]) } show(true); rounds.sort((a, b) => a[0] - a[1] - b[0] + b[1])
-  for (const a of herd) a.dispose(); const m = rounds[2]; return `with ${m[0].toFixed(2)} ms, without ${m[1].toFixed(2)} ms, ten animals ${(m[0] - m[1]).toFixed(2)} ms, ${(m[2] / 1e6).toFixed(2)} M triangles`
+  for (let r = 0; r < 31; r++) { show(true); time(2); const a = time(9); const n = renderer.info.render.triangles; show(false); time(2); rounds.push([a, time(9), n]) } show(true); rounds.sort((a, b) => a[0] - a[1] - b[0] + b[1])
+  for (const a of herd) a.dispose(); const m = rounds[15]; return `with ${m[0].toFixed(2)} ms, without ${m[1].toFixed(2)} ms, ten animals ${(m[0] - m[1]).toFixed(2)} ms, ${(m[2] / 1e6).toFixed(2)} M triangles`
 }, f))
 console.log('errors', errors.length, errors[0] ?? ''); await close(); process.exit(0)
