@@ -1,0 +1,541 @@
+{
+  "near": {
+    "cam": {
+      "az": -0.75,
+      "dist": 11,
+      "eye": 1.7,
+      "fov": 60,
+      "look": [
+        0,
+        1.9,
+        0
+      ]
+    },
+    "person": [
+      -4.6,
+      1.5
+    ],
+    "turn": -0.6
+  },
+  "shady": {
+    "cam": {
+      "az": 0.8,
+      "dist": 11,
+      "eye": 1.7,
+      "fov": 60,
+      "look": [
+        0,
+        1.9,
+        0
+      ]
+    },
+    "person": [
+      4.6,
+      1.5
+    ],
+    "turn": 0.6
+  },
+  "nose": {
+    "cam": {
+      "az": -0.35,
+      "dist": 6.5,
+      "eye": 2.6,
+      "fov": 55,
+      "look": [
+        0,
+        3.0,
+        4.6
+      ]
+    }
+  },
+  "leg": {
+    "cam": {
+      "az": -0.9,
+      "dist": 4.6,
+      "eye": 1.3,
+      "fov": 55,
+      "look": [
+        -1.8,
+        1.3,
+        4.0
+      ]
+    }
+  },
+  "chase": {
+    "cam": {
+      "chase": true
+    },
+    "drive": [
+      [
+        4,
+        {
+          "drive": 1
+        }
+      ]
+    ]
+  },
+  "seat": {
+    "cam": {
+      "seat": 0
+    },
+    "drive": [
+      [
+        3,
+        {
+          "drive": 0.6
+        }
+      ]
+    ]
+  },
+  "seat_side": {
+    "cam": {
+      "seat": 0,
+      "yaw": 0.95,
+      "pitch": -0.45
+    },
+    "drive": [
+      [
+        3,
+        {
+          "drive": 0.6,
+          "steer": 0.8
+        }
+      ]
+    ]
+  },
+  "seat_dash": {
+    "cam": {
+      "seat": 0,
+      "yaw": 0.05,
+      "pitch": -0.5
+    },
+    "drive": [
+      [
+        3,
+        {
+          "drive": 0.6
+        }
+      ]
+    ]
+  },
+  "seat_back": {
+    "cam": {
+      "seat": 2
+    }
+  },
+  "last_near": {
+    "day": 2,
+    "cam": {
+      "az": -0.9,
+      "dist": 12,
+      "eye": 1.6,
+      "fov": 55,
+      "look": [
+        0,
+        1.9,
+        0
+      ]
+    },
+    "person": [
+      -4.4,
+      1.0
+    ],
+    "turn": -0.6
+  },
+  "last_chase": {
+    "day": 2,
+    "cam": {
+      "chase": true
+    },
+    "drive": [
+      [
+        5,
+        {
+          "drive": 1,
+          "steer": 0.15
+        }
+      ]
+    ]
+  },
+  "last_lamps": {
+    "day": 2,
+    "cam": {
+      "az": 0.5,
+      "dist": 13,
+      "eye": 1.7,
+      "fov": 55,
+      "look": [
+        0,
+        1.8,
+        1
+      ]
+    },
+    "lamps": true
+  },
+  "storm_near": {
+    "storm": {},
+    "lamps": true,
+    "cam": {
+      "az": 0.45,
+      "dist": 12,
+      "eye": 1.7,
+      "fov": 60,
+      "look": [
+        0,
+        1.9,
+        1
+      ]
+    }
+  },
+  "storm_chase": {
+    "storm": {},
+    "lamps": true,
+    "cam": {
+      "chase": true
+    }
+  },
+  "storm_seat": {
+    "storm": {},
+    "lamps": true,
+    "cam": {
+      "seat": 0
+    }
+  },
+  "pod": {
+    "pod": [
+      -9,
+      1
+    ],
+    "podTurn": 1.2,
+    "cam": {
+      "az": -0.1,
+      "dist": 20,
+      "eye": 2.2,
+      "fov": 50,
+      "look": [
+        -4,
+        1.6,
+        0
+      ]
+    },
+    "person": [
+      -4.4,
+      3.0
+    ]
+  },
+  "ruts": {
+    "cam": {
+      "az": 2.9,
+      "dist": 14,
+      "high": 4.5,
+      "fov": 60,
+      "look": [
+        0,
+        0.4,
+        -4
+      ]
+    },
+    "drive": [
+      [
+        6,
+        {
+          "drive": 0.7,
+          "steer": 0.3
+        }
+      ]
+    ]
+  },
+  "ruts_near": {
+    "cam": {
+      "az": 2.5,
+      "dist": 6,
+      "eye": 1.5,
+      "fov": 60,
+      "look": [
+        1.6,
+        0.1,
+        -8
+      ]
+    },
+    "drive": [
+      [
+        6,
+        {
+          "drive": 0.7,
+          "steer": 0.3
+        }
+      ]
+    ]
+  },
+  "film_chase": {
+    "fps": 3,
+    "cam": {
+      "chase": true
+    },
+    "drive": [
+      [
+        3,
+        {
+          "drive": 1
+        }
+      ],
+      [
+        2,
+        {
+          "drive": 1,
+          "steer": 0.6
+        }
+      ],
+      [
+        2,
+        {
+          "drive": 1,
+          "steer": -0.5
+        }
+      ],
+      [
+        1.3,
+        {
+          "drive": 1
+        }
+      ]
+    ]
+  },
+  "film_side": {
+    "fps": 6,
+    "cam": {
+      "az": -1.2,
+      "dist": 11,
+      "eye": 1.8,
+      "fov": 55,
+      "look": [
+        0,
+        1.7,
+        0
+      ]
+    },
+    "drive": [
+      [
+        4.1,
+        {
+          "drive": 0.8
+        }
+      ]
+    ]
+  },
+  "film_seat": {
+    "fps": 3,
+    "cam": {
+      "seat": 0
+    },
+    "drive": [
+      [
+        3,
+        {
+          "drive": 1
+        }
+      ],
+      [
+        2,
+        {
+          "drive": 1,
+          "steer": 0.6
+        }
+      ],
+      [
+        2,
+        {
+          "drive": 1,
+          "steer": -0.5
+        }
+      ],
+      [
+        1.3,
+        {
+          "drive": 1
+        }
+      ]
+    ]
+  },
+  "rock": {
+    "find": {
+      "stone": 0.55
+    },
+    "cam": {
+      "az": 0.5,
+      "dist": 9,
+      "eye": 1.4,
+      "fov": 55,
+      "look": [
+        0.8,
+        1.3,
+        3
+      ]
+    }
+  },
+  "rock_2": {
+    "find": {
+      "stone": 0.7
+    },
+    "start": 1,
+    "cam": {
+      "az": 0.1,
+      "dist": 10,
+      "eye": 1.4,
+      "fov": 55,
+      "look": [
+        0,
+        1.6,
+        2
+      ]
+    }
+  },
+  "slope": {
+    "find": {
+      "steep": 0.36
+    },
+    "cam": {
+      "az": 1.45,
+      "dist": 13,
+      "eye": 1.8,
+      "fov": 50,
+      "look": [
+        0,
+        1.7,
+        0
+      ]
+    }
+  },
+  "slope_2": {
+    "find": {
+      "steep": 0.36
+    },
+    "start": 2,
+    "cam": {
+      "az": -1.45,
+      "dist": 13,
+      "eye": 1.8,
+      "fov": 50,
+      "look": [
+        0,
+        1.7,
+        0
+      ]
+    }
+  },
+  "dust": {
+    "cam": {
+      "az": 2.2,
+      "dist": 13,
+      "eye": 1.8,
+      "fov": 60,
+      "look": [
+        0,
+        1.6,
+        -3
+      ]
+    },
+    "drive": [
+      [
+        3.2,
+        {
+          "drive": 1
+        }
+      ]
+    ]
+  },
+  "close_hub": {
+    "cam": {
+      "az": -1.25,
+      "dist": 3.2,
+      "eye": 1.6,
+      "fov": 55,
+      "look": [
+        -2.4,
+        1.2,
+        4.2
+      ]
+    }
+  },
+  "close_belt": {
+    "cam": {
+      "az": -1.7,
+      "dist": 3.6,
+      "eye": 1.1,
+      "fov": 60,
+      "look": [
+        -1.5,
+        0.9,
+        0.4
+      ]
+    }
+  },
+  "close_under": {
+    "cam": {
+      "az": 0.3,
+      "dist": 4.5,
+      "eye": 1.5,
+      "fov": 65,
+      "look": [
+        0,
+        1.5,
+        3.6
+      ]
+    }
+  },
+  "close_side": {
+    "cam": {
+      "az": -1.3,
+      "dist": 4.5,
+      "eye": 2.6,
+      "fov": 60,
+      "look": [
+        -1.2,
+        3.0,
+        1.6
+      ]
+    }
+  },
+  "close_wheel_rock": {
+    "find": {
+      "stone": 0.55
+    },
+    "cam": {
+      "az": 1.3,
+      "dist": 3.4,
+      "eye": 1.2,
+      "fov": 60,
+      "look": [
+        2.4,
+        0.9,
+        4.2
+      ]
+    }
+  },
+  "far": {
+    "cam": {
+      "az": -0.8,
+      "dist": 84,
+      "eye": 2,
+      "fov": 12,
+      "look": [
+        0,
+        1.9,
+        0
+      ]
+    }
+  },
+  "far_near": {
+    "cam": {
+      "az": -0.8,
+      "dist": 66,
+      "eye": 2,
+      "fov": 15.2,
+      "look": [
+        0,
+        1.9,
+        0
+      ]
+    }
+  }
+}
