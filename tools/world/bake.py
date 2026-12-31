@@ -20,7 +20,9 @@ t0 = time.time()
 log = lambda *a: print(f'{time.time() - t0:6.1f}', *a, flush=True)
 sky = json.load(open(out / 'sky.json'))
 az, el = sky['sun']['azimuth'], sky['sun']['elevation']
-SUN = np.array([math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az)])
+def towards(az, el): return np.array([math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az)])
+SUN = towards(az, el)
+LATER = {int(f.stem[3:]): towards(*[json.load(open(f))['sun'][k] for k in ('azimuth', 'elevation')]) for f in sorted(out.glob('day?.json'))}
 
 key = hashlib.sha1((here / 'land.py').read_bytes()).hexdigest()[:12]
 kept = here / f'cache/land-{key}.npz'
@@ -380,29 +382,45 @@ def tall(x, z, T, A, B, C, D, rocks):
 
 
 @njit(cache=True)
-def sunlit(x, y, z, sx, sy, sz, T, A, B, C, D, rocks, first, reach):
-    """1 in the sun, 0 in shade, soft where the sun's disc is half hidden."""
+def sunlit(x, y, z, sx, sy, sz, T, A, B, C, D, rocks, first, reach, soft):
+    """1 in the sun, 0 in shade, soft where the sun's disc is half hidden and by `soft` metres of unevenness."""
     l = math.hypot(sx, sz); dx = sx / l; dz = sz / l; up = sy / l
     d = first; best = 1.0
     while d < reach:
         h = tall(x + dx * d, z + dz * d, T, A, B, C, D, rocks)
-        c = (y + up * d - h) / (d * .0085 + .012)
+        c = (y + up * d - h) / (d * .0085 + soft)
         if c < best:
             best = c
             if best < -1: return 0.0
         if y + up * d > 700: break
-        d += max(first * .7, d * .02)
+        d += max(first * .7, d * .012)
     return min(max(best * .5 + .5, 0.0), 1.0)
 
 
 @njit(cache=True, parallel=True)
-def bake(n, cell, S, T, A, B, C, D, first, reach, scale, own):
-    sun = np.empty((n, n), np.float32); open_ = np.empty((n, n), np.float32)
+def sunny(n, cell, S, T, A, B, C, D, first, reach, own):
+    """Four looks per point. How the ground itself leans is in its normals already: here a lean of a few millimetres must
+    not decide between sun and shade, or a crest that the light only grazes gets a dotted edge."""
+    sun = np.empty((n, n), np.float32)
+    soft = .012 + .3 * cell
+    for j in prange(n):
+        for i in range(n):
+            s = 0.0
+            for k in range(4):
+                u = i + (-.125, .375, -.375, .125)[k]; v = j + (-.375, -.125, .125, .375)[k]
+                x = (u - n // 2) * cell; z = (v - n // 2) * cell
+                s += sunlit(x, bilinear(own, cell, x, z) + soft * .9, z, S[0], S[1], S[2], T, A, B, C, D, True, first, reach, soft)
+            sun[j, i] = s / 4
+    return sun
+
+
+@njit(cache=True, parallel=True)
+def openness(n, cell, T, A, B, C, D, first, scale, own):
+    open_ = np.empty((n, n), np.float32)
     for j in prange(n):
         for i in range(n):
             x = (i - n // 2) * cell; z = (j - n // 2) * cell
             y = own[j, i] + .004
-            sun[j, i] = sunlit(x, y, z, S[0], S[1], S[2], T, A, B, C, D, True, first, reach)
             s = 0.0
             for a in range(12):
                 t = (a + .37 * ((i * 7 + j * 3) % 5)) * 0.5235988
@@ -414,17 +432,20 @@ def bake(n, cell, S, T, A, B, C, D, first, reach, scale, own):
                     d *= scale
                 s += 1 / (1 + m * m)
             open_[j, i] = s / 12
-    return sun, open_
+    return open_
 
 
 T = H['A'].copy()
 c = delta[::4, ::4]
 T += np.maximum(c, 0)
-light = {}
-for k, first, reach, scale in (('A', .07, 900., 1.62), ('B', .5, 2600., 1.75), ('C', 2., 5200., 1.75), ('D', 8., 6000., 1.7)):
+PLAN = (('A', .07, 900., 1.62), ('B', .5, 2600., 1.75), ('C', 2., 5200., 1.75), ('D', 8., 6000., 1.7))
+light, later = {}, {d: {} for d in LATER}
+for k, first, reach, scale in PLAN:
     n, cell = GRIDS[k]
-    light[k] = bake(n, cell, SUN, T, H['A'], H['B'], H['C'], H['D'], first, reach, scale, H[k])
-    log('light', k, [round(float(v.mean()), 3) for v in light[k]])
+    a = (T, H['A'], H['B'], H['C'], H['D'])
+    light[k] = sunny(n, cell, SUN, *a, first, reach, H[k]), openness(n, cell, *a, first, scale, H[k])
+    for d, S in LATER.items(): later[d][k] = sunny(n, cell, S, *a, first, reach * 2, H[k])
+    log('light', k, [round(float(v.mean()), 3) for v in light[k]], 'later', [round(float(v[k].mean()), 3) for v in later.values()])
 
 
 def gray(a): return np.clip(np.round(a * 255), 0, 255).astype(np.uint8)
@@ -432,6 +453,9 @@ def gray(a): return np.clip(np.round(a * 255), 0, 255).astype(np.uint8)
 
 Image.fromarray(np.vstack([gray(light['A'][0]), gray(light['A'][1])])).save(out / 'light_near.webp', quality=86, method=5)
 Image.fromarray(np.vstack([gray(light[k][c]) for k in 'BCD' for c in (0, 1)])).save(out / 'light_far.webp', quality=86, method=5)
+for d, v in later.items():
+    Image.fromarray(gray(v['A'])).save(out / f'day{d}_near.webp', quality=86, method=5)
+    Image.fromarray(np.vstack([gray(v[k]) for k in 'BCD'])).save(out / f'day{d}_far.webp', quality=86, method=5)
 
 
 # ---------- what lies on the ground: red sand that has gathered, green bare rock, blue pale crust (near) or hard blades (far) ----------
@@ -466,6 +490,7 @@ Image.fromarray(np.vstack(covers)).save(out / 'cover.webp', quality=80, method=5
 
 
 # ---------- the placed rocks, with the light each one stands in ----------
+shades = {d: np.zeros((len(placed), 2), np.uint8) for d in LATER}      # sun at the foot and at the top
 rec = np.zeros(len(placed), np.dtype([('p', '<f4', 3), ('s', '<f4'), ('q', '<i2', 4), ('k', 'u1'), ('lo', 'u1'), ('hi', 'u1'), ('ao', 'u1'), ('r', '<f4')]))
 for i, row in enumerate(placed):
     k = int(row[8]); size = shapes[k][2]; s = row[7]
@@ -473,8 +498,9 @@ for i, row in enumerate(placed):
     g = gh(x, z); up = y + size[1] * s * .9
     args = (T, H['A'], H['B'], H['C'], H['D'], False)
     first = max(size[0], size[2]) * s * .3
-    lo = sunlit(x, g + .02, z, *SUN, *args, max(first, .1), 2600.)
-    hi = sunlit(x, max(up, g + .02), z, *SUN, *args, max(first, .1), 2600.)
+    sun = lambda S, far: [sunlit(x, at, z, *S, *args, max(first, .1), far, .012) for at in (g + .02, max(up, g + .02))]
+    lo, hi = sun(SUN, 2600.)
+    for d, S in LATER.items(): shades[d][i] = [round(v * 255) for v in sun(S, 5200.)]
     m = max(abs(x), abs(z))
     name = 'A' if m < 63 else 'B'
     n, cell = GRIDS[name]
@@ -482,10 +508,12 @@ for i, row in enumerate(placed):
     rec[i] = (row[:3], s, np.round(row[3:7] * 32767), k, round(lo * 255), round(hi * 255), round(ao * 255), meta['rocks'][k]['scale'] * s * 1.25)
 near_order = np.argsort(np.arange(len(rec)) >= near, kind='stable')
 rec[near_order].tofile(out / 'placed.bin')
+for d, v in shades.items(): v[near_order].tofile(out / f'day{d}_stones.bin')
 log('placed', rec.nbytes)
 
 shots = here / '../../shots'
 shots.mkdir(exist_ok=True)
+for d, v in later.items(): Image.fromarray(np.hstack([gray(v['A'][512:1536, 512:1536]), gray(v['B'])])).save(shots / f'light{d}.jpg', quality=88)
 Image.fromarray(np.hstack([gray(light['A'][0][768:1792, 768:1792]), gray(light['A'][1][768:1792, 768:1792])])).save(shots / 'light.jpg', quality=88)
 Image.fromarray(np.hstack([np.vstack(covers[:2]), np.vstack(covers[2:])])).resize((1400, 1400)).save(shots / 'cover.jpg', quality=85)
 for f in sorted(out.iterdir()): print(f.name, f.stat().st_size)

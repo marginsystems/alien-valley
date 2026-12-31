@@ -23,6 +23,14 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
   animal's. Both move by whole dots, so edges stay still. The sun is Three.js's `SunLight`: a material that replaces parts of
   `lights_fragment_begin` finds `getSunLightInfo` and `getSunShadow` there, not the directional ones. Ground casts nothing, its shadows are baked.
 - Pebbles show below 5 m over the ground, grow in over the last metres and cast shadows in the tight window only.
+- **The day moves on** (`days.js`). `await world.prepareDay(step)` fetches an hour (0 late morning, 1 a low afternoon sun, 2 the last golden
+  light; 2.7 MB each) and unpacks it in a worker. `world.day(step)` puts it in place and returns true, or false while it is not here yet: call it
+  every frame while the dust is thick, then it never comes late in the open. In a storm the large pictures go over in pieces, one per frame, .4 s
+  in all; in calm air everything is there when the call returns. `world.today` is the hour. Sun, `world.light`, `scene.environment`, haze and
+  baked shade change together, always in the same objects; the storm goes over to the new light in about 4 s. `world.clear()` goes back to the
+  morning in calm air, in a storm it only wipes prints. An hour that has passed is let go and would be fetched again.
+- A new hour: a line in `tools/world/days.json`, then `fetch.py skies`, `sky.py N` and, when its sun stands elsewhere, `bake.py`.
+  `tools/storm/shots.sh d1_ d2_ m1_ m2_` shows them, `tools/storm/hours.mjs` shows them in the game.
 - `weather.fill(seed, x, z)` and `weather.drift(share)` lay fresh sand, on the lee side of stones and in tongues along the wind. `clear()` takes it away.
 - Put animals on `world.ground.height`, or feet sink. In Node: `openGround({top, info})` with `public/world/top.bin`
   (ArrayBuffer) and `public/world/top.json` (parsed).

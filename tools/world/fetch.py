@@ -1,7 +1,7 @@
 """Fetch the CC0 sources of the valley from Poly Haven into tools/world/cache.
 
 Standard library only. Every file is checked against the provider's size and MD5.
-Run: python3 tools/world/fetch.py
+Run: python3 tools/world/fetch.py (or `fetch.py skies` for the skies alone)
 """
 import hashlib, json, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 CACHE = Path(__file__).parent / 'cache'
-SKY = 'qwantani_late_afternoon_puresky'
+SKIES = [d['asset'] for d in json.loads((Path(__file__).parent / 'days.json').read_text())]
 SURFACES = ['gravelly_sand', 'sandy_gravel_02', 'rock_face', 'cliff_side']
 MODELS = ['namaqualand_boulder_03', 'namaqualand_boulder_04', 'namaqualand_boulder_05',
           'namaqualand_boulder_06', 'namaqualand_boulders_01', 'namaqualand_rocks_01', 'namaqualand_stones_01']
@@ -32,7 +32,8 @@ def files(asset):
     with get(f'https://api.polyhaven.com/files/{asset}') as r:
         return json.load(r)
 
-jobs = [(CACHE / f'{SKY}.hdr', files(SKY)['hdri']['4k']['hdr'])]
+jobs = [(CACHE / f'{s}.hdr', files(s)['hdri']['4k']['hdr']) for s in SKIES]
+if 'skies' in sys.argv: SURFACES = MODELS = []
 for s in SURFACES:
     f = files(s)
     for role in ('Diffuse', 'nor_gl', 'arm', 'Displacement'):
