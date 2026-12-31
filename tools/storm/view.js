@@ -21,7 +21,12 @@ const grey = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: .85 })
 for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.05 + i * .05, .05 + i * .05, 2, 20), grey); m.castShadow = m.receiveShadow = true; posts.add(m); }
 const cabin = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: 0x3b3a38, roughness: .7, side: THREE.DoubleSide });
 for (const [w, h, x, y] of [[3.4, .95, 0, -.52 - .95 / 2 + .02], [3.4, .8, 0, .55 + .4], [.7, 2.4, -1.35, 0], [.7, 2.4, 1.35, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .12), dark); m.position.set(x, y, -.9); cabin.add(m); }
-scene.add(posts, cabin);
+// A stand-in for the giant that walks past the window: 6 m high, on four legs.
+const giant = new THREE.Group(), hide = new THREE.MeshStandardMaterial({ color: 0x6d6458, roughness: .8 });
+for (const [r, l, x, y, z, a, b] of [[1.05, 2.6, 0, 3.6, 0, 0, Math.PI / 2], [.32, 2.4, 2.6, 5.0, 0, 0, -.75], [.34, .7, 3.6, 5.9, 0, 0, 1.4], [.3, 2.8, -1.2, 1.5, .5, 0, .08], [.3, 2.8, -1.0, 1.5, -.5, 0, -.12], [.3, 2.8, 1.3, 1.5, .5, 0, -.1], [.3, 2.8, 1.1, 1.5, -.5, 0, .14], [.2, 3, -2.7, 3.2, 0, 0, 1.15]]) {
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 8, 20), hide); m.position.set(x, y, z); m.rotation.set(a, 0, b); m.castShadow = m.receiveShadow = true; giant.add(m);
+}
+scene.add(posts, cabin, giant);
 const focus = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3();
 
 function look(o, w, h) {
@@ -30,27 +35,34 @@ function look(o, w, h) {
   camera.position.set(x, y, z); camera.lookAt(aim.set(x + Math.sin(a) * Math.cos(p), y + Math.sin(p), z + Math.cos(a) * Math.cos(p))); camera.updateMatrixWorld(); eye.copy(camera.position);
   posts.visible = !!o.posts; cabin.visible = !!o.cabin; cabin.position.copy(camera.position); cabin.quaternion.copy(camera.quaternion);
   if (o.posts) posts.children.forEach((m, i) => { const r = 4 * 2 ** i, b = a + [-.22, .16, -.08, .25, .02][i], px = x + Math.sin(b) * r, pz = z + Math.cos(b) * r; m.position.set(px, world.ground.height(px, pz) + .95, pz); });
+  giant.visible = !!o.giant;
+  if (o.giant) { const [r, off = 0] = o.giant, px = x + Math.sin(a) * r + Math.cos(a) * off, pz = z + Math.cos(a) * r - Math.sin(a) * off; giant.position.set(px, world.ground.height(px, pz), pz); giant.rotation.y = a + Math.PI; }
   focus.set(x + Math.sin(a) * 6, 0, z + Math.cos(a) * 6); focus.y = world.ground.height(focus.x, focus.z);
 }
-const frame = dt => { storm.update(dt, eye); world.update(dt, camera, focus, 5); };
-let last = null;
+const frame = dt => { storm.update(dt, eye); world.update(dt, camera, focus, radius); };
+let last = null, radius = 24;                         // as the game does it
 // The storm runs up to `t` seconds and one picture is taken. Shots with the same storm, in order of time, go on from the last.
 window.still = (o, w = 1280, h = 720) => {
   look(o, w, h);
   const key = JSON.stringify([o.storm, o.at, o.shelter]);
   if (key !== last || storm.time > o.t || storm.phase === 'calm') { storm.clear(); storm.start(o.storm); last = key; }
   storm.shelter = o.shelter ?? 0;
-  while (storm.time < o.t - 1e-6 && storm.phase !== 'calm') storm.update(Math.min(1 / 30, o.t - storm.time), eye);
+  storm.room = o.room ? { x: eye.x, z: eye.z, heading: o.heading, ...o.room } : null;
+  const until = t => { while (storm.time < t - 1e-6 && storm.phase !== 'calm') storm.update(Math.min(1 / 30, t - storm.time), eye); };
+  if (o.ease) { until(o.t - o.ease); storm.ease(6); }
+  // [seconds ago, strength, metres ahead, metres to the right]
+  if (o.flash) { const [ago, strong, ahead, right = 0] = o.flash, a = o.heading ?? 0; until(o.t - ago); storm.flash(strong, eye.x + Math.sin(a) * ahead - Math.cos(a) * right, eye.z + Math.cos(a) * ahead + Math.sin(a) * right); }
+  until(o.t);
   if (o.steps) for (const s of o.steps) world.step({ ...s, y: world.ground.height(s.x, s.z) });
-  world.update(o.wait ?? 1 / 30, camera, focus, 5);
+  world.update(o.wait ?? 1 / 30, camera, focus, radius = o.radius ?? 24);
   renderer.render(scene, camera);
   const f = v => +v.toFixed(3);
-  return { picture: renderer.domElement.toDataURL('image/jpeg', .93), phase: storm.phase, eta: f(storm.eta), at: f(storm.at(eye.x, eye.z)), wind: storm.wind.toArray().map(f), sun: world.light.sunColor.value.toArray().map(f), sky: world.light.skyColor.value.toArray().map(f) };
+  return { picture: renderer.domElement.toDataURL('image/jpeg', .93), phase: storm.phase, lull: f(storm.lull), eta: f(storm.eta), at: f(storm.at(eye.x, eye.z)), wind: storm.wind.toArray().map(f), sun: world.light.sunColor.value.toArray().map(f), sky: world.light.skyColor.value.toArray().map(f) };
 };
 // Milliseconds a picture takes on the graphics card at `t` seconds, and what is left of it without the storm.
 window.time = (o, w, h, frames = 120) => {
   window.still(o, w, h);
-  const gl = renderer.getContext(), dot = new Uint8Array(4), go = n => { for (let i = 0; i < n; i++) { if (storm.phase !== 'calm') storm.update(0, eye); world.update(0, camera, focus, 5); renderer.render(scene, camera); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); };
+  const gl = renderer.getContext(), dot = new Uint8Array(4), go = n => { for (let i = 0; i < n; i++) { if (storm.phase !== 'calm') storm.update(0, eye); world.update(0, camera, focus, radius); renderer.render(scene, camera); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); };
   const measure = () => { go(20); const t = performance.now(); go(frames); return (performance.now() - t) / frames; };
   const all = measure(); storm.clear(); const calm = measure();
   return { all, calm };
@@ -58,7 +70,7 @@ window.time = (o, w, h, frames = 120) => {
 // Three things that must not show: the first picture of a storm, the last one, and any trace of it afterwards. The largest
 // step of any pixel, 0 to 255, and how many are more than two steps off.
 window.seams = (o, w, h) => {
-  const gl = renderer.getContext(), read = () => { world.update(0, camera, focus, 5); renderer.render(scene, camera); const a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+  const gl = renderer.getContext(), read = () => { world.update(0, camera, focus, radius); renderer.render(scene, camera); const a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
   const apart = (a, b) => { let most = 0, many = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); if (d > most) most = d; if (d > 2) many++; } return [most, many]; };
   storm.clear(); storm.shelter = 0; look(o, w, h); read(); const calm = read();
   storm.start(o.storm); storm.update(1 / 60, eye); const first = read();
@@ -66,12 +78,26 @@ window.seams = (o, w, h) => {
   const last = read(); storm.clear(); const after = read();
   return { first: apart(calm, first), last: apart(after, last), after: apart(calm, after) };
 };
+// Goes through a whole storm and watches 16 x 9 fields of the picture: the largest change of a field's mean brightness, 0 to
+// 255, from one picture to the next, and when. Lightning is left out, it has a test of its own.
+window.jumps = (o, w = 640, h = 360, fps = 60) => {
+  storm.clear(); storm.shelter = 0; look(o, w, h); storm.start({ ...o.storm, lightning: 0 }); storm.shelter = o.shelter ?? 0; storm.room = o.room ? { x: eye.x, z: eye.z, heading: o.heading } : null;
+  const gl = renderer.getContext(), a = new Uint8Array(w * h * 4), steps = []; let before = null;
+  while (storm.phase !== 'calm') {
+    storm.update(1 / fps, eye); world.update(1 / fps, camera, focus, radius); renderer.render(scene, camera); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a);
+    const fields = new Float32Array(144); for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const i = (y * w + x) * 4; fields[(y * 9 / h | 0) * 16 + (x * 16 / w | 0)] += (a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11) / (w * h / 576); }
+    if (before) { let most = 0, mean = 0; for (let i = 0; i < 144; i++) { const d = Math.abs(fields[i] - before[i]); most = Math.max(most, d); mean += (fields[i] - before[i]) / 144; } steps.push([+storm.time.toFixed(2), +most.toFixed(2), +mean.toFixed(2)]); }
+    before = fields;
+  }
+  const top = k => [...steps].sort((p, q) => Math.abs(q[k]) - Math.abs(p[k])).slice(0, 5).map(s => `${s[k]} at ${s[0]} s`);
+  return { pictures: steps.length, field: top(1), whole: top(2) };
+};
 window.valley = { world, storm, scene, camera, renderer, THREE, frame, look };
 window.ready = `the storm was made in ${(made / 1000).toFixed(2)} s`;
 
 if (!navigator.webdriver) {
   const keys = new Set(), place = world.ground.starts[0]; let yaw = 0, pitch = .05, from = 1.8, audio = null;
-  camera.position.set(place.x, 0, place.z); posts.visible = cabin.visible = false;
+  camera.position.set(place.x, 0, place.z); posts.visible = cabin.visible = giant.visible = false;
   addEventListener('keydown', e => {
     keys.add(e.code);
     if (e.code === 'Space') { from = yaw + Math.PI; storm.start({ from, warn: +(ask.get('warn') ?? 60), hold: +(ask.get('hold') ?? 40) }); }

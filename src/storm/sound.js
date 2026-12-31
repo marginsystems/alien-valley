@@ -37,11 +37,14 @@ export function createSound(ctx, out) {
   const body = voice(air, wall, 'bandpass', 320, .7), howl = voice(air, wall, 'bandpass', 640, 6, .9), hiss = voice(air, wall, 'highpass', 2600, .5, 1.2);
   const visor = voice(sand, wall, 'highpass', 1800, .6), hull = voice(metal, inner, 'bandpass', 2300, .9, .8), drum = voice(sand, inner, 'bandpass', 1250, 1.4, .55), shake = voice(deep, inner, 'lowpass', 120, 1.2, .8);
   const to = (param, value, soon = .12) => param.setTargetAtTime(value, ctx.currentTime, soon);
+  const claps = new Set(); let quiet = 0;
 
   return {
     out: master,
     update(storm, wind, thick) {
-      const on = storm.phase !== 'calm', shut = storm.shelter, speed = Math.hypot(wind.x, wind.z), w = Math.min(1, speed / 32);
+      const on = storm.phase !== 'calm';
+      if (on) quiet = 0; else if (++quiet > 3) return;   // calm air: everything has been told to fade already
+      const shut = storm.shelter, speed = Math.hypot(wind.x, wind.z), w = Math.min(1, speed / 32);
       // The rumble is heard from the first second, long before the wind.
       const near = on ? Math.max(thick, Math.exp(-Math.min(storm.eta, 90) / 26)) : 0, much = Math.min(1, thick * w * 1.5);
       to(master.gain, on ? 1 : 0, on ? .4 : 1.2);
@@ -53,6 +56,24 @@ export function createSound(ctx, out) {
       to(visor.gain, much * .55);
       to(hull.gain, much * shut * .42); to(drum.gain, much * shut * .5); to(shake.gain, much * shut * .6);
     },
-    dispose() { for (const s of sources) { s.stop(); s.disconnect(); } master.disconnect(); },
+    // Thunder: late by its distance, a crack when it is near, a long roll when it is far. It rolls in several waves.
+    thunder(strength, metres, n = 1) {
+      const from = ctx.currentTime + metres / 340, near = Math.exp(-metres / 130), long = 2.6 + Math.min(4, metres / 260);
+      const dice = k => { const v = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+      const s = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain(), loud = Math.min(1.5, .45 + strength * .35) / (1 + metres / 420);
+      s.buffer = deep.buffer; s.loop = true; s.loopEnd = deep.end; s.playbackRate.value = .85 + .5 * near + .2 * dice(1);
+      low.type = 'lowpass'; low.Q.value = .5;
+      low.frequency.setValueAtTime(120 + 1500 * near, from); low.frequency.exponentialRampToValueAtTime(70, from + long);
+      g.gain.setValueAtTime(0, ctx.currentTime); g.gain.setValueAtTime(0, from);
+      let t = from + .02 + .16 * (1 - near); g.gain.linearRampToValueAtTime(loud * 2.4, t);
+      for (let k = 0, left = 1; k < 4; k++) {
+        left *= .62; t += .16 + .3 * dice(k + 2); g.gain.linearRampToValueAtTime(loud * left * 1.1, t);
+        t += .10 + .22 * dice(k + 9); g.gain.linearRampToValueAtTime(loud * left * (1.5 + dice(k + 20)), t);
+      }
+      g.gain.exponentialRampToValueAtTime(.0008, t + long); g.gain.linearRampToValueAtTime(0, t + long + .1);
+      s.connect(low); low.connect(g); g.connect(wall); s.start(from, dice(5) * 8); s.stop(t + long + .2);
+      claps.add(s); s.onended = () => { claps.delete(s); g.disconnect(); };
+    },
+    dispose() { for (const s of [...sources, ...claps]) { s.stop(); s.disconnect(); } master.disconnect(); },
   };
 }
