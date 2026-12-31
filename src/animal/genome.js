@@ -5,16 +5,22 @@ import {seeded, clamp, lerp} from './random.js'
 export const G = 9.81
 
 const COATS = [
-  // base, back, belly, mark, horn
-  ['#8a7a66', '#5d5146', '#b7a68c', '#3c342c', '#3a332b'], // rhino grey-brown
-  ['#93734f', '#6a4c33', '#cbb189', '#3b2a1e', '#2f2822'], // savanna ochre
-  ['#6f7462', '#454b40', '#a9a98d', '#2a2e28', '#4a4437'], // lichen
-  ['#7d5a48', '#523a31', '#b89a80', '#2b1f1b', '#57493a'], // rust clay
-  ['#6b7278', '#40474e', '#a8aaa3', '#23282d', '#2c2b2a'], // slate
-  ['#a08c6c', '#7b6546', '#d3c5a4', '#4a3826', '#6a5a44'], // dune
-  ['#54594b', '#33382f', '#8f9079', '#a9864a', '#2b2a25'], // moss with ochre marks
-  ['#7a6a5e', '#4b3f3a', '#b5a493', '#a5573a', '#3b322c'], // umber with rust marks
-  ['#5f6d6a', '#37454a', '#b3b59d', '#c29a56', '#38362f']  // teal-grey with sand marks
+  // base, back, belly, mark, horn: colours that living animals wear, so that eight kinds can be told apart from far away
+  ['#915133', '#71301f', '#cab28d', '#251712', '#2e211b'], // fox red
+  ['#3a5450', '#22393f', '#a3936c', '#9c6835', '#2c2a27'], // teal with orange marks
+  ['#7a5c28', '#553513', '#ab9a70', '#20160e', '#40301f'], // golden brown
+  ['#48532f', '#2e3b20', '#8d8761', '#8a7238', '#3a3424'], // leaf green
+  ['#6b302b', '#461b1b', '#9d7b64', '#96785f', '#3a2a24'], // carmine
+  ['#3c5166', '#203447', '#b5ad99', '#c88f46', '#2b2b2c'], // steel blue with amber marks
+  ['#c0af8d', '#b58e5b', '#cfc5b0', '#6b351f', '#4a3323'], // cream with chestnut marks
+  ['#383230', '#1d1a19', '#a9672b', '#cc9b3b', '#1f1c1a'], // black and amber, like a salamander
+  ['#744a3f', '#662c26', '#b0957f', '#3b1917', '#4b3029'], // rose brown
+  ['#477252', '#225143', '#a8482c', '#132a24', '#2a2c26'], // forest green with a red belly
+  ['#7d5b3b', '#563723', '#c4a980', '#42888d', '#33281f'], // tawny with turquoise marks
+  ['#968d7a', '#3b3430', '#b3ab99', '#14110f', '#2a2622'], // bone and black
+  ['#526872', '#2f4653', '#cabda1', '#9f5134', '#38322d'], // slate blue with rust marks
+  ['#454229', '#33351a', '#76705a', '#231d12', '#40391f'], // lichen
+  ['#563525', '#391f15', '#b68a5e', '#d4c6ad', '#2b1d16']  // chocolate with cream marks
 ]
 const EYES = ['#b8862f', '#7d5a22', '#a9a24a', '#5c3a1c', '#8a9a86', '#c0602a']
 const A = ['Ka', 'Mo', 'Tor', 'Vel', 'Un', 'Sha', 'Bro', 'Ith', 'Gal', 'Os', 'Ren', 'Dra', 'Hul', 'Ya', 'Cer', 'Zum', 'Ab', 'Lor', 'Pel', 'Nok']
@@ -33,7 +39,7 @@ const FORMS = {
   crab: {pairs: 4, stance: 'arch'},       // eight arched legs, knees above the back
   giant: {pairs: 2, stance: 'column'}
 }
-export const formNames = Object.keys(FORMS)
+export const formNames = Object.keys(FORMS), coats = COATS.length
 
 export function grow(seed, wish = {}) {
   const r = seeded(seed)
@@ -101,13 +107,13 @@ export function grow(seed, wish = {}) {
   const tailLength = H * (arch ? 0 : side ? r.range(2.2, 3.6) : heavyTail ? r.range(1.1, 1.7) : r.range(.35, .8))
   const tailThick = depth * (heavyTail ? r.range(.3, .42) : .13)
 
-  const coat = r.pick(COATS)
+  const own = r.pick(COATS), coat = wish.coat === undefined ? own : COATS[wish.coat % COATS.length]
   const kind = column ? 'hide' : side ? r.pick(['scales', 'scales', 'smooth']) : arch ? r.pick(['scales', 'hide']) : r.pick(['hide', 'hide', 'scales', 'smooth'])
   const skin = {
     kind, base: coat[0], back: coat[1], belly: coat[2], mark: coat[3], horn: coat[4], eye: r.pick(EYES),
     pattern: giant ? r.pick(['plain', 'patches']) : r.pick(['plain', 'patches', 'stripes', 'stripes', 'spots', 'saddle']),
-    patternScale: depth * r.range(.3, .8), contrast: r.range(.25, .85),
-    grain: (kind === 'hide' ? .02 : .011) * Math.pow(H, .7), dust: r.range(.25, .7), seed: r.int(1, 1e6)
+    patternScale: depth * r.range(.3, .8), contrast: r.range(.5, .95),
+    grain: (kind === 'hide' ? .02 : .011) * Math.pow(H, .7), dust: r.range(.12, .42), seed: r.int(1, 1e6)
   }
 
   // Five kinds of skull. `profile` lifts the bridge of the nose, `gape` is where the mouth ends.

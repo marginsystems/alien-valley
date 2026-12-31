@@ -204,12 +204,12 @@ export const skinSurface = /* glsl */`
   // No living skin has one colour: slow clouds, blotches with uneven edges, freckles, and pale worn places.
   float grey = dot(skin, vec3(.3, .6, .1)), blotch = smoothstep(-.22, .3, c.r + .55 * soft.g + .3 * grit.a) - .5, freckle = smoothstep(.45, .85, near.a + .25 * cloud.a * c.g);
   skin *= exp2(.34 * soft.g + .3 * blotch + .14 * c.a + .1 * grit.r - .35 * freckle * (.4 + .6 * back) * flesh);
-  skin *= mix(vec3(1.), vec3(1.1, 1., .86), soft.a * .7 + .35 * grit.g + .3 * blotch); skin = mix(skin, vec3(grey) * vec3(1.06, 1., .94), .22 * smoothstep(-.1, .7, soft.r - .4 * c.g));
+  skin *= mix(vec3(1.), vec3(1.1, 1., .86), soft.a * .7 + .35 * grit.g + .3 * blotch); skin = mix(skin, vec3(grey) * vec3(1.06, 1., .94), .1 * smoothstep(-.1, .7, soft.r - .4 * c.g));
   float worn = skinStyle.w * smoothstep(.1, .8, soft.r + .5 * grit.r + .3 * (1. - leg)) * (1. - cave); skin = mix(skin, sqrt(skin) * .62, .3 * worn);
   // Pale kinds would be white paper in this sun. Dirt stays in the hollows, and what is rubbed a lot turns pale and grey.
   skin *= 1. - .3 * smoothstep(.22, .7, dot(skin, vec3(.3, .6, .1))); skin *= mix(vec3(.66, .6, .56), vec3(1.), smoothstep(.1, .7, vTone.x + .1 * grit.g));
   float rub = smoothstep(.16, .5, .62 * hand.r + .5 * hand.a + .3 * soft.b) * flesh, fleck = smoothstep(.5, .62, hand.a + .28 * soft.g) * flesh * (1. - .6 * face);
-  skin *= exp2(.42 * hand.g + .16 * hand.a); skin = mix(skin, vec3(dot(skin, vec3(.3, .6, .1))) * vec3(1.32, 1.2, 1.06), .34 * rub); skin *= 1. - .3 * fleck;
+  skin *= exp2(.42 * hand.g + .16 * hand.a); skin = mix(skin, vec3(dot(skin, vec3(.3, .6, .1))) * vec3(1.32, 1.2, 1.06), .18 * rub); skin *= 1. - .3 * fleck;
   // Old scratches: short pale lines, a few on each side.
   { float at1 = abs(hand.r - .24 + .1 * hand.a), wide1 = .012 + 1.2 * pixel / (.62 * sqrt(tall)) * 4., scar = (1. - smoothstep(wide1 * .4, wide1, at1)) * smoothstep(.22, .34, soft.a * .7 + .5 * hand.g) * flesh * (1. - smoothstep(.02, .05, wide1)); skin = mix(skin, sqrt(skin) * vec3(.62, .52, .47), .5 * scar); }
   skin *= tint * (1. - .42 * cave * (1. - smoothstep(.05, .5, pixel / grain) * .6)) * (1. - .3 * crease);

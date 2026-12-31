@@ -36,7 +36,7 @@ const nursery = new Nursery(thrift.on ? {many: 1, fresh: true} : {}), grow = (se
 // On few processors the graphics driver needs them more than the animals do, until the first picture is there.
 const few = (navigator.hardwareConcurrency ?? 4) <= 4; if (few) nursery.limit = 2
 // Through the window one sees the grazers, before the door stand the striders, the crabs are out of view of both.
-const ORDER = ['grazer', 'strider', 'crab'], first = new Map(); if (!thrift.on) for (const k of here.species.filter(k => k.wave === 0).sort((a, b) => ORDER.indexOf(a.form) - ORDER.indexOf(b.form))) for (const young of k.young ? [false, true] : [false]) first.set(k.form + young, grow(k.seed, {form: k.form, ...(young ? {young: .48} : {})}))
+const ORDER = ['grazer', 'strider', 'crab'], first = new Map(); if (!thrift.on) for (const k of here.species.filter(k => k.wave === 0).sort((a, b) => ORDER.indexOf(a.form) - ORDER.indexOf(b.form))) for (const young of k.young ? [false, true] : [false]) first.set(k.form + young, grow(k.seed, {form: k.form, coat: k.coat, ...(young ? {young: .48} : {})}))
 // Whatever does not need the valley itself starts as soon as its light is known, and shaders are asked for as early as possible:
 // the graphics driver makes them beside the page, a few at a time. So the small ones somebody waits for come first.
 createStorm.ahead?.({renderer, quality}); createSkin.ahead?.({renderer})

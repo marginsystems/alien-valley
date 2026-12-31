@@ -1,6 +1,6 @@
 // Which eight kinds live in a valley, and how each of them takes a visitor. All of it follows from the valley's number.
 import {seeded} from '../animal/random.js'
-import {grow} from '../animal/genome.js'
+import {grow, coats} from '../animal/genome.js'
 
 // wave: 0 is there from the start, 1 comes with the first storm, 2 with the second.
 // calm, slow, fast: metres at which it minds somebody who stands or crouches, walks, runs.
@@ -18,12 +18,12 @@ export const TEMPERS = {
 const FIRST = {grazer: 24, strider: 12, crab: 24, runner: 5, hexer: 2, crawler: 3, giant: 1, strand: 8}
 
 export function valley(number = 1) {
-  const r = seeded(number * 7919 + 17), species = [], coats = new Set()
+  const r = seeded(number * 7919 + 17), species = [], worn = Array.from({length: coats}, (_, i) => i), dress = seeded(number * 131 + 7)
+  // Eight kinds, eight coats: neighbours never wear the same one.
+  for (let i = worn.length - 1; i > 0; i--) { const j = dress.int(0, i); [worn[i], worn[j]] = [worn[j], worn[i]] }
   for (const [form, temper] of Object.entries(TEMPERS)) {
-    // Neighbours should not wear the same coat: the first of a few that is still free is taken.
-    let seed = FIRST[form], plan = null
-    for (let i = 0; i < 6; i++) { if (number !== 1) seed = r.int(1, 1e6); plan = grow(seed, {form}); if (number === 1 || !coats.has(plan.skin.base)) break }
-    coats.add(plan.skin.base); species.push({form, seed, plan, name: plan.name, index: species.length, ...temper})
+    const seed = number === 1 ? FIRST[form] : r.int(1, 1e6), coat = worn[species.length], plan = grow(seed, {form, coat})
+    species.push({form, seed, coat, plan, name: plan.name, index: species.length, ...temper})
   }
   return {number, species}
 }

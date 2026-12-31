@@ -33,7 +33,7 @@ export class Game {
   // Grows the bodies of a kind, once. Their skins share what the first one worked out.
   body(kind, young = false) {
     const key = kind.form + (young ? ' young' : ''); let job = this.grown.get(key); if (job) return job
-    job = this.make.grow(kind.seed, {form: kind.form, ...(young ? {young: .48} : {})}).then(g => { g.base = this.make.skin({plan: g.plan, laid: g.laid}); job.ready = g; this.meet(g); return g }); this.grown.set(key, job); return job
+    job = this.make.grow(kind.seed, {form: kind.form, coat: kind.coat, ...(young ? {young: .48} : {})}).then(g => { g.base = this.make.skin({plan: g.plan, laid: g.laid}); job.ready = g; this.meet(g); return g }); this.grown.set(key, job); return job
   }
   // Its shader is made ready in the background, long before anybody sees it.
   meet(g) {
