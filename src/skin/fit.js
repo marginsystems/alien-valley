@@ -196,10 +196,9 @@ export function fitBody({position, normal, index, tone, part, grain}, skin, {sca
     const d = gx * nx + gy * ny + gz * nz
     gx -= d * nx; gy -= d * ny; gz -= d * nz; l = Math.hypot(gx, gy, gz)
     if (l < 1e-4) { gx = 1 - nx * nx; gy = -nx * ny; gz = -nx * nz; l = Math.hypot(gx, gy, gz) || 1 }
-    mesh.position.set([position[v * 3], position[v * 3 + 1], position[v * 3 + 2]], i * 3)
-    mesh.normal.set([nx, ny, nz], i * 3)
-    mesh.grain.set([gx / l, gy / l, gz / l], i * 3)
-    mesh.tone.set(tone ? [tone[v * 4], tone[v * 4 + 1], tone[v * 4 + 2], tone[v * 4 + 3]] : [1, .5, 0, 1], i * 4)
+    const {position: P, normal: N, grain: G, tone: T} = mesh, o = i * 3
+    P[o] = position[v * 3]; P[o + 1] = position[v * 3 + 1]; P[o + 2] = position[v * 3 + 2]; N[o] = nx; N[o + 1] = ny; N[o + 2] = nz; G[o] = gx / l; G[o + 1] = gy / l; G[o + 2] = gz / l
+    if (tone) for (let q = 0; q < 4; q++) T[i * 4 + q] = tone[v * 4 + q]; else T.set([1, .5, 0, 1], i * 4)
     mesh.horn[i] = part ? part[v * 4] : 0; mesh.wet[i] = part ? part[v * 4 + 1] : 0
   }
   const from = index || Uint32Array.from({length: vertices}, (_, i) => i), tris = new Int32Array(from.length)
@@ -326,14 +325,24 @@ function placeScales(mesh, skin, most) {
   let largest = 0, smallest = Infinity
   for (let i = 0; i < count; i++) { largest = Math.max(largest, size[i]); smallest = Math.min(smallest, size[i]) }
   const pace = largest * 1.05, bins = 1 << Math.ceil(Math.log2(most * 1.5)), head = new Int32Array(bins).fill(-1), next = new Int32Array(most)
+  // Each bin remembers its largest scale and the cube of space it holds, so that a bin too far away is not looked through.
+  // Several cubes can share a bin: such a one (`mixed`) is always looked through.
+  const widest = new Float32Array(bins), cube = new Int32Array(bins * 3), mixed = new Uint8Array(bins)
+  const beyond = (h, i, j, k, x, y, z, s, reach) => {
+    if (mixed[h] || cube[h * 3] !== i || cube[h * 3 + 1] !== j || cube[h * 3 + 2] !== k) return false
+    const dx = Math.max(i * pace - x, x - (i + 1) * pace, 0), dy = Math.max(j * pace - y, y - (j + 1) * pace, 0), dz = Math.max(k * pace - z, z - (k + 1) * pace, 0), far = (s + widest[h]) * reach
+    return dx * dx + dy * dy + dz * dz > far * far
+  }
   const bin = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0 & bins - 1
-  const binOf = (x, y, z) => bin(Math.floor(x / pace), Math.floor(y / pace), Math.floor(z / pace))
   function free(x, y, z, s, room, but) {
-    const cx = Math.floor(x / pace), cy = Math.floor(y / pace), cz = Math.floor(z / pace), n = here.n, g = here.g
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (let e = head[bin(cx + i, cy + j, cz + k)]; e >= 0; e = next[e]) {
-      if (e === but) continue
-      const dx = C[e * 3] - x, dy = C[e * 3 + 1] - y, dz = C[e * 3 + 2] - z, m = (s + CS[e]) * .5 * room
-      if (dx * dx + dy * dy + dz * dz < m * m && CN[e * 3] * n[0] + CN[e * 3 + 1] * n[1] + CN[e * 3 + 2] * n[2] > -.2) return false
+    const cx = Math.floor(x / pace), cy = Math.floor(y / pace), cz = Math.floor(z / pace), n0 = here.n[0], n1 = here.n[1], n2 = here.n[2], reach = room * .5001
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) for (let k = cz - 1; k <= cz + 1; k++) {
+      const h = bin(i, j, k); let e = head[h]; if (e < 0 || beyond(h, i, j, k, x, y, z, s, reach)) continue
+      for (; e >= 0; e = next[e]) {
+        if (e === but) continue
+        const dx = C[e * 3] - x, dy = C[e * 3 + 1] - y, dz = C[e * 3 + 2] - z, m = (s + CS[e]) * .5 * room
+        if (dx * dx + dy * dy + dz * dz < m * m && CN[e * 3] * n0 + CN[e * 3 + 1] * n1 + CN[e * 3 + 2] * n2 > -.2) return false
+      }
     }
     return true
   }
@@ -345,10 +354,15 @@ function placeScales(mesh, skin, most) {
   }
   let shrink = 1
   const put = (e, f, x, y, z) => {
-    C[e * 3] = x; C[e * 3 + 1] = y; C[e * 3 + 2] = z; CN.set(here.n, e * 3); CG.set(here.g, e * 3); CS[e] = here.size; face[e] = f
+    const o = e * 3, {n, g} = here
+    C[o] = x; C[o + 1] = y; C[o + 2] = z; CN[o] = n[0]; CN[o + 1] = n[1]; CN[o + 2] = n[2]; CG[o] = g[0]; CG[o + 1] = g[1]; CG[o + 2] = g[2]; CS[e] = here.size; face[e] = f
     about[e * 5] = here.back; about[e * 5 + 1] = here.leg; about[e * 5 + 2] = here.crease; about[e * 5 + 3] = here.wet; about[e * 5 + 4] = here.face; odd[e] = here.odd
   }
-  const link = e => { const h = binOf(C[e * 3], C[e * 3 + 1], C[e * 3 + 2]); next[e] = head[h]; head[h] = e }
+  const link = e => {
+    const i = Math.floor(C[e * 3] / pace), j = Math.floor(C[e * 3 + 1] / pace), k = Math.floor(C[e * 3 + 2] / pace), h = bin(i, j, k)
+    if (head[h] < 0) { cube[h * 3] = i; cube[h * 3 + 1] = j; cube[h * 3 + 2] = k; mixed[h] = 0; widest[h] = CS[e] } else { if (cube[h * 3] !== i || cube[h * 3 + 1] !== j || cube[h * 3 + 2] !== k) mixed[h] = 1; if (CS[e] > widest[h]) widest[h] = CS[e] }
+    next[e] = head[h]; head[h] = e
+  }
   function add(f, x, y, z, room) {
     if (many >= most) return false
     look(f, x, y, z); here.odd = shrink * (.86 + .28 * random()); here.size *= here.odd
@@ -382,21 +396,25 @@ function placeScales(mesh, skin, most) {
   // Settle: each scale moves towards where its neighbours' rows want it.
   const relink = () => { head.fill(-1); for (let e = 0; e < many; e++) link(e) }
   const push = new Float32Array(most * 3)
+  // What is asked for every pair of neighbours lies side by side, bin after bin, in the order of the lists.
+  const begin = new Int32Array(bins + 1), row = new Float32Array(most * 4), who = new Int32Array(most)
+  const pack = () => { let at = 0; for (let h = 0; h < bins; h++) { begin[h] = at; for (let e = head[h]; e >= 0; e = next[e], at++) { who[at] = e; row[at * 4] = C[e * 3]; row[at * 4 + 1] = C[e * 3 + 1]; row[at * 4 + 2] = C[e * 3 + 2]; row[at * 4 + 3] = CS[e] } } begin[bins] = at }
   for (let round = 0; round < 4; round++) {
+    pack()
     for (let e = 0; e < many; e++) {
       const x = C[e * 3], y = C[e * 3 + 1], z = C[e * 3 + 2], n0 = CN[e * 3], n1 = CN[e * 3 + 1], n2 = CN[e * 3 + 2], g0 = CG[e * 3], g1 = CG[e * 3 + 1], g2 = CG[e * 3 + 2], b0 = n1 * g2 - n2 * g1, b1 = n2 * g0 - n0 * g2, b2 = n0 * g1 - n1 * g0
       const cx = Math.floor(x / pace), cy = Math.floor(y / pace), cz = Math.floor(z / pace)
       let pa = 0, pb = 0, sum = 0
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (let o = head[bin(cx + i, cy + j, cz + k)]; o >= 0; o = next[o]) {
-        if (o === e) continue
-        const dx = C[o * 3] - x, dy = C[o * 3 + 1] - y, dz = C[o * 3 + 2] - z, s = (CS[e] + CS[o]) * .5, far = (dx * dx + dy * dy + dz * dz) / (s * s)
-        if (far > 2 || CN[o * 3] * n0 + CN[o * 3 + 1] * n1 + CN[o * 3 + 2] * n2 < 0) continue
+      const own = CS[e]
+      for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) for (let k = cz - 1; k <= cz + 1; k++) { const h = bin(i, j, k), end = begin[h + 1]; let u = begin[h]; if (u === end || beyond(h, i, j, k, x, y, z, own, .7075)) continue; for (; u < end; u++) {
+        const dx = row[u * 4] - x, dy = row[u * 4 + 1] - y, dz = row[u * 4 + 2] - z, s = (own + row[u * 4 + 3]) * .5, far = (dx * dx + dy * dy + dz * dz) / (s * s)
+        if (far > 2) continue; const o = who[u]; if (o === e || CN[o * 3] * n0 + CN[o * 3 + 1] * n1 + CN[o * 3 + 2] * n2 < 0) continue
         const a = (dx * g0 + dy * g1 + dz * g2) / s, b = (dx * b0 + dy * b1 + dz * b2) / s
         let near = Infinity, wa = 0, wb = 0
         for (let m = 0; m < 6; m++) { const u = WAYS[m][0], v = WAYS[m][1], d = (a - u) * (a - u) + (b - v) * (b - v); if (d < near) { near = d; wa = u; wb = v } }
         const w = Math.max(0, 1.6 - far) * (near < .2 ? 1 : .35)
         pa += (a - wa) * s * w; pb += (b - wb) * s * w; sum += w
-      }
+      } }
       if (sum > 0) { pa *= .62 / sum; pb *= .62 / sum }
       push[e * 3] = g0 * pa + b0 * pb; push[e * 3 + 1] = g1 * pa + b1 * pb; push[e * 3 + 2] = g2 * pa + b2 * pb
     }
@@ -418,14 +436,13 @@ function placeScales(mesh, skin, most) {
   shrink = .6; const whole = many; spread(0, .8); shrink = 1
 
   // Where rows drifted apart, scales grow until they touch again.
-  const six = new Float64Array(6), grown = new Float32Array(many)
+  const six = new Float64Array(6), grown = new Float32Array(many); pack()
   for (let e = 0; e < many; e++) {
     six.fill(1.45); const x = C[e * 3], y = C[e * 3 + 1], z = C[e * 3 + 2], s = CS[e], cx = Math.floor(x / pace), cy = Math.floor(y / pace), cz = Math.floor(z / pace)
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (let o = head[bin(cx + i, cy + j, cz + k)]; o >= 0; o = next[o]) {
-      if (o === e) continue
-      const dx = C[o * 3] - x, dy = C[o * 3 + 1] - y, dz = C[o * 3 + 2] - z, d = 2 * Math.sqrt(dx * dx + dy * dy + dz * dz) / (s + CS[o]); if (d >= six[5]) continue
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) for (let k = cz - 1; k <= cz + 1; k++) { const h = bin(i, j, k), end = begin[h + 1]; let u = begin[h]; if (u === end || beyond(h, i, j, k, x, y, z, s, .7255)) continue; for (; u < end; u++) {
+      const dx = row[u * 4] - x, dy = row[u * 4 + 1] - y, dz = row[u * 4 + 2] - z, d = 2 * Math.sqrt(dx * dx + dy * dy + dz * dz) / (s + row[u * 4 + 3]); if (d >= six[5] || who[u] === e) continue
       let q = 5; while (q > 0 && six[q - 1] > d) { six[q] = six[q - 1]; q-- } six[q] = d
-    }
+    } }
     grown[e] = s * clamp(.1 * (six[0] + six[1] + six[2] + six[3]) + .15 * six[4] + .45 * six[5], 1, 1.3)
   }
   CS.set(grown)
@@ -505,7 +522,7 @@ function hash(key, ids, cells) {
   let slots = Math.max(CELLS, Math.ceil(cells / .8)), shifts = Math.max(1, Math.ceil(cells / 3.2))
   for (let attempt = 0; attempt < 6; attempt++, slots = Math.ceil(slots * 1.15)) {
     slots = Math.ceil(slots / CELLS) * CELLS
-    const heads = new Int32Array(shifts).fill(-1), next = new Int32Array(cells), sizes = new Int32Array(shifts)
+    const heads = new Int32Array(shifts).fill(-1), next = new Int32Array(cells), sizes = new Int32Array(shifts), all = slots >>> 0
     let most = 0
     for (let i = 0; i < cells; i++) { const b = mix32(key[i]) % shifts; next[i] = heads[b]; heads[b] = i; most = Math.max(most, ++sizes[b]) }
     const bySize = Array.from({length: most + 1}, () => [])
@@ -517,7 +534,7 @@ function hash(key, ids, cells) {
       for (; d < 65536; d++) {
         let k = 0, fits = true
         for (let i = heads[b]; i >= 0; i = next[i]) {
-          const p = mix32(key[i] + Math.imul(d + 1, 0x9e3779b9) | 0) % slots
+          const p = (mix32(key[i] + Math.imul(d + 1, 0x9e3779b9) | 0) >>> 0) % all
           if (taken[p]) { fits = false; break }
           let twice = false
           for (let j = 0; j < k; j++) if (spot[j] === p) twice = true
