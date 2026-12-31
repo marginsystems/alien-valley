@@ -84,7 +84,7 @@ for (let round = 0; round < rounds; round++) for (const root of roots) {
     const all = JSON.parse((await browser.stopTracing()).toString()).traceEvents, names = new Map(), kinds = new Map(), start = all.find(e => e.name === 'navigationStart' || e.name === 'TracingStartedInBrowser');
     for (const e of all) if (e.ph === 'M' && e.name === 'thread_name') names.set(`${e.pid}/${e.tid}`, e.args.name);
     for (const e of all) if (e.ph === 'M' && e.name === 'process_name') kinds.set(e.pid, e.args.name);
-    const zero = Math.min(...all.filter(e => e.ts > 0).map(e => e.ts)), sum = new Map(), long = [];
+    const zero = all.reduce((a, e) => e.ts > 0 && e.ts < a ? e.ts : a, Infinity), sum = new Map(), long = [];
     for (const e of all) if (e.ph === 'X' && /gpu/i.test(kinds.get(e.pid) ?? '')) {
       const k = `${names.get(`${e.pid}/${e.tid}`) ?? e.tid} | ${e.name}`, v = sum.get(k) ?? [0, 0]; v[0]++; v[1] += e.dur / 1000; sum.set(k, v);
       if (e.dur > 80000 && !/ThreadControllerImpl|RunTask|TaskGraph|Scheduler::|CommandBuffer/.test(e.name)) long.push([e.ts, e.dur, k, JSON.stringify(e.args ?? {}).slice(0, 90)]);
