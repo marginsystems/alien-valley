@@ -23,7 +23,7 @@ const hits = (rate, ring) => (d, n, random, sr) => {
 
 export function createSound(ctx, out) {
   const master = ctx.createGain(), wall = ctx.createBiquadFilter(), inner = ctx.createGain();
-  master.gain.value = 0; wall.type = 'lowpass'; wall.frequency.value = 18000; wall.Q.value = .4;
+  master.gain.value = 0; wall.type = 'lowpass'; wall.frequency.value = Math.min(18000, ctx.sampleRate * .49); wall.Q.value = .4;
   wall.connect(master); inner.connect(master); master.connect(out);
   const sources = [];
   const voice = ({ buffer, end }, to, type, hz, q, rate = 1) => {
@@ -47,8 +47,8 @@ export function createSound(ctx, out) {
       const shut = storm.shelter, speed = Math.hypot(wind.x, wind.z), w = Math.min(1, speed / 32);
       // The rumble is heard from the first second, long before the wind.
       const near = on ? Math.max(thick, Math.exp(-Math.min(storm.eta, 90) / 26)) : 0, much = Math.min(1, thick * w * 1.5);
-      to(master.gain, on ? 1 : 0, on ? .4 : 1.2);
-      to(wall.frequency, 18000 * Math.pow(.022, shut), .1);
+      to(master.gain, on ? .52 : 0, on ? .4 : 1.2);          // the loudest gust with thunder stays below 1
+      to(wall.frequency, Math.min(18000, ctx.sampleRate * .49) * Math.pow(.022, shut), .1);
       to(rumble.gain, near * 1.15, .5); to(roll.gain, near * near * .75, .4);
       to(body.gain, w ** 1.4 * 1.05); to(body.hz, 190 + 480 * w);
       to(howl.gain, w ** 2.4 * .55); to(howl.hz, 330 + 640 * w, .2);

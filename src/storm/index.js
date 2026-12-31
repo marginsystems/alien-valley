@@ -13,7 +13,7 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
   const air = createAir({ renderer, scene, world, quality }), grains = createGrains({ light, count: GRAINS[quality], room: { uRoom: air.uniforms.uRoom, uRoomSize: air.uniforms.uRoomSize } });
   scene.add(grains.mesh); air.helpers.push(grains.mesh);
 
-  let now = null, time = 0, age = 0, state = null, steps = 0, eta = Infinity, shelter = 0, filled = false, sounds = null, thick = 0, lull = 0, eased = 0, easing = 0, run = 0, ahead = [], struck = 0;
+  let now = null, time = 0, age = 0, state = null, steps = 0, eta = Infinity, shelter = 0, filled = false, sown = 0, storms = 0, sand = 0, sounds = null, thick = 0, lull = 0, eased = 0, easing = 0, run = 0, ahead = [], struck = 0;
   const flashes = [], spot = new THREE.Vector3();
   const wind = new THREE.Vector3(), blow = new THREE.Vector3(), gone = new THREE.Vector3(), eye = new THREE.Vector3();
   const sun = new THREE.Color(1, 1, 1), shine = new THREE.Color(0, 0, 0), haze = new THREE.Color(1, 1, 1), warm = new THREE.Color(), lit = new THREE.Color(), pair = [0, 0], up = [0, 0];
@@ -27,6 +27,10 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
     eta = Infinity; thick = 0;
   }
 
+  const over = () => {
+    if (!filled) weather.fill();
+    now = state = null; flashes.length = 0; air.uniforms.uFlash.value = 0; eta = Infinity; thick = 0; weather.still(); air.rest();
+  };
   const storm = {
     get phase() { return now ? state.phase : 'calm'; },
     get eta() { return eta; },
@@ -49,7 +53,7 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
     },
 
     start(wish = {}) {
-      if (now) storm.clear();
+      if (now) over();
       now = plan(wish); ahead = boltsOf(now); flashes.length = struck = 0; eased = easing = run = 0; time = 0; steps = 0; filled = false; gone.set(0, 0, 0);
       state = stateAt(now, 0); up[0] = toSun.x * now.x + toSun.z * now.z; up[1] = toSun.y;
       eta = now.warn;
@@ -63,7 +67,7 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
       if (!now) { calm(); sounds?.update(storm, blow, 0); return; }
       time += dt; steps++;
       state = stateAt(now, time);
-      if (state.phase === 'calm') { storm.clear(); calm(); sounds?.update(storm, blow, 0); return; }
+      if (state.phase === 'calm') { over(); calm(); sounds?.update(storm, blow, 0); return; }
       const s = eye.x * now.x + eye.z * now.z - state.front, h = Math.max(0, eye.y - air.low(eye.x, eye.z));
       eta = s >= 0 ? 0 : -s / now.speed; thick = thickAt(state, s);
       windAt(now, state, age, s, blow, time); wind.copy(blow).multiplyScalar(1 - .97 * shelter);
@@ -97,7 +101,9 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
       const here = lum(open, b, depth(a, b));
       // Prints fill while sand streams over them, and are wiped once none can be seen.
       const keep = filled ? 1 : 1 - smooth(now.warn - 1, now.warn + Math.min(9, now.hold * .6 + 3), time);
-      if (!filled && keep <= 0) { filled = true; weather.fill(); }
+      if (!filled && keep <= 0) { filled = true; sown = time; const l = Math.hypot(blow.x, blow.z) || 1; weather.fill(now.seed * 7.7 + ++storms * 13.7, blow.x / l, blow.z / l); }
+      // The last storm's sand goes with the prints, this one's gathers while the air is thick.
+      if (filled) weather.drift(sand = Math.min(1, now.strength) * smooth(0, Math.min(10, now.hold * .4 + 2), time - sown)); else if (sand) weather.drift(sand * keep);
       weather.set({
         sun, open, glow: shine, air: haze, wind: blow, keep, front: { x: now.x, z: now.z, distance: state.front },
         under(i, out) {
@@ -119,11 +125,8 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
 
     sound(ctx, out) { sounds?.dispose(); sounds = createSound(ctx, out); return sounds; },
 
-    clear() {
-      if (!now) return;
-      if (!filled) weather.fill();
-      now = state = null; flashes.length = 0; air.uniforms.uFlash.value = 0; eta = Infinity; thick = 0; weather.still(); air.rest();
-    },
+    // Everything as it was, the sand that storms have left as well. A storm that ends by itself leaves it lying.
+    clear() { if (now) over(); if (sand) { sand = 0; weather.drift(0); } },
     dispose() { storm.clear(); scene.remove(grains.mesh); grains.dispose(); air.dispose(); sounds?.dispose(); },
   };
   // How bright the sky over a place is, dust and all, against the open sky.
