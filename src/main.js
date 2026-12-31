@@ -10,12 +10,15 @@ const ask = new URLSearchParams(location.search), film = ask.has('film'), plain 
 const canvas = document.querySelector('#view'), card = document.querySelector('#card'), keys = document.querySelector('#keys'), veil = document.querySelector('#veil'), bar = document.querySelector('#bar')
 if (film) document.body.classList.add('film')
 const renderer = new T.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: film, powerPreference: 'high-performance'})
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.setPixelRatio(film ? +(ask.get('dpr') ?? 1) : Math.min(devicePixelRatio, 2))
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.setPixelRatio(film ? +(ask.get('dpr') ?? 1) : Math.min(devicePixelRatio, 1.5))
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, .05, 4000)
 const parts = plain ? await import('./animal/standin.js') : {...await import('./parts.js')}
-const world = await parts.createWorld({renderer, scene, camera, onProgress(p) { if (bar) bar.style.transform = `scaleX(${p * .8})` }}), {ground} = world
-const nursery = new Nursery({plain}), chase = new Chase(camera, ground), animals = []
-let now = null, seed = +(ask.get('seed') ?? 9), pilot = null, hands = 0
+// The first animal grows while the valley loads.
+let seed = +(ask.get('seed') ?? 9)
+const nursery = new Nursery({plain}), early = film ? null : nursery.grow(seed)
+const world = await parts.createWorld({renderer, scene, camera, ...(film || ask.has('quality') ? {quality: +(ask.get('quality') ?? 2)} : {}), onProgress(p) { if (bar) bar.style.transform = `scaleX(${p * .8})` }}), {ground} = world
+const chase = new Chase(camera, ground), animals = []
+let now = null, pilot = null, hands = 0
 const from = world.light?.sunDirection?.value ?? world.light?.sunDirection, sun = from ? Math.atan2(from.x, from.z) : .94
 const held = new Set()
 
@@ -24,7 +27,8 @@ addEventListener('resize', size); size()
 
 const make = (grown, place) => { const a = new Creature(grown, {ground, scene, place, skin: parts.createSkin({plan: grown.plan, light: world.light, renderer, laid: grown.laid})}); a.pilot = new Pilot(a.walker, ground, grown.plan.seed); return a }
 const add = (grown, place) => { const a = make(grown, place); animals.push(a); return a }
-const start = ground.starts?.[0] ?? {x: 0, z: 0, heading: 0}
+// The first one stands with the low sun on its flank and the striped cliffs behind.
+const start = {x: -32, z: 20, heading: 1.1}
 
 // The new one is met a little further on, outside the picture. The camera travels to it, nothing pops.
 const eyeTo = new T.Vector3(), looks = new T.Vector3()
@@ -157,7 +161,7 @@ if (film) {
   window.film.reel = new Reel(window.film, clamp)
   window.ready = true
 } else {
-  await meet('Space', nursery.grow(seed)); if (bar) bar.style.transform = 'scaleX(1)'
+  await meet('Space', early); if (bar) bar.style.transform = 'scaleX(1)'
   advance(1 / 60); chase.update(1 / 60, now.focus, now.size, now.walker.yaw); draw(1 / 60); veil.classList.add('gone'); window.ready = true; window.live = {animals, camera, ground, get now() { return now }}
   let last = performance.now()
   renderer.setAnimationLoop(t => { const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; advance(dt); chase.update(dt, now.focus, now.size, now.walker.yaw, hands > 0 && !!(held.size || hands > 5)); draw(dt) })
