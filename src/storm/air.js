@@ -132,6 +132,8 @@ precision highp float;
 ${RAY}${BODY}
 uniform sampler2D uBlue;
 uniform float uTurn, uSize, uShare;
+// Metres of a layer that thins or thickens along the ray, counted at its first density.
+float along(float slope, float far) { return abs(slope * far) < 1e-3 ? far : (exp(clamp(slope * far, -40., 8.)) - 1.) / slope; }
 void main() {
   // Every small pixel looks through one of the full ones, a different corner by turns.
   ivec2 at = ivec2(gl_FragCoord.xy), corner = ivec2(at.y & 1, at.x & 1);
@@ -149,10 +151,12 @@ void main() {
   vec3 shine = vec3(0.), left = vec3(1.); float t = begins(uEye, v), clear = 1.;
   // Fine dust runs ahead of the wall. Up to the wall it has a formula.
   vec3 fine = uSun * (.55 * lobe(sunny, .62) + .035) * POWDER, dim = SHADE * TINT * 1.1;
-  float reach = REACH * uGrown + 6., enter = begin > -reach ? 0. : toWall > 1e-4 ? (-reach - begin) / toWall : 1e5;
+  // A ray that hardly comes nearer to the wall is walked from the eye on, one that heads for it from where its lobes can be. In between
+  // they go over into each other by angle: two neighbours that are reckoned differently would show as an edge in the sky.
+  float reach = REACH * uGrown + 6., enter = begin > -reach || toWall < 1e-4 ? 0. : (-reach - begin) / toWall * smoothstep(.02, .45, toWall);
+  float slope = toWall / 320. - v.y / 150.;
   {
-    float upTo = min(enter, end), c = toWall / 320. - v.y / 150.;
-    float sum = VEIL * exp(min(begin, 0.) / 320. - max(uEye.y - floorAt, 0.) / 150.) * (abs(c) < 1e-5 ? upTo : (exp(clamp(c * upTo, -40., 8.)) - 1.) / c) * uWall.w;
+    float upTo = min(enter, end), sum = VEIL * exp(min(begin, 0.) / 320. - max(uEye.y - floorAt, 0.) / 150.) * along(slope, upTo) * uWall.w;
     float gone = 1. - exp(-sum);
     shine += (fine * exp(-veil(begin * .5, 0.).x * REDDEN * .5) + dim) * gone; clear *= 1. - gone;
     t = max(t, enter);
@@ -165,7 +169,7 @@ void main() {
     vec3 p = uEye + v * t;
     float s = dot(p.xz, uFrom) - uWall.x, ground = low(p.xz), h = max(p.y - ground, 0.), d = inside(s, h), pixel = t * uSize;
     float thin = thinAt(s, h) * uWall.w, step;
-    if (d < -reach) step = -d - reach * .9;
+    if (d < -reach) step = max(-d - reach * .9, toWall > 1e-4 ? (-reach - s) / toWall : 1e5);
     // Folds that go too deep for the steps there are: dark dust, not the sky behind.
     else if (i > STEPS - 3 && entered > 0. && uWall.w > .4 && h < uWall.y * .7) { shine += clear * last * .85; clear = 0.; break; }
     else {
@@ -210,11 +214,17 @@ void main() {
     step = min(step, end - t);
     // The wind tears dust off the ground just ahead of the wall.
     float skirt = smoothstep(-210., -20., s) * exp(-h / 9.) * .022 * uWall.w;
-    if (h < 40. && s > -230.) step = min(step, 11. + .02 * t);
-    float gone = 1. - exp(-(thin + skirt) * step), free = exp(-max(s, 0.) / 26.);
+    if (h < 40. && s > -230.) step = min(step, s > -reach ? 11. + .02 * t : 26. + .06 * t);
+    else if (h < 40. && toWall > 1e-4 && s < -230.) step = min(step, (-229. - s) / toWall);
+    float gone = 1. - exp(-(s < 0. ? thin * along(slope, step) + skirt * step : (thin + skirt) * step)), free = exp(-max(s, 0.) / 26.);
     vec2 there = veil(s, h);
     shine += clear * (fine * free * exp(-there.x * REDDEN * .5) + dim * mix(.45, 1., free) + uGlow * TINT * glow(there.y, depth(there)) * mix(.5, 1.6, inner)) * gone; clear *= 1. - gone;
     t += step;
+  }
+  // Out of steps in the open: the thin rest has its formula again.
+  if (t < end && clear > .006) {
+    vec3 p = uEye + v * t; float s = dot(p.xz, uFrom) - uWall.x;
+    if (s < 0.) { float gone = 1. - exp(-thinAt(s, max(p.y - low(p.xz), 0.)) * uWall.w * along(slope, end - t)); shine += clear * (fine * exp(-veil(s, 0.).x * REDDEN * .5) + dim) * gone; clear *= 1. - gone; }
   }
   gl_FragColor = vec4(shine, clear);
 }`;
