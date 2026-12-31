@@ -7,6 +7,16 @@ import {mould} from './mould.js'
 
 const v = (x, y, z) => new Vector3(x, y, z), SHADE = [.018, .05, .12, .22], SHARE = [.34, .32, .26, .2]
 
+// Numbers one after the other. A plain list would take twice the room and leave a copy behind whenever it grows.
+class Row {
+  constructor(Kind, room) { this.all = new Kind(Math.ceil(room)); this.length = 0 }
+  push(a, b, c, d, e, f) {
+    const n = arguments.length, at = this.length; if (at + n > this.all.length) { const old = this.all; this.all = new old.constructor(Math.ceil(old.length * 1.25) + n); this.all.set(old) }
+    const {all} = this; all[at] = a; if (n > 1) { all[at + 1] = b; if (n > 2) { all[at + 2] = c; if (n > 3) { all[at + 3] = d; if (n > 4) { all[at + 4] = e; all[at + 5] = f } } } } this.length = at + n
+  }
+  done() { const all = this.all.slice(0, this.length); this.all = null; return all }
+}
+
 export function assemble(plan, walker) {
   const rig = createRig(plan, walker), f = sculpt(plan, walker, rig), {pos, index, total, count, one, data} = f
   const H = plan.height, D = plan.depth, L = plan.head.length, r = seeded(plan.seed ^ 0x1234), upright = plan.stance === 'upright' || plan.stance === 'column'
@@ -128,7 +138,7 @@ export function assemble(plan, walker) {
   const last = mould(plan, walker, f); last?.run(pos, normal, tone, part, total)
 
   // ---- both halves, then the hard parts ----
-  const out = {position: [], normal: [], tone: [], part: [], grain: [], bone: [], weight: [], index: []}
+  const all = total * 2.1 + 4000, row = n => new Row(Float32Array, all * n), out = {position: row(3), normal: row(3), tone: row(4), part: row(4), grain: row(3), bone: new Row(Uint8Array, all * 4), weight: row(4), index: new Row(Uint32Array, index.length * 2.1 + 12000)}
   const best = [0, 0, 0, 0], w = [0, 0, 0, 0], top4 = (o, map) => { best.fill(0); w.fill(0); for (let q = 0; q < nb; q++) { const a = weight[o + q]; if (a <= w[3]) continue; let k = 3; while (k > 0 && a > w[k - 1]) { w[k] = w[k - 1]; best[k] = best[k - 1]; k-- } w[k] = a; best[k] = q } const s = w[0] + w[1] + w[2] + w[3]; for (let k = 0; k < 4; k++) { out.bone.push(map ? twin[best[k]] : best[k]); out.weight.push(w[k] / s) } }
   const mirror = new Int32Array(total)
   for (const side of [1, -1]) for (let i = 0; i < total; i++) {
@@ -205,7 +215,7 @@ export function assemble(plan, walker) {
     eyes.push({centre: v(c[0] * s, c[1], c[2]).multiplyScalar(L), r: o.r, out: l(o.out, s), up: l(o.up, s), axis: l(o.along, s), close: -s * 1.12})
   }
   return {
-    position: new Float32Array(out.position), normal: new Float32Array(out.normal), tone: new Float32Array(out.tone), part: new Float32Array(out.part), grain: new Float32Array(out.grain),
-    bone: new Uint8Array(out.bone), weight: new Float32Array(out.weight), index: new Uint32Array(out.index), eyes: eyes.map(e => ({...e, centre: e.centre.toArray(), out: e.out.toArray(), up: e.up.toArray(), axis: e.axis.toArray()}))
+    position: out.position.done(), normal: out.normal.done(), tone: out.tone.done(), part: out.part.done(), grain: out.grain.done(),
+    bone: out.bone.done(), weight: out.weight.done(), index: out.index.done(), eyes: eyes.map(e => ({...e, centre: e.centre.toArray(), out: e.out.toArray(), up: e.up.toArray(), axis: e.axis.toArray()}))
   }
 }

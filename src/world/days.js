@@ -3,6 +3,7 @@
 // put in place in small pieces, one per frame, while the dust of a storm hides everything it changes.
 import * as THREE from 'three';
 import { bytes, json, surface } from './load.js';
+import { thrift } from '../animal/thrift.js';
 
 export const HOURS = 3;
 const FILM = [1.20, .97, .68, .7];                   // how the late morning holds the glare around its sun, see glsl.js
@@ -38,6 +39,7 @@ function unpacker() {
       if (!worker) return here(a);
       asked.set(++id, a); worker.postMessage({ file, one, id });
     }),
+    rest() { if (!asked.size) { worker?.terminate(); worker = undefined; } },   // until the next picture
     close() { worker?.terminate(); worker = null; },
   };
 }
@@ -73,7 +75,7 @@ export function createDays({ renderer, assets, soil, density, first, land, rocks
       file('_far.webp').then(f => hands.ask(f, true)), bytes(`${name}_stones.bin`)]);
     const hour = { info, direction: towards(info.sun), ...lightOf(info, soil, density), detail, near, far, stones: new Uint8Array(stones), smooth: smoothSky(info, base) };
     hour.target = environment(hour.smooth, hour.direction, hour.ground);
-    ready[step] = hour;
+    ready[step] = hour; if (thrift.on) hands.rest();
     return hour;
   }
 
