@@ -4,6 +4,8 @@ A private test page. Each key press grows a new alien animal from a seed. It wal
 rough ground, with two to eight legs, plus one giant. The look is realistic: a nature film, not a toy.
 No neon, no purple, no low poly, no cartoon.
 
+The game built on it, and who owns which folder now: [GAME.md](GAME.md).
+
 Units are metres, seconds and radians. Y is up. An animal faces +Z in its own frame and its left is +X.
 Three.js 0.187.0, WebGLRenderer, plain ES modules, Vite. No TypeScript, no other runtime dependencies.
 
