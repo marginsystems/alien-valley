@@ -87,7 +87,7 @@ export class Game {
 
   say(text, secs, once) { if (once) { if (this.told.has(once)) return; this.told.add(once) } this.hud?.tell(text, secs) }
 
-  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).then(() => this.prepare(2)).catch(() => {}) }
+  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).then(() => this.prepare(2)).then(() => this.world.prepareDay?.(1)).catch(() => {}) }
   toggleDoor() { this.shut = !this.shut; this.pod.door(!this.shut); this.tool.click?.() }
   atDoor() { const p = this.player.pos, {x, z, heading} = this.home, dx = p.x - (x + Math.sin(heading) * 1.7), dz = p.z - (z + Math.cos(heading) * 1.7); return this.inside > .5 || Math.hypot(dx, dz) < 3.2 }
 
@@ -152,7 +152,7 @@ export class Game {
       this.since += dt
       if (this.since >= KNOW && !this.called) { this.called = true; storm.start({from: this.from, warn: WARN, hold: HOLD, strength: 1}); this.storms++; this.swapped = false; this.passed = 0; this.rushIn = 9; if (this.state === 'play') { this.tool.warn?.(); this.say(this.storms > 1 ? 'Storm. Back to the pod.' : 'The herds know first. A storm is coming: get to the pod.', 7) } this.prepare(Math.min(2, this.storms)).catch(() => {}) }
       if (this.called && this.rushIn > 0 && (this.rushIn -= dt) <= 0) this.rush()
-      if (this.called && storm.phase === 'calm') { this.sky = null; this.called = this.trouble = false; this.next = REST; this.prepare(Math.min(2, this.storms + 1)).catch(() => {}) }
+      if (this.called && storm.phase === 'calm') { this.sky = null; this.called = this.trouble = false; this.next = REST; this.prepare(Math.min(2, this.storms + 1)).then(() => this.storms < 2 && this.world.prepareDay?.(2)).catch(() => {}) }
     }
     if (!storm.room) storm.room = {x: this.home.x, z: this.home.z, heading: this.home.heading, width: 3.5, depth: 3.5}
     storm.update(dt, p.eye)
@@ -162,6 +162,8 @@ export class Game {
     for (let i = this.minds.length - 1; i >= 0; i--) { const m = this.minds[i], w = m.w; if (this.sky && w.free && (w.x * this.sky.x + w.z * this.sky.z < -165 || Math.hypot(w.x, w.z) > 75 && storm.at(w.x, w.z) > .9)) { m.a.dispose(); this.minds.splice(i, 1) } }
     if (storm.phase === 'here') {
       this.passed += dt
+      // Unseen, in the thick of it, the day moves on: every storm leaves a lower sun behind.
+      if (thick > .85 && this.day !== Math.min(2, this.storms) && this.world.day?.(Math.min(2, this.storms))) this.day = Math.min(2, this.storms)
       if (!this.swapped && thick > .85 && this.passed > 3) { const w = Math.min(2, this.storms), ready = this.valley.species.filter(s => s.wave === w).every(s => this.grown.get(s.form)?.ready && (!s.young || this.grown.get(s.form + ' young')?.ready)); if (ready) { this.swapped = true; this.wave = w; this.empty(); this.populate(w); this.sky = {stay: true} } }
       // Shapes in the dust, past the window.
       // Lightning deep in the dust while something walks past the window: for a moment it is a black shape.

@@ -20,6 +20,9 @@ const known = (g, ...forms) => { for (const k of g.valley.species) if (forms.inc
 const out = (g, d, side = 0) => { const {x, z, heading: h} = g.home; return [x + Math.sin(h) * d + Math.cos(h) * side, z + Math.cos(h) * d - Math.sin(h) * side] }
 const storm = g => ({x: Math.sin(g.from ?? 4.75), z: Math.cos(g.from ?? 4.75)})
 
+// The hour of the day a take plays at: 0 morning, 1 after the first storm, 2 after the second.
+const day = async (g, step) => { if (!g.world.day) return; await g.world.prepareDay(step); for (let i = 0; i < 600 && !g.world.day(step); i++) await new Promise(r => setTimeout(r)); g.day = step }
+
 window.takes = {
   out: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90 }, play(a, g, t, dt) {
     const door = out(g, 9), m = near(g, of(g, 'grazer'))[0]
@@ -34,25 +37,30 @@ window.takes = {
   crab: {secs: 7, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'crab')[0], x = m.w.x - 7, z = m.w.z - 5; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 2, () => { a.body(near(g, of(g, 'crab'))[0], 1 / 60, 4); a.want.crouch = true }) }, play(a, g, t, dt) {
     const m = a.star ??= near(g, of(g, 'crab'))[0], w = m.w, e = g.player.pos, to = Math.atan2(e.x - w.x, e.z - w.z) - .4; a.body(m, dt, 2.4, .15); a.go(w.x + Math.sin(to) * 4.6, w.z + Math.cos(to) * 4.6, {crouch: t < 2.6, pace: .9}); a.want.scan = t > 2
   }},
-  flight: {secs: 24, ready(g, a) { g.begin(); g.time = 90; known(g, 'grazer', 'strider'); g.next = .01; const s = storm(g), x = g.home.x - 15, z = g.home.z + 5; a.stand(x, z, Math.atan2(s.x, s.z)); run(g, a, 29, () => { const s = storm(g); a.face(Math.atan2(s.x, s.z), .04, 1 / 60, 3) }) }, play(a, g, t, dt) {
-    const s = storm(g), wall = Math.atan2(s.x, s.z), {home} = g, p = g.player.pos; g.shut && t < 1 && g.toggleDoor()
-    if (t < 10.5) { a.face(wall + .25 * Math.sin(t * .45), .05, dt, 2.4); return }
+  flight: {secs: 23, ready(g, a) { g.begin(); g.time = 90; known(g, 'grazer', 'strider'); g.next = .01; run(g, a, 22)
+    // Into the way of the great herd.
+    const s = storm(g), {home} = g, big = g.minds.filter(m => m.heads >= 60 && (m.w.x - home.x) * s.x + (m.w.z - home.z) * s.z > 40), side = m => (m.w.x - home.x) * s.z - (m.w.z - home.z) * s.x, mid = big.reduce((q, m) => q + side(m), 0) / Math.max(1, big.length), k = Math.max(-13, Math.min(13, mid)), x = home.x + s.x * 17 + s.z * k, z = home.z + s.z * 17 - s.x * k
+    a.stand(x, z, Math.atan2(s.x, s.z)); let n = 0; const close = () => Math.min(...big.map(m => Math.hypot(m.w.x - x, m.w.z - z))); while (close() > 74 && n++ < 60 * 30) { a.clean(); a.face(Math.atan2(s.x, s.z), .05, 1 / 60, 3); g.advance(1 / 60, a.want) } a.big = big
+  }, play(a, g, t, dt) {
+    const s = storm(g), wall = Math.atan2(s.x, s.z), {home} = g, p = g.player.pos; if (g.shut && !a.hit && t < 1) a.want.hits.push('KeyE')
+    const passed = a.big.filter(m => (m.w.x - p.x) * s.x + (m.w.z - p.z) * s.z < -3).length; if (!a.off && (passed > a.big.length * .3 || t > 13)) a.off = t
+    if (!a.off) { a.face(wall + .16 * Math.sin(t * .5), .06 - .05 * ease(4, 8, t), dt, 2.4); return }
     const h = home.heading, line = (p.x - home.x) * Math.sin(h) + (p.z - home.z) * Math.cos(h), inside = g.inside > .5
     if (inside) { a.lined = true; if (line < .4 && !g.shut && !a.hit) { a.hit = 1; a.want.hits.push('KeyE') } const r = out(g, -.75), stand = g.pod.stand.heading; if (Math.hypot(r[0] - p.x, r[1] - p.z) > .25) a.go(...r); a.face(stand, .02, dt, 3.2) }
-    else { const d = out(g, 5.2); if (!a.lined) a.lined = parts.Bot.prototype.walk.call(a, d[0], d[1], dt, {run: true, near: 1}); else { const r = out(g, -.75); a.go(...r, {run: true}); a.face(h + Math.PI, 0, dt, 5) } }
+    else { const d = out(g, 5.2); if (!a.lined) a.lined = parts.Bot.prototype.walk.call(a, d[0], d[1], dt, {run: true, near: 1}); else { a.go(...out(g, -.75), {run: true}); a.face(h + Math.PI, 0, dt, 5) } }
   }},
-  window: {secs: 15, ready(g, a) { g.begin(); g.time = 90; known(g, 'grazer', 'strider', 'crab'); g.next = .01; run(g, a, 2); g.shut || g.toggleDoor(); run(g, a, 86, () => a.face(g.pod.stand.heading, 0, 1 / 60, 3)); for (let i = 0; i < 60 * 40 && !g.passers.length; i++) { a.clean(); a.face(g.pod.stand.heading, 0, 1 / 60, 3); g.advance(1 / 60, a.want) } run(g, a, 5, () => a.face(g.pod.stand.heading, 0, 1 / 60, 3)) }, play(a, g, t, dt) {
+  window: {secs: 15, ready(g, a) { g.begin(); g.time = 90; known(g, 'grazer', 'strider', 'crab'); g.next = .01; run(g, a, 2); g.shut || g.toggleDoor(); run(g, a, 58, () => a.face(g.pod.stand.heading, 0, 1 / 60, 3)); for (let i = 0; i < 60 * 40 && !g.passers.length; i++) { a.clean(); a.face(g.pod.stand.heading, 0, 1 / 60, 3); g.advance(1 / 60, a.want) } run(g, a, 1.5, () => a.face(g.pod.stand.heading, 0, 1 / 60, 3)) }, play(a, g, t, dt) {
     const o = g.passers[0], h = g.pod.stand.heading; if (!o) { a.face(h, .02, dt, 2.4); return } const f = o.a.focus, e = g.player.eye, yaw = Math.atan2(f.x - e.x, f.z - e.z), off = wrap(yaw - h), seen = Math.abs(off) < .85
     a.face(h + Math.max(-.5, Math.min(.5, off)), seen ? Math.max(.02, Math.min(.2, Math.atan2(f.y - e.y, Math.hypot(f.x - e.x, f.z - e.z)))) : .03, dt, 2.2); a.want.scan = seen && t > 3
   }},
-  charge: {secs: 9, async ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; g.storms = 1; g.wave = 1; known(g, 'grazer', 'strider', 'crab', 'giant'); const [x, z] = out(g, 26, 6); cast(g, [['hexer', x, z], ['runner', ...out(g, 44, -16)]]); const m = of(g, 'hexer')[0], u = m.w.x - 9, v = m.w.z - 4; a.stand(u, v, Math.atan2(m.w.x - u, m.w.z - v)); run(g, a, 1, () => a.body(m, 1 / 60, 4)) }, play(a, g, t, dt) {
-    const m = a.star ??= near(g, of(g, 'hexer'))[0]; a.head(m, dt, 3.4, -.1); const w = m.w, e = g.player.pos, d = Math.hypot(w.x - e.x, w.z - e.z); if (t < 2.4 && m.do !== 'warn') { a.want.z = .8; a.want.scan = t > .6 } else if (m.do === 'charge' || t > 4.6) { a.want.z = -1; a.want.x = .8 }
+  charge: {secs: 10, async ready(g, a) { await day(g, 1); g.begin(); g.next = 1e4; g.time = 90; g.storms = 1; g.wave = 1; known(g, 'grazer', 'strider', 'crab', 'giant'); const [x, z] = out(g, 26, 6); cast(g, [['hexer', x, z], ['runner', ...out(g, 44, -16)]]); const m = of(g, 'hexer')[0]; a.star = m; m.w.free = true; const s = g.world.sun.direction, l = Math.hypot(s.x, s.z), u = m.w.x + s.x / l * 9 + s.z / l * 5, v = m.w.z + s.z / l * 9 - s.x / l * 5; a.stand(u, v, Math.atan2(m.w.x - u, m.w.z - v)); run(g, a, 1, () => a.body(m, 1 / 60, 4)) }, play(a, g, t, dt) {
+    const m = a.star; a.head(m, dt, 3.4, -.15); a.want.scan = t > .8 && t < 6 && m.do !== 'charge'; if (m.do === 'charge') { a.want.x = 1; a.want.z = -.3; a.ran ??= t } else if (m.do !== 'warn' && !a.ran) a.want.z = .55; else if (a.ran && t < a.ran + 4) a.want.z = -.6
   }},
-  giant: {secs: 11, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; g.storms = 2; g.wave = 2; known(g, 'grazer', 'strider', 'crab', 'giant', 'hexer', 'runner'); cast(g, [['giant', ...out(g, 34, -4)], ['grazer', ...out(g, 52, 14)]]); const m = of(g, 'giant')[0], w = m.w; run(g, a, 3); const s = Math.sin(w.yaw), c = Math.cos(w.yaw); a.stand(w.x + s * 13 + c * 7.5, w.z + c * 13 - s * 7.5, w.yaw + Math.PI); run(g, a, .6, () => a.head(m, 1 / 60, 8)) }, play(a, g, t, dt) {
-    const m = a.star ??= of(g, 'giant')[0], h = m.w.head.base, f = m.a.focus, k = ease(3, 9, t); a.see(h.x + (f.x - h.x) * k, h.y + (f.y - h.y - 1.5) * k, h.z + (f.z - h.z) * k, dt, 1.8)
+  giant: {secs: 12, async ready(g, a) { await day(g, 2); g.begin(); g.next = 1e4; g.time = 90; g.storms = 2; g.wave = 2; known(g, 'grazer', 'strider', 'crab', 'giant', 'hexer', 'runner'); cast(g, [['giant', ...out(g, 34, -4)], ['grazer', ...out(g, 52, 14)]]); const m = of(g, 'giant')[0], w = m.w; run(g, a, 3); const s = Math.sin(w.yaw), c = Math.cos(w.yaw); a.stand(w.x + s * 21 + c * 6.5, w.z + c * 21 - s * 6.5, w.yaw + Math.PI); run(g, a, .6, () => a.head(m, 1 / 60, 8)) }, play(a, g, t, dt) {
+    const m = a.star ??= of(g, 'giant')[0], h = m.w.head.base, f = m.a.focus, k = ease(6, 11, t); a.see(h.x + (f.x - h.x) * k, h.y + (f.y - h.y - 1.5) * k, h.z + (f.z - h.z) * k, dt, 1.8)
   }},
-  file: {secs: 12, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; g.storms = 2; g.wave = 2; known(g, 'grazer', 'strider', 'crab', 'giant', 'hexer', 'runner', 'crawler'); cast(g, [['strand', ...out(g, 28, 4)]]); run(g, a, 2); const m = of(g, 'strand')[0], w = m.w, s = Math.sin(w.yaw), c = Math.cos(w.yaw); a.stand(w.x + s * 9 + c * 9, w.z + c * 9 - s * 9, 0); run(g, a, .8, () => a.body(m, 1 / 60, 8)) }, play(a, g, t, dt) {
-    const m = a.star ??= of(g, 'strand')[0]; a.body(m, dt, 2.2); a.want.scan = t > 1 && t < 8; if (t > 8.6 && !a.open) { a.open = true; a.want.hits.push('Tab') }
+  file: {secs: 14, async ready(g, a) { await day(g, 2); g.begin(); g.next = 1e4; g.time = 90; g.storms = 2; g.wave = 2; known(g, 'grazer', 'strider', 'crab', 'giant', 'hexer', 'runner', 'crawler'); cast(g, [['strand', ...out(g, 28, 4)]]); run(g, a, 2); const m = of(g, 'strand')[0], w = m.w, s = Math.sin(w.yaw), c = Math.cos(w.yaw); a.stand(w.x + s * 9 + c * 7, w.z + c * 9 - s * 7, 0); run(g, a, .8, () => a.body(m, 1 / 60, 8)) }, play(a, g, t, dt) {
+    const m = a.star ??= of(g, 'strand')[0]; a.body(m, dt, 2.2); a.want.scan = t > 1 && t < 10; if (t > 11 && !a.open) { a.open = true; a.want.hits.push('Tab') }
   }}
 }
 window.film = {
