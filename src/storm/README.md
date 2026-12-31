@@ -14,6 +14,7 @@ storm.update(dt, eye); world.update(dt, camera, focus, radius); renderer.render(
   size and laid over it. This hangs on `scene.onBeforeRender` and `scene.onAfterRender` and starts with every
   `renderer.render(scene, camera)` to the screen. So ground, animals, pod and hand all stand in the dust without knowing about
   it. If you set those two yourself, set them before `createStorm`. In calm air nothing of it runs.
+- `createStorm.ahead({ renderer, quality })`, called first of all, saves waiting for a shader later. It may be left out.
 - **Light.** `world.light`, `world.sun.light`, `scene.environment` and `scene.environmentIntensity` follow the storm at the eye, ground and stones
   have the light of the place they are at. After the storm every number is exactly what it was,
   or what `world.day(step)` made of it meanwhile: the light in the dust goes over to another hour in about 4 s. In the thick of it every hour is as

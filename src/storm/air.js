@@ -320,6 +320,15 @@ void main() {
   gl_FragColor.rgb += (grain - .5) / 255. * smoothstep(1., .98, a);
 }`;
 
+// The shader that heaps up the dust, asked for long before the storm is built, so that nobody waits for it.
+const heaps = new WeakMap();
+export function askHeaps(renderer, quality) {
+  const S = QUALITY[quality].blob;
+  const heap = new THREE.ShaderMaterial({ name: 'storm heaps', uniforms: { uSlice: { value: 0 } }, vertexShader: FULL, fragmentShader: BLOBS, defines: { SIZE: `${S}.` }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+  const sheet = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), heap), small = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), t = renderer.getRenderTarget();
+  renderer.setRenderTarget(small); renderer.compile(sheet, new THREE.OrthographicCamera()); renderer.setRenderTarget(t); small.dispose();
+  heaps.set(renderer, heap); return heap;
+}
 export function createAir({ renderer, scene, world, quality }) {
   const look = QUALITY[quality], gl = renderer.getContext();
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)));
@@ -351,7 +360,7 @@ export function createAir({ renderer, scene, world, quality }) {
     uHeightNear: world.uniforms.uHeightNear, uHeightFar: world.uniforms.uHeightFar,
   };
   const make = (name, fragmentShader, defines = {}, toneMapped = false) => new THREE.ShaderMaterial({ name: `storm ${name}`, uniforms, vertexShader: FULL, fragmentShader, defines, toneMapped, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-  const heap = new THREE.ShaderMaterial({ name: 'storm heaps', uniforms: { uSlice: { value: 0 } }, vertexShader: FULL, fragmentShader: BLOBS, defines: { SIZE: `${S}.` }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+  const heap = heaps.get(renderer) ?? askHeaps(renderer, quality); heaps.delete(renderer);
   const tabled = make('table', TABLE), march = make('march', MARCH, { STEPS: look.steps });
   const lay = make('lay', LAY, { STREAMS: look.streams }, true);
   const all = [heap, tabled, march, lay];

@@ -253,14 +253,72 @@ export function sculpt(plan, walker, rig) {
     }
     return d
   }
-  const all = Array.from({length: count}, (_, i) => i)
+  // The field is asked millions of times. So lists name a shape with the pieces of its chain that can be the nearest one there
+  // (three numbers each: shape, first piece, end), and what a shape needs again and again is worked out here once.
+  const kind = Uint8Array.from(shapes, s => s[0]), melt = Float64Array.from(shapes, (s, i) => data[i * KEY + 9]), C = new Float64Array(count * 11), from = new Int32Array(count + 1)
+  shapes.forEach((s, i) => {
+    from[i + 1] = from[i] + (kind[i] === 3 ? chains[s[1]].n - 1 : 0); if (kind[i]) return
+    const o = i * KEY, ax = data[o + 1], ay = data[o + 2], az = data[o + 3], bx = data[o + 4] - ax, by = data[o + 5] - ay, bz = data[o + 6] - az, sx = data[o + 10]
+    C.set([ax, ay, az, bx, by, bz, bx * bx + by * by + bz * bz, data[o + 7], data[o + 8] - data[o + 7], sx, sx < 1 ? lerp(1, sx, .5) : 1], i * 11)
+  })
+  const PIECE = 18, S = new Float64Array(from[count] * PIECE), flatness = new Float64Array(count)
+  shapes.forEach((s, i) => {
+    if (kind[i] !== 3) return
+    const {n, p, w, r, sx} = chains[s[1]]; flatness[i] = sx
+    for (let k = 0; k < n - 1; k++) {
+      const q = k * 3, bx = p[q + 3] - p[q], by = p[q + 4] - p[q + 1], bz = p[q + 5] - p[q + 2]
+      S.set([p[q], p[q + 1], p[q + 2], bx, by, bz, bx * bx + by * by + bz * bz, r[k], r[k + 1] - r[k], w[q], w[q + 1], w[q + 2], p[q + 3], p[q + 4], p[q + 5], w[q + 3], w[q + 4], w[q + 5]], (from[i] + k) * PIECE)
+    }
+  })
+  const all = new Int32Array(count * 3); for (let i = 0; i < count; i++) { all[i * 3] = i; all[i * 3 + 1] = from[i]; all[i * 3 + 2] = from[i + 1] }
+  // Distance to one shape of a list at q.
+  function dist1(list, q, x, y, z) {
+    const i = list[q]
+    if (kind[i] === 0) {
+      const o = i * 11, px = x - C[o], py = y - C[o + 1], pz = z - C[o + 2], bx = C[o + 3], by = C[o + 4], bz = C[o + 5]
+      let t = (px * bx + py * by + pz * bz) / C[o + 6]; t = t < 0 ? 0 : t > 1 ? 1 : t
+      const sx = C[o + 9], qx = (px - bx * t) / sx, qy = py - by * t, qz = pz - bz * t, d = Math.sqrt(qx * qx + qy * qy + qz * qz) - (C[o + 7] + C[o + 8] * t)
+      return sx < 1 ? d * C[o + 10] : d
+    }
+    if (kind[i] === 3) {
+      const sx = flatness[i], first = from[i] * PIECE, end = list[q + 2] * PIECE; let best = 1e9, o = first
+      for (let e = list[q + 1] * PIECE; e < end; e += PIECE) {
+        const px = x - S[e], py = y - S[e + 1], pz = z - S[e + 2], bx = S[e + 3], by = S[e + 4], bz = S[e + 5]
+        let t = (px * bx + py * by + pz * bz) / S[e + 6]; t = t < 0 ? 0 : t > 1 ? 1 : t
+        const qx = (px - bx * t) / sx, qy = py - by * t, qz = pz - bz * t, d = qx * qx + qy * qy + qz * qz; if (d < best) { best = d; o = e }
+      }
+      // From here on as in `one`: the planes that halve the bends.
+      let d0 = (x - S[o]) * S[o + 9] + (y - S[o + 1]) * S[o + 10] + (z - S[o + 2]) * S[o + 11]
+      if (d0 < 0) while (d0 < 0 && o > first) { o -= PIECE; d0 = (x - S[o]) * S[o + 9] + (y - S[o + 1]) * S[o + 10] + (z - S[o + 2]) * S[o + 11] }
+      else { const last = (from[i + 1] - 1) * PIECE; while (o < last && (S[o + 12] - x) * S[o + 15] + (S[o + 13] - y) * S[o + 16] + (S[o + 14] - z) * S[o + 17] < 0) { o += PIECE; d0 = (x - S[o]) * S[o + 9] + (y - S[o + 1]) * S[o + 10] + (z - S[o + 2]) * S[o + 11] } }
+      const all1 = d0 + ((S[o + 12] - x) * S[o + 15] + (S[o + 13] - y) * S[o + 16] + (S[o + 14] - z) * S[o + 17])
+      if (all1 > 1e-9) { let t = d0 / all1; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = (x - S[o] - S[o + 3] * t) / sx, qy = y - S[o + 1] - S[o + 4] * t, qz = z - S[o + 2] - S[o + 5] * t; best = Math.sqrt(qx * qx + qy * qy + qz * qz) - (S[o + 7] + S[o + 8] * t) } else best = Math.sqrt(best) - S[o + 7]
+      return sx < 1 ? best * (1 + sx) * .5 : best
+    }
+    return one(i, x, y, z)
+  }
+  // The pieces of the chain at q that can be the nearest one somewhere within R of a place. Goes into `out` at o.
+  const away = new Float64Array(1024)
+  function narrow(list, q, x, y, z, R, out, o) {
+    const i = list[q], a = list[q + 1], b = list[q + 2]; out[o] = i; out[o + 1] = a; out[o + 2] = b
+    if (kind[i] !== 3 || b - a < 3) return
+    const sx = flatness[i], reach = Math.max(1, 1 / sx) * R * 2.002 + 1e-6; let top = Infinity
+    for (let k = a; k < b; k++) {
+      const c = k * PIECE, px = x - S[c], py = y - S[c + 1], pz = z - S[c + 2], bx = S[c + 3], by = S[c + 4], bz = S[c + 5]; let t = (px * bx + py * by + pz * bz) / S[c + 6]; t = t < 0 ? 0 : t > 1 ? 1 : t
+      const qx = (px - bx * t) / sx, qy = py - by * t, qz = pz - bz * t, d = away[k - a] = Math.sqrt(qx * qx + qy * qy + qz * qz); if (d < top) top = d
+    }
+    let lo = a, hi = b; while (away[lo - a] > top + reach) lo++; while (away[hi - 1 - a] > top + reach) hi--
+    out[o + 1] = lo; out[o + 2] = hi
+  }
+  // A list for all places within R of this one, out of numbers of shapes.
+  const listed = (c, x, y, z, R) => { const l = new Int32Array(c.length * 3); for (let q = 0; q < c.length; q++) narrow(all, c[q] * 3, x, y, z, R + soft, l, q * 3); return l }
   function field(x, y, z, list, m) {
     x = Math.sqrt(x * x + soft * soft) - soft * .15
     let d = 1e9
-    for (let q = 0; q < m; q++) {
-      const i = list[q], e = one(i, x, y, z)
+    for (let q = 0; q < m * 3; q += 3) {
+      const e = dist1(list, q, x, y, z)
       if (d > 1e8) { d = e; continue }
-      const k = data[i * KEY + 9], g = k - Math.abs(d - e)
+      const k = melt[list[q]], g = k - Math.abs(d - e)
       d = (e < d ? e : d) - (g > 0 ? g * g / k * .25 : 0)
     }
     return d
@@ -317,19 +375,24 @@ export function sculpt(plan, walker, rig) {
     // Coarse blocks first, then finer ones with only the shapes that reach them.
     const visit = (bx, by, bz, Q, from, m0) => {
       const half = Q * c * .5 * 1.7321, cx = Math.abs(x0 + (bx + Q / 2) * c), cy = y0 + (by + Q / 2) * c, cz = zz + (bz + Q / 2) * c
-      let near = 1e9; for (let q = 0; q < m0; q++) { let d = one(from[q], cx, cy, cz); if (d > 0) d *= data[from[q] * KEY + 11]; dist[q] = d; if (d < near) near = d }
+      let near = 1e9; for (let q = 0; q < m0; q++) { let d = dist1(from, q * 3, cx, cy, cz); if (d > 0) d *= data[from[q * 3] * KEY + 11]; dist[q] = d; if (d < near) near = d }
       if (near > half * 1.35 + H * .048) return
-      const list = new Int32Array(m0); let m = 0; for (let q = 0; q < m0; q++) if (dist[q] < Math.max(near, -half) + half * 2.4 + data[from[q] * KEY + 9]) list[m++] = from[q]
+      const list = new Int32Array(m0 * 3); let m = 0; for (let q = 0; q < m0; q++) if (dist[q] < Math.max(near, -half) + half * 2.4 + data[from[q * 3] * KEY + 9]) narrow(from, q * 3, cx, cy, cz, half + soft, list, m++ * 3)
       const ex = Math.min(nx, bx + Q), ey = Math.min(ny, by + Q), ez = Math.min(nz, bz + Q), mid = field(cx, cy, cz, list, m); if (mid > half * 1.2 + above) return // nothing in here reaches the surface
       if (mid < -half * 1.35 - below) { for (let k = bz; k < ez; k++) for (let j = by; j < ey; j++) val.fill(-1, bx + nx * (j + ny * k), ex + nx * (j + ny * k)); return }
       if (Q > 6) { const h = Q / 2; for (let k = bz; k < ez; k += h) for (let j = by; j < ey; j += h) for (let i = bx; i < ex; i += h) visit(i, j, k, h, list, m); return }
-      for (let k = bz; k < ez; k++) for (let j = by; j < ey; j++) for (let i = bx; i < ex; i++) val[i + nx * (j + ny * k)] = full(x0 + i * c, y0 + j * c, zz + k * c, list, m)
+      for (let k = bz; k < ez; k++) for (let j = by; j < ey; j++) {
+        const y = y0 + j * c, z = zz + k * c, o = nx * (j + ny * k); if (y < H * .02) { for (let i = bx; i < ex; i++) val[o + i] = full(x0 + i * c, y, z, list, m); continue }
+        for (let i = bx; i < ex; i++) { const x = x0 + i * c; val[o + i] = detail(field(x, y, z, list, m), Math.abs(x), y, z) }
+      }
     }
     for (let k = 0; k < nz; k += 40) for (let j = 0; j < ny; j += 40) for (let i = 0; i < nx; i += 40) visit(i, j, k, 40, all, count)
     // Surface nets.
-    const id = new Int32Array(nx * ny * nz).fill(-1), base = mesh.position.length / 3, corner = new Float32Array(8), centreCells = []
-    for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-      const o = i + nx * (j + ny * k); let mask = 0
+    const id = new Int32Array(nx * ny * nz).fill(-1), base = mesh.position.length / 3, corner = new Float32Array(8), layer = nx * ny
+    for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0, next = 0, o = nx * (j + ny * k), now = (val[o] < 0) + (val[o + nx] < 0) + (val[o + layer] < 0) + (val[o + layer + nx] < 0); i < nx - 1; i++, o++, now = next) {
+      // Four corners are new, the other four belonged to the cell before. Nearly all cells are wholly in or out.
+      next = (val[o + 1] < 0) + (val[o + nx + 1] < 0) + (val[o + layer + 1] < 0) + (val[o + layer + nx + 1] < 0); if (now + next === 0 || now + next === 8) continue
+      let mask = 0
       corner[0] = val[o]; corner[1] = val[o + 1]; corner[2] = val[o + nx]; corner[3] = val[o + nx + 1]; const p = o + nx * ny; corner[4] = val[p]; corner[5] = val[p + 1]; corner[6] = val[p + nx]; corner[7] = val[p + nx + 1]
       for (let q = 0; q < 8; q++) if (corner[q] < 0) mask |= 1 << q
       if (mask === 0 || mask === 255) continue
@@ -362,5 +425,5 @@ export function sculpt(plan, walker, rig) {
   for (const i of mesh.index) if (used[i] < 0) used[i] = total++
   const pos = new Float32Array(total * 3); used.forEach((v, i) => { if (v >= 0) for (let q = 0; q < 3; q++) pos[v * 3 + q] = mesh.position[i * 3 + q] })
   const index = mesh.index.map(i => used[i])
-  return {pos, index, total, lines, eyes, claws, info, shapes, one, field, full, all, count, data, P, table, N, dz, z0, z1, dir, up, H0, neckR, tailR, chestZ, inHead, mouthLine, nostril, flatFeet, cell, r}
+  return {pos, index, total, lines, eyes, claws, info, shapes, one, dist1, listed, field, full, all, count, data, P, table, N, dz, z0, z1, dir, up, H0, neckR, tailR, chestZ, inHead, mouthLine, nostril, flatFeet, cell, r}
 }
