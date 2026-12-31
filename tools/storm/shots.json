@@ -29,5 +29,9 @@
   "feet_sun": {"calm": true, "at": [3, 32], "heading": 0.94, "pitch": -0.52, "fov": 65},
   "feet_shade": {"calm": true, "at": [3, 32], "heading": 4.08, "pitch": -0.52, "fov": 65},
   "feet_side": {"calm": true, "at": [-10, 0], "heading": 2.5, "pitch": -0.52, "fov": 65, "giant": [6]},
-  "window_75": {"t": 75, "storm": {"from": -1.31}, "at": [10, 0], "heading": 0.3, "pitch": 0.0, "shelter": 1, "cabin": true, "posts": true}
+  "window_75": {"t": 75, "storm": {"from": -1.31}, "at": [10, 0], "heading": 0.3, "pitch": 0.0, "shelter": 1, "cabin": true, "posts": true},
+  "sown_side1": {"calm": true, "at": [-10, 0], "heading": 2.5, "pitch": -0.52, "fov": 65, "giant": null, "sown": 17, "wind": [0.8, 0.6]},
+  "sown_side2": {"calm": true, "at": [-10, 0], "heading": 2.5, "pitch": -0.52, "fov": 65, "giant": null, "sown": 41, "wind": [0.55, -0.83]},
+  "sown_sun1": {"calm": true, "at": [3, 32], "heading": 0.94, "pitch": -0.52, "fov": 65, "giant": null, "sown": 17, "wind": [0.8, 0.6]},
+  "sown_sun2": {"calm": true, "at": [3, 32], "heading": 0.94, "pitch": -0.52, "fov": 65, "giant": null, "sown": 41, "wind": [0.55, -0.83]}
 }

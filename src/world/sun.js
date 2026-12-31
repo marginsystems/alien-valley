@@ -62,15 +62,16 @@ class Windows extends SunLightShadow {
     this.turned = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(this.right, this.up, this.way));
     this.push = [0, 0];
   }
-  // Window i looks at `at`, `r` metres to each side.
-  aim(i, at, r) {
+  // Window i looks at `at`, `r` metres to each side. close: only stones and pebbles matter there, their backs cast, so little push is
+  // needed and no sunlit gap opens between a stone and its shadow.
+  aim(i, at, r, close = 1) {
     const grain = 2 * r / this.mapSize.x, c = this._cameras[i];
     const a = Math.round(at.dot(this.right) / grain) * grain, b = Math.round(at.dot(this.up) / grain) * grain;
     c.position.copy(this.right).multiplyScalar(a).addScaledVector(this.up, b).addScaledVector(this.way, at.dot(this.way) + BEHIND);
     c.quaternion.copy(this.turned);
     c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = BEHIND + r * 3 + 20;
-    this.push[i] = (.004 + grain * 1.2) / (c.far - c.near);
-    this._cascadeData[i].set(Math.min(5, Math.max(1.2, .011 / grain)), 0, 0, grain * 1.4);
+    this.push[i] = (.004 + grain * 1.2) * close / (c.far - c.near);
+    this._cascadeData[i].set(Math.min(5, Math.max(1.2, .011 / grain)), 0, 0, grain * 1.4 * close);
   }
   updateMatrices() {
     for (let i = 0; i < 2; i++) {
@@ -98,8 +99,8 @@ export function createSun(size, direction, colour, strength) {
       if (radius < CLOSE * .8) { windows.aim(0, focus, r); windows.aim(1, focus, Math.max(r * 3.5, 8)); } // a film of one animal
       else { // someone who walks
         const e = view.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1;
-        windows.aim(0, at.copy(foot).add(ahead.set(-e[8] / l, 0, -e[10] / l).multiplyScalar(CLOSE * .52)), CLOSE);
-        windows.aim(1, focus, r);
+        windows.aim(0, at.copy(foot).add(ahead.set(-e[8] / l, 0, -e[10] / l).multiplyScalar(CLOSE * .52)), CLOSE, .25);
+        windows.aim(1, focus, r, .5);
       }
       return r;
     },

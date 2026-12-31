@@ -169,7 +169,13 @@ export function createTerrain(ground, uniforms, look) {
         Land land = landAt(p, px, py);
         float swap = noise1(p * .31) * .7 + noise1(p * 1.3 + 9.) * .3;
         // Soil: gravel on open ground, fine sand where it has gathered.
-        float loose = land.cover.r + (noise1(p * 2.7) - .5) * .3, sandy = step(.5, loose);
+        float loose = land.cover.r + (noise1(p * 2.7) - .5) * .3;
+        // The last storm's sand: in the lee of stones and in hollows, where the sky is partly hidden, and in tongues along its wind.
+        if (uDrift.x > 0.) {
+          vec2 q = vec2(dot(p, uDrift.zw) * .45, dot(p, vec2(-uDrift.w, uDrift.z)) * 1.5);
+          loose += uDrift.x * ((noise1(q + uDrift.y) - .52) * 1.1 + smoothstep(.93, .62, land.open) * (.25 + .8 * noise1(p * .8 - uDrift.y)));
+        }
+        float sandy = step(.5, loose);
         Soil soil;
         if (loose < .1) soil = scan(p, px, py, 2.48, .4, 0., swap);
         else if (loose > .9) soil = scan(p, px, py, 2.9, 1.9, 1., 1. - swap);

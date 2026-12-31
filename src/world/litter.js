@@ -23,7 +23,7 @@ void lay() {
   float wanted = mix(1., .16, smoothstep(.2, .7, cover.r)) * (.25 + .75 * field) * (1. - .5 * cover.b);
   float size = .005 + .022 * pow(a.z, 2.3) + .022 * smoothstep(.965, 1., a.z);   // a few as large as an egg
   // The small ones go first, all are gone before their patch is left out.
-  size *= step(a.w, wanted) * (1. - smoothstep(${REACH.toFixed(1)} * mix(.42, .74, a.z), (${REACH.toFixed(1)} - .4) * mix(.7, 1., a.z), distance(at, uEyeAt.xz)));
+  size *= step(a.w, wanted) * (1. - smoothstep(${REACH.toFixed(1)} * mix(.42, .74, a.z), (${REACH.toFixed(1)} - .4) * mix(.7, 1., a.z), distance(at, uEyeAt.xz))) * uEyeAt.y;
   float yaw = b.x * 6.2832, tip = (b.y - .5) * 1.5;
   turn = vec4(sin(tip * .5) * cos(b.z * 6.28), sin(yaw * .5) * cos(tip * .5), sin(tip * .5) * sin(b.z * 6.28), cos(yaw * .5) * cos(tip * .5));
   turn /= length(turn);
@@ -71,8 +71,8 @@ export function createLitter(rocks, uniforms, REACH) {
     update(camera, ground, window) {
       tight = window;
       const e = camera.matrixWorld.elements, x = e[12], z = e[14];
-      eyeAt.value.set(x, 0, z);
-      const above = e[13] - ground.base(x, z);
+      const above = e[13] - ground.base(x, z), high = Math.min(1, Math.max(0, (REACH * .6 - above) / (REACH * .3)));
+      eyeAt.value.set(x, high * high * (3 - 2 * high), z);
       let n = 0;
       if (above < REACH * .6) {
         planes.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);

@@ -80,10 +80,17 @@ export async function loadRocks(at, uniforms, look) {
         stone = mix(stone, vec3(light) * vec3(1.18, .98, .80), .30 + .35 * fract(vTint * 7.3));
         stone *= mix(.72, 1.22, fract(vTint * 3.7));
         // Soil lies on what faces up, and climbs a little at the foot.
+        // As brown as the ground looks from close by: the mean of the whole valley is redder and glowed in the shade.
+        vec3 soil = mix(vec3(dot(uSoil, vec3(.3, .55, .15))) * vec3(1.16, .98, .80), uSoil, .42);
         float grit = noise1(vWorld.xz * 23. + vWorld.y * 17.) * .5 + noise1(vWorld.xz * 71.) * .5;
         float dusty = smoothstep(.55, .98, n.y + (grit - .5) * .5) * .5 + (1. - smoothstep(.05, .34, vUp + (grit - .5) * .16)) * .55;
-        stone = mix(stone, uSoil * (.75 + .5 * grit), clamp(dusty, 0., .8));
-        stone = mix(stone, uSoil * (.6 + .9 * fract(vTint * 5.1)) * mix(vec3(1.), vec3(1.25, .92, .8), fract(vTint * 9.7)), ${soiled});
+        if (uDrift.x > 0.) { // sand the last storm left, higher behind the stone than before it
+          float behind = smoothstep(-.7, .9, dot(n.xz, uDrift.zw)), much = noise1(vWorld.xz * 1.1 + uDrift.y) * .65 + noise1(vWorld.xz * 4.3 - uDrift.y) * .35;
+          float line = uDrift.x * (.05 + .62 * behind) * smoothstep(.22, .8, much);
+          dusty += (1. - smoothstep(line * .55, line + .04, vUp + (grit - .5) * .12)) * smoothstep(0., .08, line) * .9;
+        }
+        stone = mix(stone, soil * (.75 + .5 * grit), clamp(dusty, 0., .8 + .16 * uDrift.x));
+        stone = mix(stone, soil * (.6 + .9 * fract(vTint * 5.1)) * mix(vec3(1.), vec3(1.25, .92, .8), fract(vTint * 9.7)), ${soiled});
         landSun = mix(vStone.y, vStone.z, smoothstep(.1, .6, vUp));
         landOpen = vStone.w * mix(.42, 1., smoothstep(.02, .5, vUp)) * mix(.6, 1., n.y * .5 + .5);
         landOpen *= 1. - hidden(vWorld);
@@ -94,7 +101,7 @@ export async function loadRocks(at, uniforms, look) {
       .replace('#include <aomap_fragment>', /* glsl */`
         landOpen *= skyUnder(vWorld.xz);
         reflectedLight.indirectDiffuse *= landOpen;
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - landOpen) * .35;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - landOpen) * .35 * mix(.45, 1., landSun);
         reflectedLight.indirectSpecular *= landOpen;`)
       .replace('#include <opaque_fragment>', 'outgoingLight = inHaze(outgoingLight, vWorld);\n#include <opaque_fragment>');
   };

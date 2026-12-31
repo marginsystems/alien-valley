@@ -126,7 +126,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     },
 
     // Smooth ground and clean air again.
-    clear() { prints.clear(); dust.clear(); },
+    clear() { prints.clear(); dust.clear(); weather.drift(0); },
 
     dispose() {
       scene.remove(...all, lamp);

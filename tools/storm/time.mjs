@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const list = JSON.parse(readFileSync(new URL('shots.json', import.meta.url))), w = 1920, h = 1080;
-const names = process.argv.slice(2).filter(a => !a.includes('=') && a !== 'jumps' && a !== 'walk'), qualities = (process.argv.find(a => a.startsWith('q='))?.slice(2) ?? '1').split(',');
+const names = process.argv.slice(2).filter(a => !a.includes('=') && !['jumps', 'walk', 'creep'].includes(a)), qualities = (process.argv.find(a => a.startsWith('q='))?.slice(2) ?? '1').split(',');
 const server = await createServer({ configFile: false, root: process.cwd(), server: { port: 5397 }, logLevel: 'error' });
 await server.listen();
 const nvidia = process.platform === 'win32';
@@ -28,7 +28,8 @@ for (const q of qualities) {
     writeFileSync(`shots/time/${name}_q${q}.jpg`, Buffer.from(still.split(',')[1], 'base64'));
   }
   if (process.argv.includes('walk')) for (const name of ['feet_sun', 'feet_shade', 'feet_side']) console.log(`  walking, ${name}`, JSON.stringify(await page.evaluate(([o, w]) => window.walk({ ...o, giant: null }, w, w * 9 / 16), [list[name], +(process.argv.find(a => a.startsWith('at='))?.slice(3) ?? 1280)])));
-  if (process.argv.includes('jumps')) for (const name of ['g_42', 'w_65']) console.log(`  steps from picture to picture, ${name}`, JSON.stringify(await page.evaluate(([o]) => window.jumps(o), [list[name]])));
+  if (process.argv.includes('creep')) for (const name of ['feet_sun', 'feet_shade', 'feet_side']) console.log(`  half a millimetre a picture, ${name}`, JSON.stringify(await page.evaluate(([o]) => window.walk({ ...o, giant: null }, 1280, 720, .1, .0005), [list[name]])));
+  if (process.argv.includes('jumps')) for (const name of ['g_42', 'w_65']) for (const calm of [0, 37, 81]) console.log(`  steps from picture to picture, ${name}, ${calm} s later`, JSON.stringify(await page.evaluate(([o, c]) => window.jumps(o, 640, 360, 60, null, c), [list[name], calm])));
   await page.close();
 }
 await browser.close(); await server.close();

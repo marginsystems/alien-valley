@@ -15,7 +15,7 @@ const server = await createServer({ configFile: false, root: process.cwd(), serv
 await server.listen();
 const box = process.env.MERGESTORM_BOX === '1' && process.platform !== 'win32', nvidia = process.platform === 'win32';
 const browser = await chromium.launch({ headless: !nvidia, channel: nvidia ? 'chrome' : undefined, args: [...(box ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : []), '--disable-dev-shm-usage', '--mute-audio'] });
-const wanted = Object.entries(list).filter(([n]) => !names.length && !option('run') && !option('hear') || names.some(a => n.startsWith(a)));
+const wanted = Object.entries(list).filter(([n]) => !names.length && !option('run') && !option('hear') && !option('replay') || names.some(a => n.startsWith(a)));
 let bad = 0;
 const groups = new Map();
 for (const [n, s] of wanted) { const k = JSON.stringify([s.storm, s.at, s.shelter]); groups.set(k, [...(groups.get(k) ?? []), [n, s]]); }
@@ -43,6 +43,11 @@ await Promise.all(Array.from({ length: Math.max(1, Math.min(lanes, queue.length)
       for (let i = from; i < from + n; i++) { const x = d[i]; edges.forEach((_, j) => { low[j] += k[j] * (x - low[j]); }); [low[0], low[1] - low[0], low[2] - low[1], x - low[2]].forEach((v, j) => { sum[j] += v * v; }); all += x * x; peak = Math.max(peak, Math.abs(x)); step = Math.max(step, Math.abs(x - last)); last = x; }
       console.log(String(from / rate - 2).padStart(5), ...sum.map(v => db(v / n)), db(all / n), peak.toFixed(2), step.toFixed(2));
     }
+  }
+  if (option('replay') && !lane) for (const part of option('replay').split('+')) { // replay=g_42,56,56.2+w_65,93,93.2: the same pictures the jump check sees
+    const [name, from, to] = part.split(','), r = await page.evaluate(([s, a, b, only]) => window.jumps(s, a, b, 60, only), [list[name], w, h, [+from, +to]]);
+    r.steps.forEach(s => console.log('second', s[0], 'largest field', s[1], 'whole', s[2]));
+    r.pictures.forEach((p, i) => writeFileSync(`${out}/replay_${name}_${Math.floor(+from)}_${String(i).padStart(3, '0')}.jpg`, Buffer.from(p.split(',')[1], 'base64')));
   }
   if (option('run') && !lane) {
     const [name, from, to, fps] = option('run').split(',');
