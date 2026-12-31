@@ -46,10 +46,12 @@ export function grow(seed, wish = {}) {
   const upright = stance === 'upright', column = stance === 'column', side = stance === 'sprawl', arch = stance === 'arch'
 
   // Hip height. Small ones are common, big ones are rare.
-  const H = wish.height ?? (giant ? r.range(5.6, 6.8)
+  const grownUp = giant ? r.range(5.6, 6.8)
     : side ? .22 * Math.pow(3.4, r.next())
       : arch ? .32 * Math.pow(3.6, r.next())
-        : form === 'strider' ? .7 * Math.pow(3, r.next()) : .55 * Math.pow(3.4, r.next()))
+        : form === 'strider' ? .7 * Math.pow(3, r.next()) : .55 * Math.pow(3.4, r.next())
+  // `young` below 1 grows the calf of the same animal: all dice fall the same way, only its size differs.
+  const H = (wish.height ?? grownUp) * (wish.young ?? 1)
   const big = clamp((Math.log(H) - Math.log(.3)) / (Math.log(6.5) - Math.log(.3)), 0, 1)
   const stout = column ? 1 : clamp(r.bell(.1, 1) + big * .3 - (form === 'runner' ? .35 : 0), 0, 1)
 
