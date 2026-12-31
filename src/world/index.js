@@ -9,6 +9,7 @@ import { createPrints } from './prints.js';
 import { createDust } from './dust.js';
 import { createLitter } from './litter.js';
 import { contactDefines, createContact } from './contact.js';
+import { createWeather } from './weather.js';
 
 export { openGround };
 
@@ -69,7 +70,6 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
 
   const target = environment(renderer, sky, bounced);
   const before = scene.environment;
-  scene.environment = target.texture;
 
   mark('light ready');
   const prints = createPrints(ground), contact = createContact(look.contact);
@@ -78,6 +78,8 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     uBounce: light.groundColor, uSoil: { value: soil }, uNow: { value: 0 }, uNoise: { value: noiseMap() }, uPrints: { value: prints.texture },
     uBodies: { value: contact.texture }, uBodiesAt: { value: contact.where },
   };
+  const weather = createWeather({ renderer, scene, light, lamp, target, soil, uniforms, prints });
+  scene.environment = weather.texture;
   const [land, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]);
   Object.assign(uniforms, land);
   mark('ground and rocks open');
@@ -119,8 +121,8 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
 
   const eye = new THREE.Vector3();
   return {
-    ground, light,
-    sun: { direction: light.sunDirection.value, color: lamp.color, intensity: lamp.intensity, light: lamp },
+    ground, light, weather, uniforms,
+    sun: { direction: light.sunDirection.value, color: lamp.color, get intensity() { return lamp.intensity; }, light: lamp },
 
     update(dt, view = camera, focus, radius = 3) {
       now += dt;
@@ -148,8 +150,8 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
 
     dispose() {
       scene.remove(...all, lamp, lamp.target);
-      if (scene.environment === target.texture) scene.environment = before;
-      target.dispose(); lamp.dispose(); terrain.dispose(); rocks.dispose(); litter?.dispose(); contact.dispose(); prints.dispose(); dust.dispose();
+      if (scene.environment === weather.texture) scene.environment = before;
+      weather.dispose(); target.dispose(); lamp.dispose(); terrain.dispose(); rocks.dispose(); litter?.dispose(); contact.dispose(); prints.dispose(); dust.dispose();
       dome.geometry.dispose(); dome.material.dispose(); shade.geometry.dispose(); shade.material.dispose();
       sky.smooth.dispose(); sky.fine.dispose(); uniforms.uNoise.value.dispose();
       for (const u of Object.values(land)) u.value.dispose();

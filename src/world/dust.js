@@ -50,6 +50,7 @@ export function createDust(uniforms, light) {
       ${HEIGHT}
       attribute vec4 born, move, look;
       uniform float uNow;
+      uniform vec3 uWind;
       uniform vec3 uSunDirection, uSunLight, uSkyLight, uGroundLight;
       uniform sampler2D uLandNear;
       uniform highp sampler2DArray uCover, uGroundColour;
@@ -71,7 +72,7 @@ export function createDust(uniforms, light) {
           } else {
             // The air stops it quickly, then it only spreads, drifts and settles.
             float drag = 3.2 / sqrt(max(look.y, .05));
-            c = born.xyz + move.xyz * (1. - exp(-drag * age)) / drag + vec3(.20, 0., -.11) * age * smoothstep(0., 1.5, age);
+            c = born.xyz + move.xyz * (1. - exp(-drag * age)) / drag + uWind * age * smoothstep(0., 1.5, age);
             float size = look.x + (look.y - look.x) * (1. - exp(-2.6 * vAge.y));
             // Every one has its own shape: long or short, flat or billowing, a little tilted. From above it is round.
             vSteep = smoothstep(.2, .8, normalize(cameraPosition - c).y);

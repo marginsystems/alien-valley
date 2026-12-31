@@ -7,7 +7,7 @@ export const LASTS = 90;                             // seconds until wind has f
 
 export const PRINTS = /* glsl */`
 uniform highp sampler2D uPrints;
-uniform float uNow;
+uniform float uNow, uKeep;
 float printShade;                                    // how much sun the walls of the prints take away here
 // How deep a print is at a point, 0 above to -1 on its floor. q: x to the animal's left, y the way the foot points,
 // in radii. side: +1 for a left foot. toes: 5 and more is a pad with nails, 2 to 4 are toes, 1 is a hoof or a point.
@@ -53,7 +53,7 @@ vec4 printsAt(vec2 p, vec3 world) {
     float far = max(1.6, reach + .4);
     if (dot(d, d) > far * far) continue;
     float age = uNow - b.x;
-    float fresh = (1. - smoothstep(${(LASTS * .4).toFixed(1)}, ${LASTS.toFixed(1)}, age)) * smoothstep(0., .06, age), left = b.y * fresh;
+    float fresh = (1. - smoothstep(${(LASTS * .4).toFixed(1)}, ${LASTS.toFixed(1)}, age)) * smoothstep(0., .06, age) * uKeep, left = b.y * fresh;
     if (left <= 0.) continue;
     vec2 f = vec2(sin(a.w), cos(a.w)), s = vec2(f.y, -f.x);
     vec2 q = vec2(dot(d, s), dot(d, f));

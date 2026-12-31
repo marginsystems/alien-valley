@@ -1,0 +1,15 @@
+{
+  "wall_far": {"t": 6, "storm": {"from": -1.31}, "at": [-10, 0], "heading": -1.31, "pitch": 0.1},
+  "wall_25": {"t": 25, "storm": {"from": -1.31}, "at": [-10, 0], "heading": -1.31, "pitch": 0.12},
+  "wall_40": {"t": 40, "storm": {"from": -1.31}, "at": [-10, 0], "heading": -1.31, "pitch": 0.16},
+  "wall_50": {"t": 50, "storm": {"from": -1.31}, "at": [-10, 0], "heading": -1.31, "pitch": 0.22},
+  "wall_56": {"t": 56, "storm": {"from": -1.31}, "at": [-10, 0], "heading": -1.31, "pitch": 0.24},
+  "in_61": {"t": 61.5, "storm": {"from": -1.31}, "at": [-10, 0], "heading": -1.31, "pitch": 0.02, "posts": true},
+  "in_80": {"t": 80, "storm": {"from": -1.31}, "at": [-10, 0], "heading": 0.6, "pitch": -0.05, "posts": true},
+  "out_104": {"t": 104, "storm": {"from": -1.31}, "at": [-10, 0], "heading": 0.6, "pitch": 0.05, "posts": true},
+  "out_107": {"t": 107, "storm": {"from": -1.31}, "at": [-10, 0], "heading": 0.6, "pitch": 0.08, "posts": true},
+  "sun_30": {"t": 30, "storm": {"from": 0.94}, "at": [0, 0], "heading": 0.94, "pitch": 0.14},
+  "sun_45": {"t": 45, "storm": {"from": 0.94}, "at": [0, 0], "heading": 0.94, "pitch": 0.2},
+  "side_40": {"t": 40, "storm": {"from": 2.5}, "at": [0, 10], "heading": 2.5, "pitch": 0.16},
+  "window_75": {"t": 75, "storm": {"from": -1.31}, "at": [10, 0], "heading": 0.3, "pitch": 0.0, "shelter": 1, "cabin": true, "posts": true}
+}
