@@ -61,14 +61,16 @@ vec4 printsAt(vec2 p, vec3 world) {
     vec2 g = vec2(hx - h, hy - h) / e * left;
     sum.xy -= g.x * s + g.y * f;
     // The floor is damper and darker, thrown out soil dry and paler.
-    sum.z += fresh * (h < 0. ? h * .34 : h * .35);
-    sum.w = max(sum.w, clamp(-h * fresh * .42, 0., .5));
+    sum.z += fresh * (h < 0. ? h * .20 : h * .30);
+    sum.w = max(sum.w, clamp(-h * fresh * .28, 0., .34));
     // The wall towards the low sun shades the floor.
     vec2 sun = uSunDirection.xz / flatSun, k = vec2(dot(sun, s), dot(sun, f));
     for (float t = .12; t < .5; t += .15)
-      printShade = max(printShade, .68 * fresh * smoothstep(-.02, .09, (pressed(q + k * t, b.z, toes, reach, side) - h) * b.y - t * rise));
+      printShade = max(printShade, .52 * fresh * smoothstep(-.02, .09, (pressed(q + k * t, b.z, toes, reach, side) - h) * b.y - t * rise));
   }
-  sum.z = clamp(sum.z, -.36, .16);
+  sum.z = clamp(sum.z, -.22, .16);
+  // Loose sand holds no steep wall: however hard the foot, its sides lean less than forty degrees.
+  sum.xy /= 1. + 1.1 * length(sum.xy);
   return sum;
 }
 `;
