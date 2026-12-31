@@ -3,6 +3,7 @@
 //   const skin = createSkin({plan, light: world.light, renderer})
 //   const mesh = new SkinnedMesh(geometry, skin.material), eyeball = new Mesh(sphere, skin.eye)
 //   skin.fit(geometry)          // optional: does the layout now instead of in the first frame
+//   createSkin({..., laid})      // optional: the layout from `layOut(plan, body)` in fit.js, made in a worker
 //   skin.update(dt, {jiggle})   // jiggle in metres, in world axes
 //
 // Three kinds: hide, scales, smooth. The mesh also gets a depth material, so shadows wobble along.
@@ -26,7 +27,10 @@ const bare = {
   one: texture(new Uint32Array(1), 1, 1, T.RedIntegerFormat, T.UnsignedIntType, 'R32UI')
 }
 
-export function createSkin({plan, light = {}, renderer}) {
+// Attributes may be packed into bytes; the layout wants 0..1.
+const plainNumbers = a => { if (!a?.normalized) return a?.array; const top = 1 / (2 ** (a.array.BYTES_PER_ELEMENT * 8) - 1); return Float32Array.from(a.array, v => v * top) }
+
+export function createSkin({plan, light = {}, renderer, laid}) {
   const look = plan.skin, kind = ['hide', 'scales', 'smooth'].includes(look.kind) ? look.kind : 'hide', map = kind === 'smooth' ? 'smooth' : 'hide'
   const given = (name, value) => light[name] || {value}
   const world = {
@@ -78,10 +82,10 @@ export function createSkin({plan, light = {}, renderer}) {
   // What the skin worked out for each geometry it was asked to dress.
   const fits = new Map()
   let worn = null
-  function fit(geometry) {
+  function fit(geometry, made = laid) {
     let f = fits.get(geometry)
     if (!f) {
-      const a = name => geometry.attributes[name]?.array, body = fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind})
+      const a = name => plainNumbers(geometry.attributes[name]), body = made?.vertices === geometry.attributes.position.count ? made : fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind})
       const width = Math.min(2048, body.vertices), height = Math.ceil(body.vertices / width), data = new Float32Array(width * height * 4)
       data.set(body.data)
       f = {fit: texture(data, width, height, T.RGBAFormat, T.FloatType, 'RGBA32F'), body}
