@@ -1,5 +1,5 @@
 // What a first visit costs: bytes over the line, and memory at its highest until the first picture and after a storm.
-//   mergestorm run --wait 900 -- "node tools/world/memory.mjs"        [q=0] [width=844] [height=390] [sharp=3]
+//   mergestorm run --wait 900 -- "node tools/world/memory.mjs"        [q=0] [width=844] [height=390] [sharp=3] [storm]
 // Page: the highest resident memory of the browser process that holds the page, its workers and its unpacked pictures (Linux only).
 // Graphics: every texture, buffer and target the page has asked for and not given back, counted by format.
 import { chromium } from 'playwright';
@@ -63,6 +63,12 @@ const mb = n => (n / 1e6).toFixed(1), report = async name => {
 };
 await report('First picture');
 await page.evaluate(() => document.querySelector('#go').click()); await page.waitForTimeout(60000); await report('A minute later');
+// With "storm": waits for the first storm, the new hour and the next herds in it, and for calm air again.
+if (process.argv.includes('storm')) {
+  const wait = (name, f, most = 420000) => page.waitForFunction(f, null, { timeout: most }).then(() => true, () => { console.log(`never came: ${name}`); return false; });
+  await page.evaluate(() => { const g = game(); g.player.pos.x = g.pod.stand.x; g.player.pos.z = g.pod.stand.z; });
+  if (await wait('storm', () => parts.storm.phase === 'here')) { await report('The storm is here'); await wait('hour', () => parts.world.today === 1); await wait('herds', () => game().wave === 1); await page.waitForTimeout(8000); await report(`In the storm, hour ${await page.evaluate(() => parts.world.today)}, herds ${await page.evaluate(() => game().wave)}`); if (await wait('calm', () => parts.storm.phase === 'calm')) { await page.waitForTimeout(20000); await report('Calm again'); } }
+}
 // Whose arrays the page still holds: every buffer once, under the first way that leads to it.
 clearInterval(clock);
 const zero = await page.evaluate(() => performance.timeOrigin), marked = (await page.evaluate(() => marks)).map(m => [m.replace(/ [\d.]+$/, ''), +m.split(' ').at(-1)]);
