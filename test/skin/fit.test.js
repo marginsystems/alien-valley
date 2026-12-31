@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {fitBody, scalesAt, scale, shapeOf} from '../../src/skin/fit.js'
+import {standIn} from '../../tools/skin/body.js'
+
+const {geometry} = standIn(null, null, .022), a = name => geometry.attributes[name].array
+const body = {position: a('position'), normal: a('normal'), index: geometry.index.array, tone: a('tone'), part: a('part'), grain: a('grain')}
+const skin = {kind: 'scales', grain: .022, seed: 5}
+const started = performance.now(), fit = fitBody(body, skin), took = performance.now() - started, laid = fit.scales
+
+test('the distance along the body grows with the grain', () => {
+  let sum = 0, off = 0
+  for (let t = 0; t < body.index.length; t += 3) {
+    const i = body.index[t], j = body.index[t + 1], d = [0, 1, 2].map(m => body.position[j * 3 + m] - body.position[i * 3 + m]), want = d.reduce((s, v, m) => s + v * (body.grain[i * 3 + m] + body.grain[j * 3 + m]) / 2, 0), got = fit.data[j * 4] - fit.data[i * 4]
+    sum += want * want; off += (got - want) ** 2
+  }
+  assert.ok(off / sum < .12, `the slope misses the grain by ${(off / sum).toFixed(3)}`)
+})
+
+test('horns count from the skin to the tip', () => {
+  let base = 1, tip = 0
+  for (let i = 0; i < fit.vertices; i++) { const y = body.position[i * 3 + 1]; if (body.part[i * 4] > .9 && y > 1.6) { if (y > 1.92) tip = Math.max(tip, fit.data[i * 4 + 1]); if (y < 1.76) base = Math.min(base, fit.data[i * 4 + 1]) } }
+  assert.ok(tip > .7 && base < .2, `misses: tip ${tip}, base ${base}`)
+})
+
+test('scales cover the skin, and the table finds every one of them', () => {
+  assert.ok(laid.many > 1500 && laid.many < 60000, `${laid.many} scales`)
+  const all = Array.from({length: laid.many}, (_, e) => scale(laid, e)), cell = .06, bins = new Map(), key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`
+  all.forEach((s, e) => { const k = key(s.x, s.y, s.z); bins.has(k) ? bins.get(k).push(e) : bins.set(k, [e]) })
+  let asked = 0, bare = 0, missed = 0, near = 0
+  for (let t = 0; t < body.index.length; t += 3 * 7) {
+    const v = [0, 1, 2].map(k => body.index[t + k]); if (v.some(i => body.part[i * 4] > .3 || body.part[i * 4 + 1] > .5)) continue
+    const [x, y, z] = [0, 1, 2].map(m => v.reduce((s, i) => s + body.position[i * 3 + m] / 3, 0)); asked++
+    const found = new Set(scalesAt(laid, x, y, z)); let close = false
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const e of bins.get(key(x + i * cell, y + j * cell, z + k * cell)) || []) {
+      const s = all[e], d = Math.hypot(s.x - x, s.y - y, s.z - z) / s.size
+      if (d < .62) close = true
+      if (d < shapeOf(s.lap).side * .95) { near++; if (!found.has(e)) missed++ }
+    }
+    if (!close) bare++
+  }
+  assert.ok(asked > 500); assert.ok(bare / asked < .03, `${bare} of ${asked} places are bare`); assert.ok(missed / near < .01, `${missed} of ${near} scales were not found`)
+})
+
+test('scales are larger on the belly than on the feet', () => {
+  let belly = [0, 0], foot = [0, 0]
+  for (let e = 0; e < laid.many; e++) { const s = scale(laid, e); if (s.y < .15) { foot[0] += s.size; foot[1]++ } else if (Math.abs(s.x) < .08 && s.y > .75 && s.y < .95 && Math.abs(s.z) < .3) { belly[0] += s.size; belly[1]++ } }
+  assert.ok(belly[1] > 5 && foot[1] > 50); assert.ok(belly[0] / belly[1] > foot[0] / foot[1] * 1.6)
+})
+
+test('the same seed lays the same scales', () => {
+  const again = fitBody(body, skin).scales
+  assert.equal(again.many, laid.many); assert.deepEqual(again.spots.slice(0, 4000), laid.spots.slice(0, 4000))
+})
+
+test('a giant gets larger scales instead of too many', () => {
+  const huge = fitBody(body, {...skin, grain: .0022}).scales
+  assert.ok(huge.many <= 60000 && huge.grow > 1, `${huge.many} scales, grown ${huge.grow}`)
+})
+console.log(`note: ${fit.vertices} vertices, ${laid.many} scales, ${laid.cells} cells, ${laid.lost} left out, ${Math.round(took)} ms`)
