@@ -24,6 +24,7 @@ const storm = g => ({x: Math.sin(g.from ?? 4.75), z: Math.cos(g.from ?? 4.75)})
 const day = async (g, step) => { if (!g.world.day) return; await g.world.prepareDay(step); let i = 0; while (!g.world.day(step)) { if (++i === 600) throw new Error(`hour ${step} is not ready`); await new Promise(r => setTimeout(r)) } g.day = step }
 
 window.takes = {
+  title: {secs: 6, ready() {}, play() {}},
   out: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90 }, play(a, g, t, dt) {
     const door = out(g, 9), m = near(g, of(g, 'strider'))[0]
     if (t < 2.2) return; a.go(...door); const k = ease(4, 6.4, t), f = m.a.focus; a.see(door[0] + (f.x - door[0]) * k + (1 - k) * Math.sin(g.home.heading) * 9, 33 * 0 + g.player.eye.y - .1 + (f.y - g.player.eye.y + .1) * k, door[1] + (f.z - door[1]) * k + (1 - k) * Math.cos(g.home.heading) * 9, dt, 3)
