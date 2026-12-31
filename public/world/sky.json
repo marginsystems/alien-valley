@@ -1,0 +1,32 @@
+{
+ "asset": "qwantani_late_afternoon_puresky",
+ "source": [
+  4096,
+  2048
+ ],
+ "rows": 1088,
+ "base": [
+  512,
+  136
+ ],
+ "detail": 0.07,
+ "sun": {
+  "azimuth": 0.6296991134270556,
+  "elevation": 0.33364082136512696,
+  "irradiance": [
+   9.2298,
+   7.4415,
+   5.2803
+  ]
+ },
+ "skyIrradiance": [
+  1.0493,
+  1.357,
+  1.8134
+ ],
+ "horizon": [
+  0.8592,
+  0.8423,
+  0.7736
+ ]
+}

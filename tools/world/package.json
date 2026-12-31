@@ -1,0 +1,10 @@
+{
+  "name": "alien-valley-world-tools",
+  "private": true,
+  "type": "module",
+  "description": "Offline packing for the valley. The page itself needs none of this.",
+  "dependencies": {
+    "meshoptimizer": "^1.0.0",
+    "sharp": "^0.34.0"
+  }
+}
