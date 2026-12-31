@@ -51,23 +51,53 @@ ${FRONT}
 uniform sampler3D uBlobs;
 uniform sampler2D uLow, uVeil;
 uniform vec3 uSunDirection, uSun, uSky, uGround, uGlow;
-uniform float uTime, uGrown;
-const float REACH = 118.;                            // metres the largest lobes can stand out
-const vec3 TINT = vec3(.62, .425, .262), POWDER = vec3(.80, .60, .40);   // what dust sends on, after many bounces and after one
+uniform float uTime, uGrown, uShelter, uThick;
+uniform vec4 uRoom, uBolts[4], uReach; uniform vec2 uRoomSize; uniform float uFlash;
+const vec3 BOLT = vec3(1., .80, .56);
+// Where the dust begins on a ray from inside the closed pod: behind its walls and its window.
+float begins(vec3 eye, vec3 v) {
+  if (uShelter <= 0.) return 0.;
+  if (uRoomSize.x <= 0.) return uShelter * 3.4;
+  vec2 a = eye.xz - uRoom.xy, e = vec2(a.x * uRoom.w - a.y * uRoom.z, dot(a, uRoom.zw)), w = vec2(v.x * uRoom.w - v.z * uRoom.z, dot(v.xz, uRoom.zw));
+  if (abs(e.x) > uRoomSize.x || abs(e.y) > uRoomSize.y) return 0.;
+  vec2 t = (sign(w) * uRoomSize - e) / (abs(w) + 1e-4) * sign(w);
+  return uShelter * min(min(t.x, t.y), 12.);
+}
+// Lightning inside the cloud, seen from p looking along v.
+vec3 bolts(vec3 p, vec3 v) {
+  vec3 sum = vec3(0.);
+  for (int k = 0; k < 4; k++) {
+    vec3 d = uBolts[k].xyz - p; float r = length(d);
+    sum += uBolts[k].w * (1. + 34. / uReach[k]) * exp(-r / uReach[k]) / (1. + r * r / (uReach[k] * uReach[k])) * (.22 + 1.5 * pow(max(dot(d, v) / max(r, 1.), 0.), 3.)) * exp(-r / uReach[k] * vec3(0., .32, .75));   // the further through dust, the redder
+  }
+  return BOLT * sum;
+}
+const float REACH = 112.;                            // metres the largest lobes can stand out
+// Sky light in the folds has met dust on its way there.
+#define SHADE (mix(uSky, vec3(dot(uSky, vec3(.3, .5, .2))) * vec3(1.16, 1., .78), .65))
+const vec3 TINT = vec3(.47, .305, .183), POWDER = vec3(.76, .555, .355);   // what dust sends on, after many bounces and after one
 float low(vec2 p) { return textureLod(uLow, p / 8192. + .5, 0.).r * .8; }
 // Metres that heaps add to the smooth wall here. at: across the wall, height, behind its edge. far: metres to the eye.
 // They climb the face and lag behind it, the small ones faster, so the wall seems to roll.
-vec4 one, two;
+vec4 one, two, three;
 float heaped(vec3 at, float far, float size) {
   vec3 q = mat3(.80, .36, -.48, -.60, .48, -.64, 0., .80, .60) * at;
   one = textureLod(uBlobs, q / 1010. + vec3(.0021, -.0052, .0011) * uTime, 0.);
   two = textureLod(uBlobs, q.zxy / 163. + vec3(-.034, .009, .021) * uTime, log2(max(far * size * .59, 1.)));
-  return uGrown * (108. * (one.r - .5) + 58. * (one.g - .5) + 27. * (one.b - .5) + 17. * (two.r - .5) + 9.5 * (two.g - .5) + 4.5 * (two.b - .5));
+  float d = 86. * (one.r - .5) + 62. * (one.g - .5) + 34. * (one.b - .5) + 19. * (two.r - .5) + 11. * (two.g - .5) + 5.5 * (two.b - .5);
+  // Close by the small heaps have smaller ones on them.
+  three = vec4(.5);
+  if (far < 900.) {
+    float k = 1. - smoothstep(450., 900., far);
+    three = mix(three, textureLod(uBlobs, q.yzx / 37. + vec3(.05, -.13, .08) * uTime, log2(max(far * size * 2.6, 1.))), k);
+    d += 4.2 * (three.r - .5) + 2.4 * (three.g - .5) + 1.3 * (three.b - .5);
+  }
+  return uGrown * d * (1. - .45 * smoothstep(uWall.y * .75, uWall.y * 1.15, at.y));
 }
 float heapedRough(vec3 at) {
   vec3 q = mat3(.80, .36, -.48, -.60, .48, -.64, 0., .80, .60) * at;
   vec3 a = textureLod(uBlobs, q / 1010. + vec3(.0021, -.0052, .0011) * uTime, 0.).rgb;
-  return uGrown * (108. * (a.r - .5) + 58. * (a.g - .5) + 27. * (a.b - .5));
+  return uGrown * (86. * (a.r - .5) + 62. * (a.g - .5) + 34. * (a.b - .5)) * (1. - .45 * smoothstep(uWall.y * .75, uWall.y * 1.15, at.y));
 }
 vec2 veil(float s, float h) { return textureLod(uVeil, vec2((s + ${VEIL.back}.) / ${VEIL.back + VEIL.ahead}., sqrt(clamp(h / ${VEIL.high}., 0., 1.))), 0.).rg * uWall.w; }
 float lobe(float c, float g) { return (1. - g * g) * .0795775 / pow(max(1. + g * g - 2. * g * c, 1e-4), 1.5); }
@@ -78,7 +108,7 @@ const TABLE = /* glsl */`
 precision highp float;
 ${FRONT}
 uniform vec2 uToSun;                                 // towards the storm's side, up
-float thick(float s, float h) { return smoothstep(-6., 40., inside(s, h)) * lost(h); }
+float thick(float s, float h) { return smoothstep(-6., 40., inside(s, h)) * lost(h) + thinAt(s, h); }
 void main() {
   vec2 at = gl_FragCoord.xy / vec2(144., 48.);
   float s = at.x * ${VEIL.back + VEIL.ahead}. - ${VEIL.back}., h = at.y * at.y * ${VEIL.high}., top = max(0., uWall.y * 1.02 - h), far = min(1600., top / max(.05, uToSun.y)), a = 0., b = 0.;
@@ -101,7 +131,7 @@ const MARCH = /* glsl */`
 precision highp float;
 ${RAY}${BODY}
 uniform sampler2D uBlue;
-uniform float uTurn, uShelter, uSize, uShare;
+uniform float uTurn, uSize, uShare;
 void main() {
   // Every small pixel looks through one of the full ones, a different corner by turns.
   ivec2 at = ivec2(gl_FragCoord.xy), corner = ivec2(at.y & 1, at.x & 1);
@@ -116,42 +146,47 @@ void main() {
   if (v.y > 0.) end = min(end, max(0., uWall.y * 1.4 + 430. - uEye.y) / v.y);
   end = min(end, 9000.);
 
-  vec3 shine = vec3(0.), left = vec3(1.); float t = uShelter * 3.4, clear = 1.;
+  vec3 shine = vec3(0.), left = vec3(1.); float t = begins(uEye, v), clear = 1.;
   // Fine dust runs ahead of the wall. Up to the wall it has a formula.
-  vec3 fine = (uSun * (.55 * lobe(sunny, .62) + .035) + uSky * .55) * POWDER;
+  vec3 fine = uSun * (.55 * lobe(sunny, .62) + .035) * POWDER, dim = SHADE * TINT * 1.1;
   float reach = REACH * uGrown + 6., enter = begin > -reach ? 0. : toWall > 1e-4 ? (-reach - begin) / toWall : 1e5;
   {
     float upTo = min(enter, end), c = toWall / 320. - v.y / 150.;
     float sum = VEIL * exp(min(begin, 0.) / 320. - max(uEye.y - floorAt, 0.) / 150.) * (abs(c) < 1e-5 ? upTo : (exp(clamp(c * upTo, -40., 8.)) - 1.) / c) * uWall.w;
     float gone = 1. - exp(-sum);
-    shine += fine * exp(-veil(begin * .5, 0.).x * REDDEN * .5) * gone; clear *= 1. - gone;
+    shine += (fine * exp(-veil(begin * .5, 0.).x * REDDEN * .5) + dim) * gone; clear *= 1. - gone;
     t = max(t, enter);
   }
-  bool in_ = false;
+  // From outside the folds of the wall are dark; one who stands in it sees by the light that has found its way in.
+  float entered = -1., inner = smoothstep(-80., 90., begin); vec3 last = vec3(0.);
   float soften = min(uWall.w * 2., 1.);
   for (int i = 0; i < STEPS; i++) {
     if (t >= end || clear < .006) break;
     vec3 p = uEye + v * t;
     float s = dot(p.xz, uFrom) - uWall.x, ground = low(p.xz), h = max(p.y - ground, 0.), d = inside(s, h), pixel = t * uSize;
-    float thin = VEIL * exp(min(s, 0.) / 320. - h / 150.) * uWall.w, step;
+    float thin = thinAt(s, h) * uWall.w, step;
     if (d < -reach) step = -d - reach * .9;
+    // Folds that go too deep for the steps there are: dark dust, not the sky behind.
+    else if (i > STEPS - 3 && entered > 0. && uWall.w > .4 && h < uWall.y * .7) { shine += clear * last * .85; clear = 0.; break; }
     else {
       vec3 q = vec3(dot(p.xz, side), h, s);
       d += heaped(q, t, uSize);
-      if (d <= 0.) step = max(-d * .6, pixel * 1.2 + .4);
+      if (d <= 0.) step = max(-d * .62, (pixel * 1.2 + .4) * (1. + float(i) * .07));   // a ray that only grazes gets away
       else {
-        float most = lost(h) * uWall.w;
-        step = min(.13 * t + .45, max(5. + .008 * t, .38 / most));
-        if (!in_) { in_ = true; t += step * (grain - .5); t = max(t, 0.); }
-        else if (i % 3 == 0) t += step * (grain - .5) * .3;
+        float most = lost(h) * uWall.w, close = mix(uThick, 1., smoothstep(30., 150., t));
+        // Short steps at the skin of the wall, where all of its shape is, longer ones behind it.
+        if (entered < 0.) entered = t;
+        step = min(.13 * t + .4, max(max(5. + .008 * t, .38 / most), pixel));
+        step = min(step, max(1.1 + pixel * .8, (t - entered) * .42 + 1.1));
+        if (t == entered) t += step * grain * .9;
         step = min(step, end - t);
         // Gusts: long sheets close to the eye, patches further off.
         float sheet = 1.;
         if (t < 260.) {
-          vec4 n = textureLod(uBlobs, vec3(q.x / 23., q.y / 15., q.z / 74.) + vec3(.03, .05, .02) * uTime, t * .012);
-          sheet = mix(mix(.42, 1.55, smoothstep(.2, .8, n.a * .62 + n.g * .38)), 1., t / 260.);
+          vec4 n = textureLod(uBlobs, vec3(q.x / 21., q.y / 13., q.z / 86.) + vec3(.03, .05, .02) * uTime, t * .012);
+          sheet = mix(mix(.22, 1.9, smoothstep(.25, .75, n.a * .7 + n.g * .3)), 1., t / 260.);
         }
-        float body = smoothstep(0., mix(7., 26., smoothstep(uWall.y * .45, uWall.y, h)), d), dust = most * body * sheet * mix(.62, 1.25, one.a * .5 + two.a * .5) + thin;
+        float body = smoothstep(0., mix(6., 16., smoothstep(uWall.y * .5, uWall.y * 1.1, h)), d), dust = most * close * body * sheet * mix(.62, 1.25, one.a * .5 + two.a * .5) + thin;
         // Sun: what the heaps next to it take, then what the wall as a whole takes.
         vec3 a = p + uSunDirection * 11., b = p + uSunDirection * 42.;
         float sa = dot(a.xz, uFrom) - uWall.x, sb = dot(b.xz, uFrom) - uWall.x, ha = max(a.y - ground, 0.), hb = max(b.y - ground, 0.);
@@ -159,19 +194,24 @@ void main() {
         vec2 far = veil(sb, hb), here = veil(s, h);
         float sunk = shut * most + far.x;
         // Heaps are bright, the folds between them dark: light finds its way out of a fold only after many bounces.
-        float fold = (.35 + .9 * (one.g * .35 + one.b * .30 + two.r * .22 + two.g * .13)) , near = exp(-d * most * .55);
-        vec3 lit = uSun * (.52 * (lobe(sunny, .70) * .62 + lobe(sunny, -.22) * .38) * POWDER * exp(-sunk * REDDEN) + .135 * TINT * exp(-sunk * REDDEN * .24) * fold);
-        lit += uSky * TINT * (.72 * exp(-here.y * .34) + .42 * near) * fold + uGround * TINT * .5 * near * exp(-h / 70.);
-        lit += uGlow * glow(here.y) * mix(.86, 1.14, v.y * .5 + .5) * mix(1.12, .9, sheet);
+        float fold = mix(.30, 1.22, smoothstep(.22, .78, one.r * .14 + one.g * .27 + one.b * .24 + two.r * .17 + two.g * .11 + three.r * .07)) * mix(.62, 1., smoothstep(0., 70., h)), near = exp(-d * most * .55);
+        vec3 lit = uSun * (.52 * (lobe(sunny, .70) * .62 + lobe(sunny, -.22) * .38) * POWDER * exp(-sunk * REDDEN) + .16 * TINT * exp(-sunk * REDDEN * .36) * fold);
+        lit += SHADE * TINT * (.58 * exp(-here.y * .34) + .36 * near) * fold + uGround * TINT * .5 * near * exp(-h / 70.);
+        if (uFlash > 0.) lit += bolts(p, v) * mix(.75, 1.15, two.a) * mix(fold * fold, 1., inner);
+        lit += uGlow * glow(here.y, depth(here)) * mix(.34 * fold, 1., inner) * mix(.84, 1.16, v.y * .5 + .5) * mix(1.30, .78, clamp(sheet * .5, 0., 1.)) * mix(.62, 1.38, smoothstep(.3, .7, two.a));
         float gone = 1. - exp(-dust * step);
-        shine += clear * lit * gone; clear *= 1. - gone;
+        shine += clear * lit * gone; clear *= 1. - gone; last = lit;
         t += step;
         continue;
       }
     }
     step = min(step, end - t);
-    float gone = 1. - exp(-thin * step);
-    shine += clear * fine * exp(-veil(s, h).x * REDDEN * .5) * gone; clear *= 1. - gone;
+    // The wind tears dust off the ground just ahead of the wall.
+    float skirt = smoothstep(-210., -20., s) * exp(-h / 9.) * .022 * uWall.w;
+    if (h < 40. && s > -230.) step = min(step, 11. + .02 * t);
+    float gone = 1. - exp(-(thin + skirt) * step), free = exp(-max(s, 0.) / 26.);
+    vec2 there = veil(s, h);
+    shine += clear * (fine * free * exp(-there.x * REDDEN * .5) + dim * mix(.45, 1., free) + uGlow * TINT * glow(there.y, depth(there)) * mix(.5, 1.6, inner)) * gone; clear *= 1. - gone;
     t += step;
   }
   gl_FragColor = vec4(shine, clear);
@@ -181,7 +221,8 @@ const LAY = /* glsl */`
 precision highp float;
 ${RAY}${BODY}${HEIGHT}
 uniform sampler2D uScene, uAirMap, uBlue;
-uniform float uTurn, uShare, uShelter, uStream, uDisc;
+uniform float uTurn, uShare, uStream, uSheets, uDisc;
+uniform vec3 uLitNow; uniform float uRun;
 uniform vec2 uAirSize;
 uniform vec3 uGone;                                  // metres the wind has carried sand so far
 #include <common>
@@ -212,11 +253,10 @@ void main() {
   float grain = texelFetch(uBlue, (pixel + ivec2(19, 7)) & 63, 0).r;
   if (uStream > 0. && z < 1. && far < 160.) {
     // Loose sand runs over the ground in long low streams. Seen flat they join to a moving skin.
-    vec3 p = uEye + v * far; vec2 way = -uFrom, side = vec2(uFrom.y, -uFrom.x);
+    vec3 p = uEye + v * far; float glass = begins(uEye, v); vec2 way = -uFrom, side = vec2(uFrom.y, -uFrom.x);
     float over = p.y - landHeight(p.xz), steep = max(-v.y, .035), thickness = 0.;
-    float turn = fract(grain + uTurn);
     for (int k = 0; k < STREAMS; k++) {
-      float h = (float(k) + turn) / float(STREAMS); h = h * h * .9 + .015;
+      float h = (float(k) + .5) / float(STREAMS); h = h * h * .9 + .015;
       vec2 g = p.xz - v.xz / steep * h;
       float along = dot(g, way), across = dot(g, side), wide = smoothstep(4., 90., far);
       float run = along - dot(uGone.xz, way);
@@ -224,14 +264,32 @@ void main() {
       float patch_ = textureLod(uBlobs, vec3(run / 190., across / 133., .3 + uTime * .01), 1.).a;
       vec4 n = textureLod(uBlobs, vec3(run / 27., (across + bend) / 5.2, h * .25 + uTime * .05), wide * 3.);
       vec4 m = textureLod(uBlobs, vec3(run / 9.1 + .4, (across + bend) / 1.9, h * .4 + uTime * .09), 1. + wide * 4.);
-      float line = smoothstep(.40, .78, n.a * .62 + m.a * .30 + n.b * .12 + (patch_ - .5) * .9 + uStream * .16);
+      float line = smoothstep(.48, .78, n.a * .60 + m.a * .28 + n.b * .12 + (patch_ - .5) * 1.1 + uStream * .07);
       thickness += line * exp(-(over + h) / .16);
     }
     float skin = 1. - exp(-thickness / float(STREAMS) * uStream * min(.9 / steep, 9.) * 1.5);
-    skin *= smoothstep(uShelter * 3., uShelter * 3. + 1.2, far) * (1. - smoothstep(90., 160., far));
+    skin *= smoothstep(glass, glass + .5, far) * (1. - smoothstep(90., 160., far));
     vec2 shade = veil(dot(p.xz, uFrom) - uWall.x, 1.);
-    vec3 lit = (uSun * exp(-shade.x * REDDEN) * (.30 * max(uSunDirection.y, 0.) + .5 * lobe(dot(v, uSunDirection), .55)) + uSky * exp(-shade.y * .35) + uGlow * glow(shade.y)) * vec3(.46, .30, .185);
+    vec3 lit = (uSun * exp(-shade.x * REDDEN) * (.30 * max(uSunDirection.y, 0.) + .5 * lobe(dot(v, uSunDirection), .55)) + uSky * exp(-shade.y * .35) + uGlow * glow(shade.y, depth(shade))) * vec3(.46, .30, .185);
     c = mix(c, tone(lit), skin);
+  }
+
+  // Thin curtains of sand between the eye and the first metres of dust, fast enough to be streaks.
+  if (uSheets > 0.) {
+    // They run across the way the wall came, as the wind does behind its edge.
+    vec2 way = -vec2(uFrom.x * VEER.x + uFrom.y * VEER.y, uFrom.y * VEER.x - uFrom.x * VEER.y), side = vec2(way.y, -way.x);
+    float glass = begins(uEye, v), gone = uRun, along = 1. - smoothstep(.70, .97, abs(dot(v.xz, way)));   // seen end on they are no streaks
+    for (int k = 0; k < 4; k++) {
+      float n_ = float(k), r = glass + .5 + n_ * (.9 + .55 * n_);
+      if (r > far) break;
+      vec3 p = uEye + v * r; float run = dot(p.xz, way) - gone * (1. + .07 * n_), off = dot(p.xz, side);
+      vec2 wave = textureLod(uBlobs, vec3(run / 23., p.y / 19., .2 * n_ + uTime * .02), 1.).ag - .5; float h = p.y + wave.x * .8 + wave.y * .3;
+      float field = textureLod(uBlobs, vec3(run / 140., h / 9., off / 19. + n_ * .21), 0.).a, broad = textureLod(uBlobs, vec3(run / 100., h / 4.1, off / 7.6 + n_ * .37), 0.).a, thread = textureLod(uBlobs, vec3(run / 62., h / 1.9, off / 5.3 + n_ * .53), 0.).a;
+      float line = smoothstep(.34, .62, field) * (smoothstep(.44, .78, broad) * .75 + smoothstep(.50, .80, thread) * .65) * along * smoothstep(0., .5, far - r);
+      float dense = line * mix(.44, .26, n_ / 3.) * uSheets;
+      // Some shine, some are darker than the gloom behind them.
+      air.rgb = mix(air.rgb, uLitNow * mix(.40, 1.85, smoothstep(.36, .64, wave.y + .5)), dense); air.a *= 1. - dense;
+    }
   }
 
   float a = air.a;
@@ -275,7 +333,7 @@ export function createAir({ renderer, scene, world, quality }) {
     uSunDirection: light.sunDirection, uSun: { value: world.weather.full.sun.clone() }, uSky: { value: world.weather.full.sky.clone() }, uGround: { value: world.weather.full.ground.clone() }, uGlow: { value: new THREE.Color() },
     uDepth: { value: null }, uScene: { value: null }, uAirMap: { value: dust.texture }, uAirSize: { value: new THREE.Vector2() },
     uEye: { value: new THREE.Vector3() }, uRight: { value: new THREE.Vector3() }, uUp: { value: new THREE.Vector3() }, uAhead: { value: new THREE.Vector3() }, uNearFar: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2() },
-    uTurn: { value: 0 }, uShelter: { value: 0 }, uSize: { value: 1 }, uShare: { value: look.share }, uStream: { value: 0 }, uDisc: { value: 10 }, uGone: { value: new THREE.Vector3() },
+    uTurn: { value: 0 }, uShelter: { value: 0 }, uSize: { value: 1 }, uShare: { value: look.share }, uStream: { value: 0 }, uSheets: { value: 0 }, uRun: { value: 0 }, uThick: { value: 1 }, uRoom: { value: new THREE.Vector4(0, 0, 0, 1) }, uRoomSize: { value: new THREE.Vector2() }, uFlash: { value: 0 }, uReach: { value: new THREE.Vector4(85, 85, 85, 85) }, uBolts: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uLitNow: { value: new THREE.Color() }, uDisc: { value: 10 }, uGone: { value: new THREE.Vector3() },
     uHeightNear: world.uniforms.uHeightNear, uHeightFar: world.uniforms.uHeightFar,
   };
   const make = (name, fragmentShader, defines = {}, toneMapped = false) => new THREE.ShaderMaterial({ name: `storm ${name}`, uniforms, vertexShader: FULL, fragmentShader, defines, toneMapped, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
@@ -336,11 +394,13 @@ export function createAir({ renderer, scene, world, quality }) {
   return {
     uniforms, low, helpers, materials: all,
     get on() { return on; },
-    set({ plan, state, time, sun, shelter, stream, gone, steps }) {
+    set({ plan, state, time, sun, shelter, room, stream, sheets, lit, gone, run, thick, steps }) {
       on = true;
       const u = uniforms;
-      u.uFrom.value.set(plan.x, plan.z); u.uWall.value.set(state.front, state.high, state.deep, state.thick); u.uTime.value = time; u.uGrown.value = state.high / 270;
-      u.uShelter.value = shelter; u.uStream.value = stream; u.uGone.value.copy(gone); u.uTurn.value = steps * .61803398875 % 1;
+      u.uFrom.value.set(plan.x, plan.z); u.uWall.value.set(state.front, state.high, state.deep, state.thick); u.uTime.value = time; u.uGrown.value = state.high / 295;
+      u.uShelter.value = shelter; u.uStream.value = stream; u.uSheets.value = sheets; u.uRun.value = run; u.uThick.value = thick;
+      if (room) { u.uRoom.value.set(room.x, room.z, Math.sin(room.heading ?? 0), Math.cos(room.heading ?? 0)); u.uRoomSize.value.set((room.width ?? 3.5) / 2, (room.depth ?? 3.5) / 2); } else u.uRoomSize.value.set(0, 0);
+      u.uLitNow.value.copy(lit); u.uGone.value.copy(gone); u.uTurn.value = steps * .61803398875 % 1;
       u.uToSun.value.set(sun[0], sun[1]);
       if (high !== state.high) { high = state.high; const t = renderer.getRenderTarget(); pass(tabled, table); renderer.setRenderTarget(t); }
     },

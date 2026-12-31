@@ -19,6 +19,15 @@ storm.update(dt, eye); world.update(dt, camera, focus, radius); renderer.render(
 - **Order.** `storm.update` before `world.update`, with a `dt` that may be 0. Nothing else moves the storm: same steps, same storm.
 - `storm.at(x, z)` is smooth and cheap (a few multiplications), ask it for every animal in every frame.
 - Prints fill during the first ten seconds in the thick of it and are then wiped. Dust from feet blows away with the wind.
+- **The pod.** `storm.room = { x, z, heading, width: 3.5, depth: 3.5 }` tells where its walls stand. No sand flies in it then
+  while `storm.shelter` is 1, and it streams by right behind the glass. Without `room` the storm begins 3.4 m from the eye.
+- **Gusts and lulls.** In the thick of it one sees 5 m in a gust and 24 m in a lull, a lull comes about every seven seconds.
+  `storm.lull` says how open it is, 0 to 1. `storm.ease(seconds)` asks for one: open after 1.5 s, held that long, and a
+  little clearer than those that come by themselves.
+- **Lightning.** `storm.flash(strength = 1, x, z, y)` lights the dust around a place from inside, up in .08 s, gone in .75 s.
+  Within 60 m of the eye it is small and strong, so an animal between it and the window stands dark against it: put it 15 to
+  25 m behind the animal and call `storm.ease(5)` two seconds before. The thunder is late by its distance. A storm brings its
+  own as well, from its seed: `start({ seed, lightning })`, `lightning` 1 by default, 0 for none.
 - `storm.sound(ctx, out)` may be called again for another context. For a film: an `OfflineAudioContext` that is
   suspended for every frame (`ctx.suspend(t).then(() => { storm.update(dt, eye); ctx.resume(); })`).
 
