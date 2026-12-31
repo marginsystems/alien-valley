@@ -107,6 +107,15 @@ export function scaleKind(back, leg, crease, wet, style) {
   }
 }
 
+// For a worker: everything `createSkin` would work out in the first frame. The result may be posted, its big
+// arrays are listed in `buffers`.
+export function layOut(plan, body) {
+  const laid = fitBody(body, plan.skin), s = laid.scales
+  laid.buffers = [laid.data, s?.spots, s?.lists, s?.shift].filter(Boolean).map(a => a.buffer)
+  if (s) delete s.size
+  return laid
+}
+
 export const SPOTS = 256, CELLS = 1024, REACH = 1.12
 const mix32 = k => { k ^= k >>> 16; k = Math.imul(k, 0x7feb352d); k ^= k >>> 15; k = Math.imul(k, 0x846ca68b); return (k ^ k >>> 16) >>> 0 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fitBody, scalesAt, scale, shapeOf} from '../../src/skin/fit.js'
+import {fitBody, layOut, scalesAt, scale, shapeOf} from '../../src/skin/fit.js'
 import {standIn} from '../../tools/skin/body.js'
 
 const {geometry} = standIn(null, null, .022), a = name => geometry.attributes[name].array
@@ -58,3 +58,7 @@ test('a giant gets larger scales instead of too many', () => {
   assert.ok(huge.many <= 60000 && huge.grow > 1, `${huge.many} scales, grown ${huge.grow}`)
 })
 console.log(`note: ${fit.vertices} vertices, ${laid.many} scales, ${laid.cells} cells, ${laid.lost} left out, ${Math.round(took)} ms`)
+test('a layout made in a worker is the layout made on the page', () => {
+  const made = structuredClone(layOut({skin}, body))
+  assert.equal(made.vertices, fit.vertices); assert.deepEqual(made.scales.spots, laid.spots); assert.ok(made.buffers.length === 4 && made.buffers.every(b => b instanceof ArrayBuffer))
+})
