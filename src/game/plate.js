@@ -10,7 +10,8 @@ export function plate(a, {renderer, scene, sun, draw}) {
   const {looks, span} = a.wear, tall = looks[0].boundingBox ?? (looks[0].computeBoundingBox(), looks[0].boundingBox), up = Math.max(tall.max.y, .3), long = (span[1] - span[0]) * .935 + (tall.max.x - tall.min.x) * .36
   const fov = 14, need = Math.max(long * .56 / (W / H), up * .62), far = need / Math.tan(fov * Math.PI / 360), at = new T.Vector3((w.spine[0].p.x + w.head.base.x) / 2, 0, (w.spine[0].p.z + w.head.base.z) / 2)
   // Tails are long: the middle of the whole animal, not of its trunk.
-  const mid = (span[0] + span[1]) / 2; at.set(w.x + s * mid * .8, a.walker.legs[0].plant.y + up * .5, w.z + c * mid * .8)
+  // The ground is the mean of all feet: one alone may stand far down a ledge.
+  const mid = (span[0] + span[1]) / 2, floor = w.legs.reduce((sum, l) => sum + l.plant.y, 0) / w.legs.length; at.set(w.x + s * mid * .8, floor + up * .5, w.z + c * mid * .8)
   const camera = new T.PerspectiveCamera(fov, W / H, .1, far * 3); camera.position.copy(at).addScaledVector(way, far); camera.position.y += far * .06; camera.lookAt(at); camera.updateMatrixWorld()
   const old = {geometry: a.mesh.geometry, scan: a.skin.scan?.y, seen: a.mesh.visible, eyes: a.eyes.map(e => e.visible)}
   a.mesh.visible = true; a.mesh.geometry = looks[0]; for (const e of a.eyes) e.visible = true; if (a.skin.scan) a.skin.scan.y = 0
