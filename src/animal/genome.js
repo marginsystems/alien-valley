@@ -138,7 +138,7 @@ export function grow(seed, wish = {}) {
   // Brow horns and eyes share little room. `room`: from the foot of the horn to the middle of an eye, in radii of that eye.
   const room = e => { const x = headShape.broad * .42, y = headShape.skull * (upright || column ? .2 : .26) + e * .04 + (upright || column ? .172 : .344) * x, z = headShape.eyeAt - e * .15 + (side ? .02 : 0) + .323 * x; return Math.hypot(headShape.broad * .01, y - headShape.skull * .47, z - .37) / (headShape.eye * (e ? .72 : 1)) }
   if (extras.horns === 'brow' && headShape.eyes > 1 && room(1) < .9) headShape.eyes = 1
-  if (extras.horns === 'brow' && room(0) < .9) extras.horns = 'none'
+  if (extras.horns === 'brow' && room(0) < 1.6) extras.horns = 'none'  // nearer than this its root covers the rim of the eye
   // A flap of skin at the throat hangs from the neck, it does not hide it. Lizards may wear more, giants wear none.
   const neckThick = depth * (longNeck ? .3 : .4) * (arch ? .8 : 1)
   if (column) extras.dewlap = 0; else if (upright) extras.dewlap = Math.min(extras.dewlap, neckThick / depth * (longNeck ? .9 : .8))

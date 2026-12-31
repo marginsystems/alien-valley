@@ -1,18 +1,18 @@
-// The menus and words at every width: node tools/game/pages.mjs out [name:width:height[:phone]] ...
+// The guide's pictures of every kind on flat ground and on two slopes: node tools/game/pages.mjs out valley
 import {mkdirSync} from 'node:fs'
+import {writeFile} from 'node:fs/promises'
 import {open} from '../film/browser.mjs'
-const [out = 'shots/pages', ...sizes] = process.argv.slice(2); mkdirSync(out, {recursive: true})
-for (const s of sizes.length ? sizes : ['wide:1720:967', 'tall:390:844:phone', 'flat:844:390:phone']) {
-  const [name, width, height, phone] = s.split(':'), {page, errors, close} = await open('?play&quality=0', {width: +width, height: +height, phone: !!phone})
-  await page.addStyleTag({content: '#title { display: block !important }'})
-  const shot = async what => { await page.evaluate(() => { const g = game(); for (let i = 0; i < 100; i++) g.hud.update(1 / 60); g.draw(1 / 60) }); await page.screenshot({path: `${out}/${name}-${what}.jpg`, type: 'jpeg', quality: 88, timeout: 240000}) }
-  const run = secs => page.evaluate(secs => { const g = game(); for (let i = 0; i < secs * 60; i++) g.advance(1 / 60, window.bot?.update(1 / 60) ?? null) }, secs)
-  await page.evaluate(() => { game().ready = true }); await run(2); await shot('1-title')
-  await page.evaluate(() => { game().begin(); window.bot = new parts.Bot(game()) }); await run(9); await shot('2-start')
-  for (let i = 0; i < 30; i++) { await run(1); if (await page.evaluate(() => game().scan?.share > .35)) break } await shot('3-scan'); for (let i = 0; i < 20; i++) { await run(1); if (await page.evaluate(() => game().found.size > 0)) break } await run(1); await shot('4-found')
-  await run(75); await page.evaluate(() => { game().reading = true }); await run(1); await shot('5-guide'); const box = await page.evaluate(() => { const e = document.querySelector('#guide'); return [e.scrollHeight, e.clientHeight, document.documentElement.scrollWidth, innerWidth] })
-  await page.evaluate(() => { game().reading = false }); await run(2); await shot('6-storm'); await page.evaluate(() => { game().hud.pause.set(true) }); await shot('7-pause'); await page.evaluate(() => { const g = game(); g.hud.pause.set(false); for (const k of g.valley.species) { if (!g.found.has(k)) g.found.set(k, {...[...g.found.values()][0]}); g.stored.add(k) } })
-  await page.evaluate(() => { game().reading = true }); await run(1); await shot('8-full'); const full = await page.evaluate(() => { const e = document.querySelector('#guide'); return [e.scrollHeight, e.clientHeight] })
-  console.log(name, 'guide', box.slice(0, 2).join('/'), 'full', full.join('/'), 'page', box.slice(2).join('/'), 'errors', errors.length); await close()
-}
-process.exit(0)
+const [out = 'shots/pages', valley = 1] = process.argv.slice(2); mkdirSync(out, {recursive: true})
+const {page, errors, close} = await open(`?play&quality=1&valley=${valley}`, {width: 960, height: 600})
+const forms = await page.evaluate(async () => { const g = game(); g.ready = true; g.begin(); await Promise.all(g.valley.species.map(k => g.body(k))); g.empty(); return g.valley.species.map(k => k.form) })
+const paper = await page.evaluate(() => {
+  const g = game(), {world} = parts, h = (x, z) => world.ground.height(x, z), all = document.createElement('canvas'); all.width = 360 * 8; all.height = 225 * 3; const c = all.getContext('2d')
+  // The steepest places a small animal still stands on: 0.8 to 1.3 m of height over 2 m, one facing up and one across.
+  const steep = []; for (let x = -50; x <= 50; x += 1.5) for (let z = -30; z <= 60; z += 1.5) { const a = h(x + 1, z) - h(x - 1, z), b = h(x, z + 1) - h(x, z - 1), d = Math.hypot(a, b); if (d > .8 && d < 1.3) steep.push({x, z, d, up: Math.atan2(a, b)}) }
+  steep.sort((a, b) => b.d - a.d)
+  g.valley.species.forEach((k, i) => [{x: 14, z: 30, heading: 5.6}, {...steep[0], heading: steep[0].up}, {...steep[1], heading: steep[1].up + 1.57}].forEach((at, j) => {
+    const a = g.born(k, at), w = a.walker; for (let n = 0; n < 90; n++) { w.want.speed = 0; w.want.turn = 0; w.want.low = 0; w.want.gaze = null; w.want.call = 0; a.update(1 / 60, world) }
+    c.drawImage(parts.plate(a, {renderer: g.renderer, scene: g.scene, sun: g.world.sun.direction, draw: q => g.renderer.render(g.scene, q)}), i * 360, j * 225, 360, 225); a.dispose()
+  })); return all.toDataURL('image/jpeg', .9)
+})
+await writeFile(`${out}/pages-${valley}.jpg`, Buffer.from(paper.split(',')[1], 'base64')); console.log(forms.join(' '), 'errors', errors.length, errors[0] ?? ''); await close(); process.exit(0)
