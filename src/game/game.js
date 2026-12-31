@@ -9,6 +9,7 @@ import {Scanner} from './scan.js'
 import {plate} from './plate.js'
 import {words, weight, metres} from './valley.js'
 import {heard} from '../sound.js'
+import {DOOR, HULL, PANE} from '../pod/plan.js'
 
 const FIRST = 170, REST = 180, KNOW = 7, WARN = 56, HOLD = 32, AIR = 15 // seconds
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
@@ -20,7 +21,7 @@ export class Game {
     Object.assign(this, {renderer, scene, camera, world, storm, pod, tool, valley, make, hud, home: place}); const g = this.solid = world.ground
     // For the animals the pod is a big boulder.
     this.ground = {...g, stone: (x, z) => { for (const c of pod.solid) if (Math.hypot(x - c.x, z - c.z) < c.r + .9) return 5; return g.stone?.(x, z) ?? 0 }}
-    this.r = seeded(seed ^ valley.number * 101); this.player = new Player(g, place); this.player.pod = pod; this.scanner = new Scanner(g); this.minds = []; this.herds = []; this.grown = new Map(); this.found = new Map(); this.stored = new Set(); this.known = new Set(); this.sounds = null
+    this.r = seeded(seed ^ valley.number * 101); this.player = new Player(g, place); this.player.pod = pod; this.scanner = new Scanner(g); this.scanner.wall = (e, f) => this.wall(e, f); this.minds = []; this.herds = []; this.grown = new Map(); this.found = new Map(); this.stored = new Set(); this.known = new Set(); this.sounds = null
     this.state = 'title'; this.time = 0; this.wave = 0; this.next = FIRST; this.sky = null; this.air = 1; this.black = 0; this.queue = []; this.passers = []; this.shut = true; this.storms = 0; this.you = {x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, crouch: 0, hidden: true}; this.told = new Set(); this.lit = 0; this.lamp = 0
     this.player.place(pod.stand, 0); this.player.yaw = pod.stand.heading; pod.door(false)
   }
@@ -30,12 +31,12 @@ export class Game {
   // Grows the bodies of a kind, once. Their skins share what the first one worked out.
   body(kind, young = false) {
     const key = kind.form + (young ? ' young' : ''); let job = this.grown.get(key); if (job) return job
-    job = this.make.grow(kind.seed, {form: kind.form, ...(young ? {young: .48} : {})}).then(g => { g.base = this.make.skin({plan: g.plan, laid: g.laid}); job.ready = g; if (this.state === 'play') this.meet(g); return g }); this.grown.set(key, job); return job
+    job = this.make.grow(kind.seed, {form: kind.form, ...(young ? {young: .48} : {})}).then(g => { g.base = this.make.skin({plan: g.plan, laid: g.laid}); job.ready = g; this.meet(g); return g }); this.grown.set(key, job); return job
   }
   // Its shader is made ready in the background, long before anybody sees it.
   meet(g) {
     if (!this.renderer) return; const a = new Creature(g, {ground: this.ground, scene: new T.Group(), place: {x: 0, z: 0, heading: 0}, skin: this.make.skin({plan: g.plan, twin: g.base})}); a.wear.keep = true
-    this.renderer.compileAsync(a.group, this.camera, this.scene).then(() => a.dispose(), () => a.dispose())
+    g.trial = a; a.skin.ready?.(a.mesh.geometry); return this.renderer.compileAsync(a.group, this.camera, this.scene).catch(() => {}) // kept: a shader nobody uses is thrown away and built again
   }
   async prepare(wave) { const s = this.valley.species.filter(s => s.wave === wave), jobs = s.map(k => this.body(k)); for (const k of s) if (k.young) jobs.push(this.body(k, true)); await Promise.all(jobs) }
   born(kind, at, {young = false, herd} = {}) {
@@ -87,7 +88,7 @@ export class Game {
 
   say(text, secs, once) { if (once) { if (this.told.has(once)) return; this.told.add(once) } this.hud?.tell(text, secs) }
 
-  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).catch(() => {}) }
+  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).then(() => this.prepare(2)).then(() => this.world.prepareDay?.(1)).catch(() => {}) }
   toggleDoor() { this.shut = !this.shut; this.pod.door(!this.shut); this.tool.click?.() }
   atDoor() { const p = this.player.pos, {x, z, heading} = this.home, dx = p.x - (x + Math.sin(heading) * 1.7), dz = p.z - (z + Math.cos(heading) * 1.7); return this.inside > .5 || Math.hypot(dx, dz) < 3.2 }
 
@@ -115,12 +116,21 @@ export class Game {
     for (const w of this.passers) { w.a.walker.want.speed = w.a.plan.walk; w.a.walker.want.turn = clamp(wrap(w.heading - w.a.walker.yaw) * 1.5, -1, 1); w.a.update(dt, this.world) }
 
     // The scanner.
-    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.passers.length ? [...this.minds, ...this.passers] : this.minds, want: play && move.scan && !this.reading, known: this.known, dust})
+    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.passers.length ? [...this.minds, ...this.passers] : this.minds, want: play && move.scan && !this.reading, known: this.known, dust, mast: this.inside > .5})
     if (done) this.find(done)
     if (s.on) tool.tick?.(s.share)
     if (this.inside > .8 && play) this.store()
     pod.update(dt, {eye: p.eye, storm: storm.at(this.home.x, this.home.z)}); storm.shelter = this.inside * smooth(.4, .98, closed)
     this.board(); this.show(dt, want)
+  }
+
+  // Do the walls of the pod stand between two places? From inside one sees out through the window and the open door.
+  wall(e, f) {
+    const {x, z, heading} = this.home, base = this.home.y ?? this.solid.height(x, z), s = Math.sin(heading), c = Math.cos(heading), D = [1.45, 1.55], ex = e.x - x, ez = e.z - z, fx = f.x - x, fz = f.z - z, a = ex * s + ez * c, b = ex * c - ez * s, da = fx * s + fz * c - a, db = fx * c - fz * s - b, high = q => e.y + (f.y - e.y) * q - base
+    // From inside: through the open door or through the window.
+    if (Math.abs(a) < D[0] && Math.abs(b) < D[1] && high(0) < HULL.roof) { const q = da > 0 ? (D[0] - a) / da : (-D[0] - a) / da, at = Math.abs(b + db * q), y = high(q); return !(da > 0 ? this.pod.open > .5 && at < .62 && y < DOOR.high : at < 1.05 && y > PANE.low - .1 && y < PANE.high + .1) }
+    // From outside: over the roof or past the sides.
+    let lo = 0, hi = 1; for (const [o, d, h] of [[a, da, D[0]], [b, db, D[1]]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > h) return false; continue } const p = (-h - o) / d, q = (h - o) / d; lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q)) } return lo < hi && Math.min(high(lo), high(hi)) < HULL.roof
   }
 
   // Circles nobody walks through: trunks of the small ones, feet of the big ones.
@@ -145,7 +155,7 @@ export class Game {
       this.since += dt
       if (this.since >= KNOW && !this.called) { this.called = true; storm.start({from: this.from, warn: WARN, hold: HOLD, strength: 1}); this.storms++; this.swapped = false; this.passed = 0; this.rushIn = 9; if (this.state === 'play') { this.tool.warn?.(); this.say(this.storms > 1 ? 'Storm. Back to the pod.' : 'The herds know first. A storm is coming: get to the pod.', 7) } this.prepare(Math.min(2, this.storms)).catch(() => {}) }
       if (this.called && this.rushIn > 0 && (this.rushIn -= dt) <= 0) this.rush()
-      if (this.called && storm.phase === 'calm') { this.sky = null; this.called = this.trouble = false; this.next = REST; this.prepare(Math.min(2, this.storms + 1)).catch(() => {}) }
+      if (this.called && storm.phase === 'calm') { this.sky = null; this.called = this.trouble = false; this.next = REST; this.prepare(Math.min(2, this.storms + 1)).then(() => this.storms < 2 && this.world.prepareDay?.(2)).catch(() => {}) }
     }
     if (!storm.room) storm.room = {x: this.home.x, z: this.home.z, heading: this.home.heading, width: 3.5, depth: 3.5}
     storm.update(dt, p.eye)
@@ -155,11 +165,13 @@ export class Game {
     for (let i = this.minds.length - 1; i >= 0; i--) { const m = this.minds[i], w = m.w; if (this.sky && w.free && (w.x * this.sky.x + w.z * this.sky.z < -165 || Math.hypot(w.x, w.z) > 75 && storm.at(w.x, w.z) > .9)) { m.a.dispose(); this.minds.splice(i, 1) } }
     if (storm.phase === 'here') {
       this.passed += dt
-      if (!this.swapped && thick > .85 && this.passed > 3) { const w = Math.min(2, this.storms), ready = this.valley.species.filter(s => s.wave === w).every(s => this.grown.get(s.form)?.ready && (!s.young || this.grown.get(s.form + ' young')?.ready)); if (ready) { this.swapped = true; this.wave = w; this.empty(); this.populate(w); this.sky = {stay: true}; this.world.clear() } }
+      // Unseen, in the thick of it, the day moves on: every storm leaves a lower sun behind.
+      if (thick > .85 && this.day !== Math.min(2, this.storms) && this.world.day?.(Math.min(2, this.storms))) this.day = Math.min(2, this.storms)
+      if (!this.swapped && thick > .85 && this.passed > 3) { const w = Math.min(2, this.storms), ready = this.valley.species.filter(s => s.wave === w).every(s => this.grown.get(s.form)?.ready && (!s.young || this.grown.get(s.form + ' young')?.ready)); if (ready) { this.swapped = true; this.wave = w; this.empty(); this.populate(w); this.sky = {stay: true} } }
       // Shapes in the dust, past the window.
       // Lightning deep in the dust while something walks past the window: for a moment it is a black shape.
       this.dark = (this.dark ?? 0) - dt; const across = q => Math.abs((q.w.x - pod.stand.x) * Math.cos(pod.stand.heading) - (q.w.z - pod.stand.z) * Math.sin(pod.stand.heading)), o = this.passers.find(q => across(q) < 5.5)
-      if (!this.eased && this.passers.some(q => q.kind.form === 'giant' && across(q) < 9.5)) { this.eased = true; storm.ease?.(9); if (!this.known.has(this.passers[0].kind) && this.inside > .5) this.say('Something is out there. Scan it through the glass.', 6) }
+      if (!this.eased && this.passers.some(q => q.kind.form === 'giant' && across(q) < 11.5)) { this.eased = true; storm.ease?.(9); if (!this.known.has(this.passers[0].kind) && this.inside > .5) this.say('Something is out there. Scan it through the glass.', 6) }
       if (o && this.dark <= 0) { const {heading: h} = pod.stand, w = o.a.walker; this.dark = this.r.range(2.2, 3.4); storm.flash?.(1, w.x + Math.sin(h) * 20, w.z + Math.cos(h) * 20) }
       if (this.passed > 9 && this.lastShape !== this.storms) { this.lastShape = this.storms; this.pass(); this.eased = false }
     } else if (storm.phase === 'passing' && this.sky?.stay && thick < .5) this.sky = null
@@ -177,7 +189,7 @@ export class Game {
   }
   pass() {
     const list = this.storms === 1 ? ['giant'] : this.storms === 2 ? ['giant', 'strand'] : ['runner', 'giant'], {stand} = this.pod, s = Math.sin(stand.heading), c = Math.cos(stand.heading)
-    list.forEach((form, i) => { const k = this.valley.species.find(x => x.form === form), far = form === 'giant' ? 11.5 : 7, side = i % 2 ? -1 : 1, off = form === 'giant' ? 19 : 15, x = stand.x + s * far + c * off * side, z = stand.z + c * far - s * off * side, heading = Math.atan2(-c * side, s * side); const a = this.born(k, {x, z, heading}); if (a) this.passers.push({a, w: a.walker, kind: k, do: 'pass', fear: 0, heading}) })
+    list.forEach((form, i) => { const k = this.valley.species.find(x => x.form === form), far = form === 'giant' ? 14.5 : 7, side = i % 2 ? -1 : 1, off = form === 'giant' ? 20 : 15, x = stand.x + s * far + c * off * side, z = stand.z + c * far - s * off * side, heading = Math.atan2(-c * side, s * side); const a = this.born(k, {x, z, heading}); if (a) this.passers.push({a, w: a.walker, kind: k, do: 'pass', fear: 0, heading}) })
   }
 
   // The page is drawn at the start of the next step, in calm light: what the storm does to the light comes after it.
@@ -189,7 +201,7 @@ export class Game {
   copy(page) { const c = document.createElement('canvas'); c.width = page.width; c.height = page.height; c.getContext('2d').drawImage(page, 0, 0); return c }
   store() {
     const fresh = [...this.found.keys()].filter(k => !this.stored.has(k)); if (!fresh.length) return
-    for (const k of fresh) this.stored.add(k); this.tool.click?.(); if (this.stored.size < 8) this.say(`${words(fresh.length)} scan${fresh.length > 1 ? 's' : ''} stored. ${words(this.stored.size)} of eight.`, 5)
+    for (const k of fresh) this.stored.add(k); this.tool.click?.(); this.onStore?.(this.stored.size); if (this.stored.size < 8) this.say(`${words(fresh.length)} scan${fresh.length > 1 ? 's' : ''} stored. ${words(this.stored.size)} of eight.`, 5)
     if (this.stored.size === this.valley.species.length) { this.state = 'end'; this.took = this.time }
   }
   board() {
@@ -204,8 +216,8 @@ export class Game {
     if (coming && !s.on && !(t && !known)) { state.mode = 'warn'; state.note = 'Storm' }
     tool.show(state); tool.update(dt, {speed: p.speed, crouch: p.crouch, turn: {x: (want?.turnX ?? 0) / Math.max(dt, 1e-3), y: (want?.turnY ?? 0) / Math.max(dt, 1e-3)}, raise: clamp(s.raise, 0, 1.1), storm: this.exposed ?? 0})
     if (!hud) return
-    const play = this.state === 'play', hold = hud.touch ? 'Hold Scan' : 'Hold the left button'
-    hud.all.set(play && !this.reading && this.black < .5); hud.title.set(this.state === 'title' && this.ready); hud.end.set(this.state === 'end' && this.time - this.took > 2.2); hud.guide.set(this.reading && play); hud.pads.set(play && hud.touch)
+    const play = this.state === 'play' && !this.resting, hold = hud.touch ? 'Hold Scan' : 'Hold the left button'
+    hud.all.set(play && !this.reading && this.black < .5); hud.title.set(this.state === 'title' && this.ready); hud.end.set(this.state === 'end' && this.time - this.took > 2.2); hud.guide.set(this.reading && play); hud.pads.set(play && hud.touch && !this.reading)
     if (this.reading) hud.book(this.valley.species, this.found, this.stored, facts)
     if (t !== this.aimed) { this.aimed = t; this.aimedFor = 0 } this.aimedFor += dt
     hud.aim(t && play && !this.reading && !(known && this.aimedFor > 2.6) ? {quiet: s.on, key: k.form + (known ? '+' : ''), name: known ? k.name : `Unknown, ${words(k.plan.legs).toLowerCase()} legs`, line: known ? 'In your guide' : s.close ? hold + ' to scan' : `${Math.round(s.far)} m, get closer`, share: known ? 0 : s.share, close: s.close && !known} : null)
@@ -225,7 +237,7 @@ export class Game {
     const far = Math.hypot(p.pos.x - this.home.x, p.pos.z - this.home.z), need = play && !this.reading && this.inside < .5 && far > 7 && (coming || storm.phase === 'here' || this.found.size > this.stored.size && far > 14)
     if (need) {
       const v = (this.mark ??= new T.Vector3()).set(this.home.x, this.player.pos.y + 3.2, this.home.z).applyMatrix4(this.camera.matrixWorldInverse), behind = v.z > 0; v.applyMatrix4(this.camera.projectionMatrix); let x = behind ? -v.x : v.x, y = behind ? -1 : v.y; if (behind) x = Math.sign(x || 1) * 2
-      const m = .9, over = Math.abs(x) > m; x = clamp(x, -m, m); y = over ? 0 : clamp(y, -.6, .72); const eta = coming && isFinite(storm.eta) ? `, storm in ${Math.ceil(storm.eta)} s` : ''; hud.marker(true, x * .5 + .5, .5 - y * .5, `Pod ${Math.round(far)} m${eta}`, over ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : 0)
+      const m = this.camera.aspect > 1 ? .9 : .7, over = Math.abs(x) > m; x = clamp(x, -m, m); y = over ? 0 : clamp(y, -.6, .72); const eta = coming && isFinite(storm.eta) ? `, storm in ${Math.ceil(storm.eta)} s` : ''; hud.marker(true, x * .5 + .5, .5 - y * .5, `Pod ${Math.round(far)} m${eta}`, over ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : 0)
     } else hud.marker(false)
     hud.shade((1 - this.air) ** 1.3 * .92, this.black); hud.update(dt)
   }
