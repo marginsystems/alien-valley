@@ -1,6 +1,6 @@
 // The page: loads the valley, plants the pod, and hands keyboard, clock and picture to the game.
 import * as T from 'three'
-import {Nursery} from './animal/creature.js'
+import {Creature, Nursery} from './animal/creature.js'
 import {createWorld, createSkin, createStorm, createPod, createTool} from './parts.js'
 import {valley} from './game/valley.js'
 import {Game} from './game/game.js'
@@ -16,7 +16,7 @@ const ask = new URLSearchParams(location.search), $ = s => document.querySelecto
 const canvas = $('#view'), bar = $('#bar'), touch = matchMedia('(pointer: coarse)').matches, quality = +(ask.get('quality') ?? (touch ? 0 : 1))
 const marks = window.marks = [], mark = name => marks.push(name + ' ' + (performance.now() / 1000).toFixed(1)); mark('page')
 const HOME = {x: 3, z: 32, heading: 1.15}
-if (film) document.body.classList.add('film')
+if (film) document.body.classList.add('film'); if (touch) document.body.classList.add('touch')
 const renderer = new T.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: film, powerPreference: 'high-performance'})
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(64, 1, .03, 4000)
@@ -45,6 +45,14 @@ async function arrive(v) {
 async function rehearse(g) {
   const at = camera.position.clone(), turn = camera.quaternion.clone(), breath = () => new Promise(r => setTimeout(r)), look = a => { camera.position.set(a.focus.x + a.size + 2, a.focus.y + 1, a.focus.z + 1); camera.lookAt(a.focus); camera.updateMatrixWorld(); a.detail(camera.position); a.mesh.visible = a.shade.visible = true; for (const e of a.eyes) e.visible = true; world.update(1 / 60, camera, a.focus, 24); renderer.render(scene, camera) }
   for (const h of g.herds) for (const m of h.members) { look(m.a); await breath() }
+  // The other kinds of skin too, on a borrowed body: they come with the next herds. Kept, or their shaders are thrown away.
+  if (!rehearse.skins) {
+    const m = g.minds[0], own = m && g.grown.get(m.kind.form)?.ready, seen = new Set(g.minds.map(m => m.a.skin.kind)); rehearse.skins = []
+    if (own) for (const kind of ['hide', 'scales', 'smooth']) if (!seen.has(kind)) {
+      const plan = {...own.plan, skin: {...own.plan.skin, kind}}, a = new Creature({...own, shared: null}, {ground: g.ground, scene, place: {x: m.w.x, z: m.w.z, heading: 0}, skin: make.skin({plan})})
+      await renderer.compileAsync(a.group, camera, scene).catch(() => {}); look(a); await breath(); scene.remove(a.group); rehearse.skins.push(a)
+    }
+  }
   const a = g.minds[0]?.a; if (a) { plate(a, {renderer, scene, sun: world.sun.direction, draw: c => renderer.render(scene, c)}); await breath() }
   if (!rehearse.storm) { rehearse.storm = true; storm.start({from: 4.75, warn: 2, hold: 6}); for (let i = 0; i < 6; i++) { storm.update(1, camera.position); g.draw(1 / 60); await breath() } storm.flash?.(.01, 0, 0); storm.update(.1, camera.position); g.draw(1 / 60); storm.clear(); await breath() }
   camera.position.copy(at); camera.quaternion.copy(turn); camera.updateMatrixWorld()
@@ -62,14 +70,14 @@ function listen(on = !loud) {
 // ---- the page around the game ----
 const lines = touch ? 'Left thumb walks, right thumb looks.' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> run <kbd>C</kbd> crouch <kbd>E</kbd> door <kbd>Tab</kbd> guide, left button scans'
 $('#keysline').innerHTML = lines; let paused = false
-const play = () => { paused = false; hud.pause.set(false); input.on = true; if (!touch) input.lock() }
-const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = true; input.on = false; input.drop(); hud.pause.set(true) }
+const play = () => { paused = game.resting = false; hud.pause.set(false); input.on = true; if (!touch) input.lock() }
+const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = game.resting = true; input.on = false; input.drop(); hud.pause.set(true) }
 $('#go').onclick = () => { if (game.state === 'title') { game.begin(); play() } }
 $('#on').onclick = play; $('#sound').onclick = $('#sound2').onclick = () => listen()
 $('#stay').onclick = () => { game.state = 'play'; play() }
 async function elsewhere() {
   if (elsewhere.busy) return; elsewhere.busy = true; input.on = false; input.free(); $('#waitText').textContent = 'Flying to another valley'; bar.style.transform = 'scaleX(.1)'; $('#veil').classList.remove('gone'); await new Promise(r => setTimeout(r, 1250))
-  const old = game; number++; storm.clear(); old.empty(); for (const j of old.grown.values()) if (j.ready) { j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
+  const old = game; number++; storm.clear(); old.empty(); for (const j of old.grown.values()) if (j.ready) { j.ready.trial?.dispose(); j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
   game = await arrive(valley(number)); game.sounds = audio; game.ready = true; hud.end.set(false); bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
 }
 $('#other').onclick = $('#again').onclick = elsewhere
@@ -83,16 +91,22 @@ addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) listen();
 let auto = ask.has('bot') ? new Bot(game) : null // ?bot: the page plays by itself, for measuring
 const nothing = {x: 0, z: 0, turnX: 0, turnY: 0, hits: []}
 function step(dt, want) { game.advance(dt, want); game.draw(dt) }
-window.game = () => game; window.parts = {T, Bot, Voices, Sound, renderer, scene, camera, world, storm, pod, tool, hud, input, valley, listen}
+window.game = () => game; window.parts = {T, Bot, plate, Voices, Sound, renderer, scene, camera, world, storm, pod, tool, hud, input, valley, listen}
 if (film) { window.step = step; window.ready = true } else {
   game.ready = true; step(1 / 60, nothing); mark('first picture'); $('#veil').classList.add('gone'); window.ready = true
-  let last = performance.now(), slow = 0, count = 0
+  let last = performance.now(), slow = 0, count = 0, late = 0, calm = 0, tries = 0, most = sharp; const least = touch ? .65 : 1
   renderer.setAnimationLoop(t => {
     const raw = (t - last) / 1000; last = t; if (elsewhere.busy) return; const dt = clamp(raw, 0, .05)
     const own = input.read(), want = auto && input.on ? (auto.g === game ? auto : auto = new Bot(game)).update(dt) : own; if (!paused) game.advance(dt, input.on ? want : nothing); else hud.update(dt)
     if (game.reading && input.locked) input.free(); if (game.state === 'end' && input.on) { input.on = false; input.free(); $('#endTitle').textContent = 'The guide is full'; $('#endLine').textContent = `All eight kinds of valley ${number}, in ${Math.floor(game.took / 60)} minutes ${Math.round(game.took % 60)} seconds. ${game.storms} storm${game.storms === 1 ? '' : 's'} sat out in the pod.` }
     game.draw(paused ? 0 : dt)
-    // A slow machine gets a softer picture instead of a stuttering one.
-    if (!paused && raw < .2) { slow += raw; if (++count === 90) { const each = slow / 90; slow = count = 0; if (each > .0215 && sharp > .65) { sharp = Math.max(.65, sharp * .86); size() } } }
+    // A machine that stays slow gets a softer picture, never below one dot a point on a computer. One slow moment does
+    // not count, and after a while it is tried sharp again.
+    if (!paused && raw < .2) {
+      slow += raw; if (++count === 90) {
+        const each = slow / 90; slow = count = 0; late = each > .0215 ? late + 1 : 0; calm = each < .0185 ? calm + 1 : 0
+        if (late === 2 && sharp > least) { most = sharp; sharp = Math.max(least, sharp * .85); late = 0; tries++; size() } else if (calm === 12 && sharp < most && tries < 3) { calm = 0; sharp = Math.min(most, sharp / .85); size() }
+      }
+    }
   })
 }

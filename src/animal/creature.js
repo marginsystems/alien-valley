@@ -35,6 +35,7 @@ export class Creature {
     this.group = new T.Group(); this.group.add(mesh, shade)
     this.eyes = this.eyesAt.map(() => { const m = new T.Mesh(ball, skin.eye); m.matrixAutoUpdate = false; m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); return m })
     this.focus = new T.Vector3(); this.focusNow = false
+    mesh.boundingSphere = shade.boundingSphere = new T.Sphere(this.focus, this.size) // or Three.js bends the whole body once, just to know how far away it is
     scene.add(this.group); this.follow(0)
   }
   // Picks the version that looks the same from here. `line`: metres per line of the picture at one metre.
@@ -66,8 +67,8 @@ export class Creature {
 
 // Grows animals beside the picture, so that a key press never waits.
 export class Nursery {
-  // Two at once where the machine has room, so that a press does not wait for what is grown ahead.
-  constructor({plain = false, many = (globalThis.navigator?.hardwareConcurrency ?? 2) >= 6 ? 2 : 1} = {}) { this.plain = plain; this.id = 0; this.hands = Array.from({length: many}, () => this.hire()).filter(Boolean) }
+  // Several at once, one processor stays free for the page.
+  constructor({plain = false, many = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1))} = {}) { this.plain = plain; this.id = 0; this.hands = Array.from({length: many}, () => this.hire()).filter(Boolean) }
   hire() {
     const hand = {jobs: new Map(), worker: null}
     try {

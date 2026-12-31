@@ -42,7 +42,7 @@ export class Hud {
     const box = $('#pages'); if (!this.cell.length) for (const s of species) { const c = document.createElement('article'); c.append(document.createElement('figure'), document.createElement('div')); box.append(c); this.cell.push({el: c, state: ''}) }
     species.forEach((s, i) => {
       const c = this.cell[i], state = found.has(s) ? stored.has(s) ? 'stored' : 'carried' : 'missing'; if (c.state === state) return; c.state = state; c.el.className = state; const [fig, text] = c.el.children
-      if (state === 'missing') { fig.replaceChildren(); text.innerHTML = '<h3>Not met yet</h3>' } else { const page = found.get(s).page; if (page && !fig.contains(page)) { const copy = document.createElement('canvas'); copy.width = page.width; copy.height = page.height; copy.getContext('2d').drawImage(page, 0, 0); fig.replaceChildren(copy) } text.innerHTML = `<h3>${s.name}</h3><p>${words(s)}</p><p class="mood">${state === 'stored' ? s.mood : 'Bring it to the pod to keep it.'}</p>` }
+      if (state === 'missing') { fig.replaceChildren(); text.innerHTML = `<h3>Not met yet</h3><p>${['Feeds near the pod', 'Comes after the first storm', 'Only seen when a storm drives it here'][s.wave]}</p>` } else { const page = found.get(s).page; if (page && !fig.contains(page)) { const copy = document.createElement('canvas'); copy.width = page.width; copy.height = page.height; copy.getContext('2d').drawImage(page, 0, 0); fig.replaceChildren(copy) } text.innerHTML = `<h3>${s.name}</h3><p>${words(s)}</p><p class="mood">${state === 'stored' ? s.mood : 'Bring it to the pod to keep it.'}</p>` }
     })
     $('#pagesof').textContent = `${found.size} of ${species.length} kinds, ${stored.size} stored in the pod`
   }
