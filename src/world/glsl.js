@@ -103,11 +103,7 @@ Land landAt(vec2 p, vec2 dx, vec2 dy) {
 }
 `;
 
-// How often loops run. The numbers never change, but as uniforms they keep the Windows compiler from unrolling the
-// loops, which copies every function inside and once made it work for a minute.
-export const loops = { uTwo: { value: 2 }, uFive: { value: 5 }, uSix: { value: 6 }, uEight: { value: 8 } };
 export const NOISE = /* glsl */`
-uniform int uTwo, uFive, uSix, uEight;
 uniform highp sampler2D uNoise;                       // 256 x 256 random values, one look each
 float noise1(vec2 p) {
   vec2 i = floor(p), f = p - i;

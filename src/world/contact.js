@@ -4,13 +4,10 @@
 import * as THREE from 'three';
 
 // Set by the quality: how many ways to look, in how many steps.
-const WAYS = [4, 6, 9], STEPS = [3, 4, 5];
-export const contactDefines = quality => ({ CONTACT_WAYS: WAYS[quality], CONTACT_GROW: (30 ** (1 / (STEPS[quality] - 1))).toFixed(3) });
-export const contactLoops = quality => ({ uWays: { value: WAYS[quality] }, uSteps: { value: STEPS[quality] } });
+export const contactDefines = quality => { const steps = [3, 4, 5][quality]; return { CONTACT_WAYS: [4, 6, 9][quality], CONTACT_STEPS: steps, CONTACT_GROW: (30 ** (1 / (steps - 1))).toFixed(3) }; };
 
 export const CONTACT = /* glsl */`
 uniform highp sampler2D uBodies;
-uniform int uWays, uSteps;
 uniform vec4 uBodiesAt;                              // middle x and z, height zero, half width
 // How much of the sky is hidden at a point of the ground, 0..1.
 float hidden(vec3 p) {
@@ -19,10 +16,10 @@ float hidden(vec3 p) {
   if (edge > .98 || uBodiesAt.w <= 0.) return 0.;
   float h = p.y - uBodiesAt.z, sum = 0.;
   float turn = fract(sin(dot(floor(p.xz * 260.), vec2(12.9898, 78.233))) * 43758.5453) * 6.2832 / float(CONTACT_WAYS);
-  for (int i = 0; i < uWays; i++) {
+  for (int i = 0; i < CONTACT_WAYS; i++) {
     float a = turn + float(i) * 6.2832 / float(CONTACT_WAYS), most = 0.;
     vec2 way = vec2(cos(a), sin(a));
-    for (int j = 0; j < uSteps; j++) {
+    for (int j = 0; j < CONTACT_STEPS; j++) {
       // Steps grow outwards: fine at the foot, wide under the belly.
       float r = uBodiesAt.w * .013 * pow(CONTACT_GROW, float(j));
       vec2 b = textureLod(uBodies, (q + way * r / uBodiesAt.w) * vec2(.5, -.5) + .5, 0.).rg * vec2(1., -1.);

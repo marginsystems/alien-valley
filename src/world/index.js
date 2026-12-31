@@ -1,15 +1,14 @@
 // The valley: ground, rocks, sky, light, haze, dust and footprints. The interface is in CONTRACT.md.
 import * as THREE from 'three';
 import { openGround } from './ground.js';
-import { begin, bytes, json, noiseMap, unpack } from './load.js';
+import { begin, bytes, json, noiseMap } from './load.js';
 import { createDome, environment, loadSky } from './sky.js';
 import { createShade, createTerrain, loadLand } from './terrain.js';
 import { loadRocks } from './rocks.js';
 import { createPrints } from './prints.js';
 import { createDust } from './dust.js';
 import { createLitter } from './litter.js';
-import { contactDefines, contactLoops, createContact } from './contact.js';
-import { loops } from './glsl.js';
+import { contactDefines, createContact } from './contact.js';
 
 export { openGround };
 
@@ -37,8 +36,6 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   const look = { ...QUALITY[quality], quality, defines: { QUALITY: quality, ...contactDefines(quality) } }, shadowSize = look.shadow;
   // Nine tenths of the wait are the bytes, the rest is unpacking and handing them to the graphics card.
   begin(assets, share => onProgress(share * .9));
-  for (const name of ['ground_colour.avif', 'ground_relief.avif', 'rocks_colour.webp', 'rocks_relief.avif']) unpack(assets + name, look.texture);
-  for (const name of ['light_near.webp', 'light_far.webp', 'cover.webp', 'sky_detail.webp']) unpack(assets + name, 0);
   // Without tone mapping everything towards the sun clips to white. A page that has chosen one keeps it.
   if (renderer.toneMapping === THREE.NoToneMapping) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85; }
   look.fine = Math.min(look.fine, renderer.capabilities.getMaxAnisotropy());
@@ -80,7 +77,6 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     uSkyBase: { value: sky.smooth }, uSunDirection: light.sunDirection, uHaze: light.hazeDensity,
     uBounce: light.groundColor, uSoil: { value: soil }, uNow: { value: 0 }, uNoise: { value: noiseMap() }, uPrints: { value: prints.texture },
     uBodies: { value: contact.texture }, uBodiesAt: { value: contact.where },
-    ...loops, ...contactLoops(quality), uFaces: { value: quality ? 9 : 6 },
   };
   const [land, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]);
   Object.assign(uniforms, land);

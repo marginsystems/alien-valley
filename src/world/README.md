@@ -14,7 +14,7 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
   then the pointer (coarse is 0), else 1. It changes the shadow map, how fine far ground and stones are, pebbles, and how
   often scans are looked up. The heights are the same in all three.
 - Everything loads at once, 22.4 MB. `onProgress` gets the share of bytes, then 1 when everything is built. By then the shaders are being made in the background: `await renderer.compileAsync(scene, camera)` before the first picture waits for the rest of them.
-- Heavy functions in the shaders are called from one place, in loops whose length is a uniform (`loops` in `glsl.js`). The Windows compiler copies every call and unrolls every loop of known length.
+- Tried for a faster first load and left out. Heavy shader functions called once, in loops the Windows compiler cannot unroll: the ground linked in 1.4 s instead of 2.2 s, but nobody waits for that any more and every picture took .12 ms longer. Unpacking the pictures ahead: it takes the processor from the worker that grows the first animal, .3 s slower.
 - `tools/world/load.mjs` shows where a first load goes, `tools/world/creep.mjs` finds things that jump from one picture to the next.
 - Call `world.update(dt, camera, focus, radius)` once per frame before `renderer.render`. `focus` is the middle of the
   animal, `radius` has to hold the whole animal: the live shadow map is fitted to it.

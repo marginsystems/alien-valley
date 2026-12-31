@@ -2,7 +2,7 @@
 // is being shaded, so a print has the light, the shadow and the haze of the soil it is in.
 import * as THREE from 'three';
 
-const CELLS = 256, SLOTS = 8 /* uEight */, WIDE = CELLS * SLOTS * 2;
+const CELLS = 256, SLOTS = 8, WIDE = CELLS * SLOTS * 2;
 export const LASTS = 90;                             // seconds until wind has filled a print
 
 export const PRINTS = /* glsl */`
@@ -15,7 +15,7 @@ float pressed(vec2 q, float seed, float toes, float reach, float side) {
   float rough = noise1(q * 2.3 + seed) - .5, fine = noise1(q * 7.1 + seed) - .5, edge;
   if (toes > 4.5) {
     edge = length(q * vec2(1.03, .96)) - .96;
-    for (int k = 0; k < uFive; k++) { float i = float(k) - 2.; edge = min(edge, length(q - vec2(sin(i * .5), cos(i * .5)) * .94) - .17); }
+    for (float i = -2.; i < 2.5; i++) edge = min(edge, length(q - vec2(sin(i * .5), cos(i * .5)) * .94) - .17);
   } else if (toes > 1.5) {
     edge = length(q * vec2(1., .9)) - .60;
     for (float i = 0.; i < toes; i++) {
@@ -42,7 +42,7 @@ vec4 printsAt(vec2 p, vec3 world) {
   if (min(c.x, c.y) < 0. || max(c.x, c.y) > ${CELLS - 1}. || distance(world, cameraPosition) > 70.) return sum;
   ivec2 at = ivec2(int(c.x) * ${SLOTS * 2}, int(c.y));
   float flatSun = length(uSunDirection.xz), rise = uSunDirection.y / flatSun;
-  for (int i = 0; i < uEight; i++) {
+  for (int i = 0; i < ${SLOTS}; i++) {
     vec4 a = texelFetch(uPrints, at + ivec2(i * 2, 0), 0);
     if (a.z <= 0.) break;
     vec2 d = (p - a.xy) / a.z;
@@ -57,20 +57,16 @@ vec4 printsAt(vec2 p, vec3 world) {
     if (left <= 0.) continue;
     vec2 f = vec2(sin(a.w), cos(a.w)), s = vec2(f.y, -f.x);
     vec2 q = vec2(dot(d, s), dot(d, f));
-    // One look at the shape here, two for its slope, three towards the low sun: its wall shades the floor.
-    vec2 sun = uSunDirection.xz / flatSun, k = vec2(dot(sun, s), dot(sun, f));
-    float e = .05, h = 0., hx = 0., hy = 0.;
-    for (int j = 0; j < uSix; j++) {
-      float t = .12 + .15 * float(j - 3);
-      float v = pressed(q + (j == 0 ? vec2(0.) : j == 1 ? vec2(e, 0.) : j == 2 ? vec2(0., e) : k * t), b.z, toes, reach, side);
-      if (j == 0) h = v; else if (j == 1) hx = v; else if (j == 2) hy = v;
-      else printShade = max(printShade, .68 * fresh * smoothstep(-.02, .09, (v - h) * b.y - t * rise));
-    }
+    float e = .05, h = pressed(q, b.z, toes, reach, side), hx = pressed(q + vec2(e, 0.), b.z, toes, reach, side), hy = pressed(q + vec2(0., e), b.z, toes, reach, side);
     vec2 g = vec2(hx - h, hy - h) / e * left;
     sum.xy -= g.x * s + g.y * f;
     // The floor is damper and darker, thrown out soil dry and paler.
     sum.z += fresh * (h < 0. ? h * .34 : h * .35);
     sum.w = max(sum.w, clamp(-h * fresh * .42, 0., .5));
+    // The wall towards the low sun shades the floor.
+    vec2 sun = uSunDirection.xz / flatSun, k = vec2(dot(sun, s), dot(sun, f));
+    for (float t = .12; t < .5; t += .15)
+      printShade = max(printShade, .68 * fresh * smoothstep(-.02, .09, (pressed(q + k * t, b.z, toes, reach, side) - h) * b.y - t * rise));
   }
   sum.z = clamp(sum.z, -.36, .16);
   return sum;

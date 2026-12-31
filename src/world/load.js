@@ -42,19 +42,7 @@ export const json = async url => JSON.parse(new TextDecoder().decode(await bytes
 
 // A picture as raw RGBA, exactly as stored: no colour management, no alpha games.
 // A phone gets the scans at half their size: layers one above the other, so only the width decides.
-const opened = new Map();
-// Starts to unpack a picture as soon as its bytes are in, for whoever asks for it later.
-export function unpack(url, most) {
-  const p = unpacked(url, most);
-  p.catch(() => {});
-  opened.set(url, p);
-}
-export function pixels(url, most) {
-  const p = opened.get(url);
-  opened.delete(url);
-  return p ?? unpacked(url, most);
-}
-async function unpacked(url, most = 0) {
+export async function pixels(url, most = 0) {
   const blob = new Blob([await bytes(url)], { type: url.endsWith('.avif') ? 'image/avif' : 'image/webp' });
   let image = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   if (most && image.width > most) {

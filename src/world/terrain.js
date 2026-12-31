@@ -88,16 +88,16 @@ Soil scan(vec2 p, vec2 dx, vec2 dy, float size, float turn, float layer, float s
   // One read takes the even copies, the other the odd ones. So neither moves on while it can be seen.
   float k = swap * 7., i = floor(k), odd = mod(i, 2.), f = abs(odd - (k - i)), w = 0.;
   vec2 a = uv + sin(vec2(3., 7.) * (i + odd)) * vec2(1.7, 2.3), b = uv + sin(vec2(3., 7.) * (i + 1. - odd)) * vec2(1.7, 2.3);
-  vec3 colour = vec3(0.), t = vec3(0.), other = vec3(0.), to = vec3(0.);
+  vec3 colour, t;
   // Only the seam between two copies needs both.
-  if (f <= .7) { colour = textureGrad(uGroundColour, vec3(a, layer), ux, uy).rgb; t = textureGrad(uGroundRelief, vec3(a, layer), ux, uy).rgb; }
-  if (f >= .3) { other = textureGrad(uGroundColour, vec3(b, layer), ux, uy).rgb; to = textureGrad(uGroundRelief, vec3(b, layer), ux, uy).rgb; }
-  if (f > .7) { colour = other; t = to; }
-  else if (f >= .3) {
+  if (f < .3) { colour = textureGrad(uGroundColour, vec3(a, layer), ux, uy).rgb; t = textureGrad(uGroundRelief, vec3(a, layer), ux, uy).rgb; }
+  else if (f > .7) { colour = textureGrad(uGroundColour, vec3(b, layer), ux, uy).rgb; t = textureGrad(uGroundRelief, vec3(b, layer), ux, uy).rgb; }
+  else {
+    vec3 ra = textureGrad(uGroundRelief, vec3(a, layer), ux, uy).rgb, rb = textureGrad(uGroundRelief, vec3(b, layer), ux, uy).rgb;
     float g = (f - .3) / .4;
-    w = clamp(g + (to.z - t.z) * 1.4 * g * (1. - g) * 2., 0., 1.); w = w * w * (3. - 2. * w);
-    colour = mix(colour, other, w);
-    t = mix(t, to, w);
+    w = clamp(g + (rb.z - ra.z) * 1.4 * g * (1. - g) * 2., 0., 1.); w = w * w * (3. - 2. * w);
+    colour = mix(textureGrad(uGroundColour, vec3(a, layer), ux, uy).rgb, textureGrad(uGroundColour, vec3(b, layer), ux, uy).rgb, w);
+    t = mix(ra, rb, w);
   }
   // The normal's x runs with u, its y against v.
   vec2 g = (t.xy * 2. - 1.) * vec2(1., -1.);
@@ -107,27 +107,12 @@ Soil scan(vec2 p, vec2 dx, vec2 dy, float size, float turn, float layer, float s
 float scanHigh(vec2 p, vec2 dx, vec2 dy, float size, float layer) {
   return textureGrad(uGroundRelief, vec3(p / size, layer), dx / size, dy / size).b;
 }
-// Bare rock, looked at from three sides, its two side views along the sheets of the rock. Close by at its true size,
-// from afar the same rock seven times larger, right in front of the eye once more four and a half times smaller.
-struct Rock { vec3 grain; vec3 lean; float high; };
-uniform int uFaces;
-void rockAt(vec3 p, vec3 px, vec3 py, vec3 w, float rest, float far, float close, out Rock rock, out Rock tiny) {
-  rock = Rock(vec3(0.), vec3(0.), 0.); tiny = rock;
-  for (int i = 0; i < uFaces; i++) {
-    int size = i / 3, face = i - size * 3;
-    float amount = size == 0 ? 1. - far : size == 1 ? far : close, weight = face == 0 ? w.x : face == 1 ? w.z : w.y;
-    if (amount < .01 || weight <= .02) continue;
-    float wide = size == 0 ? 1.83 : size == 1 ? 13.1 : .41, swap = size == 2 ? 1. - rest : rest;
-    vec3 q = size == 2 ? p + 3.7 : p;
-    bool top = face == 2;
-    Soil s = scan(face == 0 ? q.zy : face == 1 ? q.xy : q.xz, face == 0 ? px.zy : face == 1 ? px.xy : px.xz, face == 0 ? py.zy : face == 1 ? py.xy : py.xz,
-      top ? wide * 1.3 : wide, top ? .66 : 0., top ? 3. : 2., face == 1 ? 1. - swap : swap);
-    amount *= weight;
-    vec3 grain = amount * s.colour / (top ? vec3(.119, .060, .031) : vec3(.200, .084, .031));
-    vec3 lean = amount * (face == 0 ? vec3(0., -s.slope.y, s.slope.x) : face == 1 ? vec3(s.slope.x, -s.slope.y, 0.) : vec3(s.slope.x, 0., s.slope.y));
-    if (size == 2) { tiny.grain += grain; tiny.lean += lean; tiny.high += amount * s.high; }
-    else { rock.grain += grain; rock.lean += lean; rock.high += amount * s.high; }
-  }
+// Bare rock, looked at from three sides. Its two side views follow the sheets of the rock.
+void rockAt(vec3 p, vec3 px, vec3 py, vec3 w, float size, float swap, float amount, inout vec3 grain, inout vec3 lean, inout float high) {
+  if (amount < .01) return;
+  if (w.x > .02) { Soil a = scan(p.zy, px.zy, py.zy, size, 0., 2., swap); a.high *= w.x; grain += amount * w.x * a.colour / vec3(.200, .084, .031); lean += amount * w.x * vec3(0., -a.slope.y, a.slope.x); high += amount * a.high; }
+  if (w.z > .02) { Soil b = scan(p.xy, px.xy, py.xy, size, 0., 2., 1. - swap); b.high *= w.z; grain += amount * w.z * b.colour / vec3(.200, .084, .031); lean += amount * w.z * vec3(b.slope.x, -b.slope.y, 0.); high += amount * b.high; }
+  if (w.y > .02) { Soil c = scan(p.xz, px.xz, py.xz, size * 1.3, .66, 3., swap); c.high *= w.y; grain += amount * w.y * c.colour / vec3(.119, .060, .031); lean += amount * w.y * vec3(c.slope.x, 0., c.slope.y); high += amount * c.high; }
 }
 vec3 layersOfRock(float q) { return texture(uStrata, vec2(q, .5)).rgb; }
 `;
@@ -183,16 +168,11 @@ export function createTerrain(ground, uniforms, look) {
         float swap = noise1(p * .31) * .7 + noise1(p * 1.3 + 9.) * .3;
         // Soil: gravel on open ground, fine sand where it has gathered.
         float loose = land.cover.r + (noise1(p * 2.7) - .5) * .3, sandy = step(.5, loose);
-        Soil gravel = Soil(vec3(0.), vec2(0.), 0.), sand = gravel, soil;
-        for (int i = 0; i < uTwo; i++) {
-          bool first = i == 0;
-          if (first ? loose > .9 : loose < .1) continue;
-          Soil s = scan(p, px, py, first ? 2.48 : 2.9, first ? .4 : 1.9, first ? 0. : 1., first ? swap : 1. - swap);
-          if (first) gravel = s; else sand = s;
-        }
-        if (loose < .1) soil = gravel;
-        else if (loose > .9) soil = sand;
+        Soil soil;
+        if (loose < .1) soil = scan(p, px, py, 2.48, .4, 0., swap);
+        else if (loose > .9) soil = scan(p, px, py, 2.9, 1.9, 1., 1. - swap);
         else {
+          Soil gravel = scan(p, px, py, 2.48, .4, 0., swap), sand = scan(p, px, py, 2.9, 1.9, 1., 1. - swap);
           sandy = smoothstep(.25, .75, loose + (sand.high - gravel.high) * .15);
           soil = Soil(mix(gravel.colour, sand.colour, sandy), mix(gravel.slope, sand.slope, sandy), mix(gravel.high, sand.high, sandy));
         }
@@ -229,15 +209,19 @@ export function createTerrain(ground, uniforms, look) {
           // Hard blades: one dark kind of rock, its sheets standing as steep as the blade itself.
           float sheet = mix(tilt, vWorld.y + 1.18 * t, blade);
           vec3 q = vec3(p.x, -sheet, p.y), qx = vec3(px.x, -dFdx(sheet), px.y), qy = vec3(py.x, -dFdy(sheet), py.y);
-          float far = smoothstep(.015, .12, wide), close = 1. - smoothstep(.002, .010, wide);
-          Rock rock, tiny;
-          rockAt(q, qx, qy, w, noise1(p * .3), far, close, rock, tiny);
-          vec3 grain = rock.grain, lean = rock.lean; float high = rock.high;
+          // Close by at its true size, from afar the same rock seven times larger.
+          vec3 grain = vec3(0.), lean = vec3(0.); float high = 0., far = smoothstep(.015, .12, wide), rest = noise1(p * .3);
+          rockAt(q, qx, qy, w, 1.83, rest, 1. - far, grain, lean, high);
+          rockAt(q, qx, qy, w, 13.1, rest, far, grain, lean, high);
 #if QUALITY > 0
+          // Right in front of the eye the scan runs out of grain: the same rock again, four and a half times smaller.
+          float close = 1. - smoothstep(.002, .010, wide);
           if (close > .01) {
-            grain *= 1. - .6 * close + .6 * tiny.grain;
-            lean = lean * (1. - .42 * close) + tiny.lean * .75;
-            high += (tiny.high - .5 * close) * .35;
+            vec3 fineGrain = vec3(0.), fineLean = vec3(0.); float fineHigh = 0.;
+            rockAt(q + 3.7, qx, qy, w, .41, 1. - rest, close, fineGrain, fineLean, fineHigh);
+            grain *= 1. - .6 * close + .6 * fineGrain;
+            lean = lean * (1. - .42 * close) + fineLean * .75;
+            high += (fineHigh - .5 * close) * .35;
           }
 #endif
           vec3 stone = bands * mix(vec3(dot(grain, vec3(.33))), grain, .10);
