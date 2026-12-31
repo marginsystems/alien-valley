@@ -46,6 +46,8 @@ export function createSkin({plan, light = {}, renderer, laid}) {
     // From cobbled like a rhino to finely wrinkled like an elephant.
     skinStyle: {value: new T.Vector4(1.15 - .5 * dice(1), .35 + .9 * dice(1), .8 + .5 * dice(2), .3 + .7 * dice(3))},
     skinFolds: {value: FOLDS[kind][2] * (1 + .4 * T.MathUtils.smoothstep(plan.height || 1, 1.5, 5))}, // big ones carry more loose skin
+    // How dark the lower leg is, and how much the joints and toes harden. Arched legs are nearly armour.
+    skinLegs: {value: new T.Vector2(...(plan.form === 'crab' ? [.6 + .35 * dice(4), 1] : kind === 'scales' ? [.25 + .5 * dice(4), .6] : [.1 + .45 * dice(4), .12]))},
     skinJiggle: {value: new T.Vector3()}, skinFit: {value: bare.fit},
     scaleSpots: {value: bare.four}, scaleLists: {value: bare.four}, scaleShift: {value: bare.one}, scaleGrid: {value: new T.Vector4()}, scaleDims: {value: [0, 0, 0, 0]}, scaleSpan: {value: new T.Vector4()}
   }
@@ -88,7 +90,7 @@ export function createSkin({plan, light = {}, renderer, laid}) {
   function fit(geometry, made = laid) {
     let f = fits.get(geometry)
     if (!f) {
-      const a = name => plainNumbers(geometry.attributes[name]), body = made?.vertices === geometry.attributes.position.count ? made : fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind, face: plan.head?.length})
+      const a = name => plainNumbers(geometry.attributes[name]), body = made?.vertices === geometry.attributes.position.count ? made : fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind, face: plan.head?.length, leg: plan.leg})
       const width = Math.min(2048, body.vertices), height = Math.ceil(body.vertices / width), data = new Float32Array(width * height * 4)
       data.set(body.data)
       f = {fit: texture(data, width, height, T.RGBAFormat, T.FloatType, 'RGBA32F'), body}

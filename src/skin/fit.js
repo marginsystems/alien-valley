@@ -94,6 +94,41 @@ function horns(mesh, along, start, near) {
   return tip
 }
 
+// 1 at the toes, 0 where the leg meets the body: the way over the skin to the nearest toe.
+function limbs(mesh, length, start, near) {
+  const {count, position: P, tone} = mesh, far = new Float32Array(count).fill(Infinity), heap = [], limb = new Float32Array(count)
+  const push = (i, d) => { let k = heap.length; heap.push(i); far[i] = d; while (k > 0) { const up = k - 1 >> 1; if (far[heap[up]] <= d) break; heap[k] = heap[up]; k = up } heap[k] = i }
+  for (let i = 0; i < count; i++) if (tone[i * 4 + 3] < .04) push(i, 0)
+  while (heap.length) {
+    const i = heap[0], last = heap.pop(), d = far[i], n = heap.length
+    if (n) { let k = 0; for (;;) { let c = k * 2 + 1; if (c >= n) break; if (c + 1 < n && far[heap[c + 1]] < far[heap[c]]) c++; if (far[heap[c]] >= far[last]) break; heap[k] = heap[c]; k = c } heap[k] = last }
+    if (limb[i] || d > length) continue
+    limb[i] = 1 - d / length + 1e-6
+    for (let e = start[i]; e < start[i + 1]; e++) { const j = near[e], l = d + Math.hypot(P[i * 3] - P[j * 3], P[i * 3 + 1] - P[j * 3 + 1], P[i * 3 + 2] - P[j * 3 + 2]); if (l < far[j] - 1e-7) push(j, l) }
+  }
+  return limb
+}
+
+// Skin is loose around a joint, not only in it: the creases, evened out over the flesh around them.
+function loosen(mesh) {
+  const {count, position: P, tone, horn} = mesh, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity]
+  for (let i = 0; i < count * 3; i++) { low[i % 3] = Math.min(low[i % 3], P[i]); high[i % 3] = Math.max(high[i % 3], P[i]) }
+  const cell = Math.max(1e-4, (high[1] - low[1]) * .028), X = Math.ceil((high[0] - low[0]) / cell) + 3, Y = Math.ceil((high[1] - low[1]) / cell) + 3, Z = Math.ceil((high[2] - low[2]) / cell) + 3
+  let sum = new Float32Array(X * Y * Z), many = new Float32Array(X * Y * Z)
+  const at = i => [0, 1, 2].map(m => (P[i * 3 + m] - low[m]) / cell + 1)
+  for (let i = 0; i < count; i++) if (horn[i] < .5) { const [x, y, z] = at(i).map(Math.round), c = x + X * (y + Y * z); sum[c] += tone[i * 4 + 2]; many[c]++ }
+  // Every cell counts once, however fine the mesh is there.
+  for (let c = 0; c < sum.length; c++) if (many[c]) { sum[c] /= many[c]; many[c] = 1 }
+  for (let pass = 0; pass < 3; pass++) for (const step of [1, X, X * Y]) for (const [name, a] of [['sum', sum], ['many', many]]) { const b = a.slice(); for (let c = step; c < a.length - step; c++) b[c] = (a[c - step] + a[c] * 2 + a[c + step]) * .25; name === 'sum' ? sum = b : many = b }
+  const loose = new Float32Array(count)
+  for (let i = 0; i < count; i++) {
+    const p = at(i), o = p.map(Math.floor), f = p.map((v, m) => v - o[m]); let s = 0, n = 0
+    for (let k = 0; k < 8; k++) { const w = (k & 1 ? f[0] : 1 - f[0]) * (k & 2 ? f[1] : 1 - f[1]) * (k & 4 ? f[2] : 1 - f[2]), c = o[0] + (k & 1) + X * (o[1] + (k >> 1 & 1) + Y * (o[2] + (k >> 2))); s += w * sum[c]; n += w * many[c] }
+    loose[i] = n > 1e-6 ? Math.min(1, s / n) : 0
+  }
+  return loose
+}
+
 // How big a scale is here, as a multiple of `plan.skin.grain`, and what it looks like.
 export function scaleKind(back, leg, crease, wet, face, style) {
   const belly = 1 - smooth(.1, .34, back), foot = 1 - smooth(.05, .7, leg), joint = smooth(.25, .8, crease)
@@ -110,7 +145,7 @@ export function scaleKind(back, leg, crease, wet, face, style) {
 // For a worker: everything `createSkin` would work out in the first frame. The result may be posted, its big
 // arrays are listed in `buffers`.
 export function layOut(plan, body) {
-  const laid = fitBody(body, {...plan.skin, face: plan.head?.length}), s = laid.scales
+  const laid = fitBody(body, {...plan.skin, face: plan.head?.length, leg: plan.leg}), s = laid.scales
   laid.buffers = [laid.data, s?.spots, s?.lists, s?.shift].filter(Boolean).map(a => a.buffer)
   if (s) delete s.size
   return laid
@@ -150,9 +185,11 @@ export function fitBody({position, normal, index, tone, part, grain}, skin, {sca
     for (let i = 0; i < count; i++) if (piece[i] === main && mesh.horn[i] < .5) face[i] = 1 - smooth(.35, 1.15, (s[i] - nose) / skin.face)
   }
 
-  const laid = scales ? placeScales(mesh, skin, most) : null
+  const limb = skin.leg ? limbs(mesh, skin.leg, start, near) : null
+
+  const laid = scales ? placeScales(mesh, skin, most) : null, loose = laid ? null : loosen(mesh)
   const data = new Float32Array(vertices * 4)
-  for (let v = 0; v < vertices; v++) { const i = w.to[v]; data[v * 4] = s[i]; data[v * 4 + 1] = tip[i]; data[v * 4 + 2] = laid ? laid.size[i] : skin.grain; data[v * 4 + 3] = face[i] }
+  for (let v = 0; v < vertices; v++) { const i = w.to[v]; data[v * 4] = s[i]; data[v * 4 + 1] = mesh.horn[i] < .5 && limb ? limb[i] : tip[i]; data[v * 4 + 2] = laid ? laid.size[i] : loose[i]; data[v * 4 + 3] = face[i] }
   return {vertices, data, scales: laid}
 }
 

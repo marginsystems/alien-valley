@@ -62,3 +62,15 @@ test('a layout made in a worker is the layout made on the page', () => {
   const made = structuredClone(layOut({skin}, body))
   assert.equal(made.vertices, fit.vertices); assert.deepEqual(made.scales.spots, laid.spots); assert.ok(made.buffers.length === 4 && made.buffers.every(b => b instanceof ArrayBuffer))
 })
+
+test('legs count from the hip to the toes, and the skin is loose around a joint', () => {
+  const made = fitBody(body, {...skin, kind: 'hide', leg: 1}, {scales: false}), at = (i, k) => made.data[i * 4 + k], tone = i => body.tone[i * 4 + 2]
+  let toe = 0, toes = 0, trunk = 0, trunks = 0, joint = 0, joints = 0, open = 0, opens = 0
+  for (let i = 0; i < made.vertices; i++) {
+    if (body.part[i * 4] > .3) continue; const y = body.position[i * 3 + 1]
+    if (y < .05) { toe += at(i, 1); toes++ } if (y > 1.35 && Math.abs(body.position[i * 3]) < .1) { trunk += at(i, 1); trunks++ }
+    if (tone(i) > .6) { joint += at(i, 2); joints++ } else if (tone(i) < .02) { open += at(i, 2); opens++ }
+  }
+  assert.ok(toe / toes > .85 && trunk / trunks < .05, `toes ${toe / toes}, trunk ${trunk / trunks}`)
+  assert.ok(joint / joints > .3 && open / opens < joint / joints * .5, `joints ${joint / joints}, open skin ${open / opens}`)
+})
