@@ -23,9 +23,10 @@ mergestorm run --size full --wait 1800 --fetch 'public/pod/**' -- "sh tools/pod/
 mergestorm run --size full --wait 1800 --fetch 'public/pod/**' -- "sh tools/pod/bake.sh 200 tool"   # scanner and glove
 ```
 
-**In a storm** a bulb, a tag and two straps swing as pendulums, dust falls from the joints (`loose.js`), and the lamps shine
+**In a storm** two bulbs, a tag and two straps swing as pendulums, dust falls from the joints (`loose.js`), and the lamps shine
 through the dust (`beacon.js`). That is drawn after `scene.onAfterRender`, on top of what the storm has laid over the picture.
 
 **Looking at it.** `npx vite`, then `/tools/pod/index.html` (W A S D, drag, E door, R raise, T storm). Stills of the places
 in `tools/pod/views.js`: `mergestorm run --fetch 'shots/**' -- "sh tools/pod/setup.sh && node tools/pod/shots.mjs door stand gale"`.
 Frame times on a real card: `mergestorm run --size nvidia -- "node tools/pod/shots.mjs time=1 w=1920 h=1080 raised turn"`.
+In the real game: `tools/pod/game.mjs` lets the bot play and draws scan, way home, storm and after at 1720x967, 390x844 and 844x390.
