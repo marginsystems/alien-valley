@@ -58,7 +58,7 @@ const MAKE = {
   shell(p, seed) { const c = p.skin, base = rgb(c.base), mark = rgb(c.mark), back = rgb(c.back); return {name: 'Shed shell', geometry: dome({seed, wide: .30, long: .26, high: .078, ribs: .0045, knobs: .10, tone: (t, a) => mix(mix(back, base, step(.1, .8, t)), mark, .75 * step(.38, .62, .5 + .5 * Math.sin(a * 7 + Math.sin(t * 9) * 1.2)) * step(.25, .6, t))})} },
   scale(p, seed) { const c = p.skin, base = rgb(c.base), back = rgb(c.back); return {name: 'Loose scale', geometry: dome({seed, wide: .17, long: .24, high: .032, keel: .02, ribs: .0025, tone: (t, a) => mix(mix(back, base, step(.2, .9, t)), BONE, .25 * step(.8, 1, t))})} }
 }
-// What a kind may leave behind, best first; no more than two of the same in a valley.
+// What a kind may leave behind, best first. As long as there is a choice, no two kinds of a valley leave the same.
 export function relicOf(plan, used = new Map()) {
   const x = plan.extras, list = []
   if (plan.stance === 'arch') list.push('shell'); if (plan.stance === 'sprawl') list.push('scale'); if (plan.pairs === 1) list.push('egg')
