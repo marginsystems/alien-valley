@@ -31,6 +31,7 @@ export function createDoor(open = false) {
     get angle() { return Math.max(0, x * DOOR.angle + sag * Math.min(1, x * 12)) },
     get busy() { return x !== want || Math.abs(sag) + Math.abs(sagging) > 1e-4 },
     ask(on) { const w = on ? 1 : 0; if (w === want) return; want = w; events.push({name: w ? 'open' : 'close'}) },
+    slam() { if (x > 0 || want) events.push({name: 'shut'}); x = v = want = sag = sagging = last = 0 },
     update(dt) { rest += Math.min(.25, dt); while (rest >= STEP) { rest -= STEP; step() } }
   }
 }

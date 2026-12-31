@@ -6,6 +6,8 @@ Everything here is CC0 or made in code.
 | --- | --- | --- |
 | Syferfontein 18d Clear (Pure Sky), 1k | `tools/skin/sky.hdr`, only on the skin bench | [Poly Haven](https://polyhaven.com/a/syferfontein_18d_clear_puresky), CC0, Greg Zaal and Jarod Guest |
 | Skin, scales, warts, horn and eyes | `src/skin/` | made in code, no pictures |
+| Landing pod: shape, paint, words, dials, map, baked light | `src/pod/`, `public/pod/light.*` | made in code (`tools/pod/bake.mjs`), no pictures |
+| Scanner, glove and sleeve | `src/tool/`, `public/pod/scanner.*`, `public/pod/glove.bin` | made in code (`tools/pod/glove.mjs`), no pictures, no body model |
 
 ## World
 
