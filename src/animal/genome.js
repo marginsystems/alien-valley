@@ -54,7 +54,7 @@ export function grow(seed, wish = {}) {
   const stout = column ? 1 : clamp(r.bell(.1, 1) + big * .3 - (form === 'runner' ? .35 : 0), 0, 1)
 
   // Legs. `bone` is thigh, shin, foot bone. Heavy animals keep them straight, runners stand on long foot bones.
-  const spread = column ? .965 : upright ? lerp(form === 'strider' ? 1.2 : 1.15, 1.09, stout) : side ? 1.98 : 2.42
+  const spread = column ? .935 : upright ? lerp(form === 'strider' ? 1.2 : 1.15, 1.09, stout) : side ? 1.98 : 2.42
   const reach = H * spread
   const share = column ? [.48, .41, .11] : upright ? (form === 'strider' ? [.31, .38, .31] : [lerp(.34, .4, stout), .36, lerp(.3, .24, stout)]) : side ? [.42, .4, .18] : [.36, .38, .26]
   const footLength = H * (column ? .13 : upright ? lerp(.1, .14, stout) : side ? .3 : .06)
@@ -150,6 +150,6 @@ export function grow(seed, wish = {}) {
     neck: {length: neckLength, rise: neckRise, thick: depth * (longNeck ? .3 : .4) * (arch ? .8 : 1), n: longNeck ? 6 : 4},
     head: headShape, tail: {length: tailLength, thick: tailThick, heavy: heavyTail, n: tailLength > 0 ? (side || heavyTail ? 9 : 6) : 0, lift: side ? -.12 : heavyTail ? r.range(-.12, .1) : r.range(-1.1, -.4)},
     skin, extras, mass: Math.round(mass), agile, reachHead,
-    walk: speed(column ? .11 : side ? .16 : arch ? .16 : .2), trot: speed(column ? .3 : side || arch ? .6 : .95), top: speed(topFroude)
+    walk: speed(column ? .07 : side ? .16 : arch ? .16 : .2), trot: speed(column ? .3 : side || arch ? .6 : .95), top: speed(topFroude)
   }
 }

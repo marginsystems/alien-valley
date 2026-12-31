@@ -164,8 +164,8 @@ export class Walker {
     const r = this.span / 2 + this.girdles[0].footOut, foot = Math.max(this.v, Math.abs(this.w) * r * .8), froude = foot * foot / (G * h)
     if (plan.agile) { if (froude > 2.7) this.gallop = 1; else if (froude < 1.9) this.gallop = 0 }
     let stride = h * Math.max(.55, 2.3 * Math.pow(froude, .3))
-    const room = plan.pairs > 2 && plan.stance !== 'column' ? Math.min(1.1 * h, plan.gap * (plan.stance === 'arch' ? 1.7 : .92)) : (plan.stance === 'column' ? .6 : 1.12) * h
-    const least = plan.pairs === 1 ? .36 : plan.pairs === 2 ? (this.gallop ? .27 : plan.stance === 'column' ? .56 : .36) : plan.pairs === 3 ? .42 : .46
+    const room = plan.pairs > 2 && plan.stance !== 'column' ? Math.min(1.1 * h, plan.gap * (plan.stance === 'arch' ? 1.7 : .92)) : (plan.stance === 'column' ? .46 : 1.12) * h
+    const least = plan.pairs === 1 ? .36 : plan.pairs === 2 ? (this.gallop ? .27 : plan.stance === 'column' ? .64 : .36) : plan.stance === 'column' ? .64 : plan.pairs === 3 ? .42 : .46
     stride = Math.min(stride, room / least)
     let duty = clamp(.53 * Math.pow(Math.max(froude, .01), -.14), least, .8)
     duty = Math.max(least, Math.min(duty, room / stride))
@@ -277,8 +277,8 @@ export class Walker {
     // Legs swing wide at speed, so the trunk rides a little lower.
     const half = this.travel / 2 * this.moving, w0 = 1.9 / T
     for (const g of this.girdles) {
-      const l = this.legs[this.girdles.indexOf(g) * 2], out = g.footOut - g.hipOut, long = l.reach * (plan.stance === 'column' ? .985 : .955)
-      const ride = Math.min(g.ride, Math.sqrt(Math.max(.2 * H * H, long * long - half * half - out * out)) + g.hipDrop) - (this.moving * .015 * H)
+      const pad = plan.stance === 'column' ? g.sole : 0, l = this.legs[this.girdles.indexOf(g) * 2], out = g.footOut - g.hipOut, long = l.reach * (plan.stance === 'column' ? .985 : .955)
+      const ride = Math.min(g.ride, Math.sqrt(Math.max(.2 * H * H, long * long - half * half - out * out)) + g.hipDrop + pad) - (this.moving * (pad ? .004 : .015) * H)
       const push = lerp(1, g.sum / (2 * this.duty), this.moving)
       g.load = push
       g.bias = (g.bias ?? 0) + (push - 1 - (g.bias ?? 0)) * Math.min(1, dt / (2.2 * T))
@@ -287,7 +287,7 @@ export class Walker {
       // Bend for a low landing before it comes.
       for (const side of [0, 1]) {
         const leg = this.legs[this.girdles.indexOf(g) * 2 + side]; if (leg.stands || leg.u < .15) continue
-        const top = leg.to.y + Math.sqrt(Math.max(.05, (.96 * leg.reach) ** 2 - half * half - out * out)) + g.hipDrop
+        const top = leg.to.y + Math.sqrt(Math.max(.05, (.96 * leg.reach) ** 2 - half * half - out * out)) + g.hipDrop + pad
         if (top < target) target = lerp(target, top, smooth(.15, .8, leg.u))
       }
       const off = (g.y - target) / (.1 * H)
@@ -297,7 +297,7 @@ export class Walker {
       // A leg is only so long.
       for (const side of [0, 1]) {
         const leg = this.legs[this.girdles.indexOf(g) * 2 + side]; if (!leg.stands) continue
-        const flat = Math.hypot(leg.foot.x - leg.hip.x, leg.foot.z - leg.hip.z), top = leg.foot.y + Math.sqrt(Math.max(0, (.985 * leg.reach) ** 2 - flat * flat)) + g.hipDrop
+        const flat = Math.hypot(leg.foot.x - leg.hip.x, leg.foot.z - leg.hip.z), top = leg.foot.y + Math.sqrt(Math.max(0, (.985 * leg.reach) ** 2 - flat * flat)) + g.hipDrop + pad
         const over = g.y - top
         if (over > 0) { g.y -= Math.min(over * Math.min(1, dt * 9 / T), 1.1 * Math.sqrt(G * H) * dt); if (g.vy > 0) g.vy *= 1 - Math.min(1, dt * 8 / T) }
       }

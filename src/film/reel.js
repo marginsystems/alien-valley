@@ -3,6 +3,7 @@
 import {Vector3} from 'three'
 import {lerp, smooth, clamp} from '../animal/random.js'
 import {towards, clear} from '../animal/pilot.js'
+import {heard} from '../sound.js'
 import {list as shots} from './shots.js'
 
 const STEP = 1 / 60
@@ -11,16 +12,16 @@ const STEP = 1 / 60
 export class Reel {
   constructor(film) { this.film = film; this.at = new Vector3(); this.names = Object.keys(shots) }
   async open(name) {
-    const {film} = this, shot = this.shot = typeof name === 'string' ? shots[name] : name; film.clear(); this.t = 0; this.cast = []
+    const {film} = this; this.eye = false; const shot = this.shot = typeof name === 'string' ? shots[name] : name; film.clear(); film.world.clear?.(); this.t = 0; this.cast = []; this.heard = []
     for (const c of shot.cast) {
       const g = await film.nursery.grow(c.seed, c.form ? {form: c.form, ...c.wish} : {}), plan = g.plan, warm = c.warm ?? (plan.giant ? 6 : 4), pace = p => typeof p === 'number' ? p : plan[p] ?? 0
       const act = (c.act ?? [[0, c.pace ?? 'walk']]).map(([t, p, turn]) => [t, pace(p), turn]), v0 = act[0][1], way = c.heading ?? 0
       // Starts further back, so that it is in stride when the shot begins.
       const x = c.x - Math.sin(way) * v0 * warm * (c.back ?? .92), z = c.z - Math.cos(way) * v0 * warm * (c.back ?? .92), a = film.put(g, {x, z, heading: way})
-      a.act = act; a.way = way; a.line = c; this.cast.push(a)
+      a.act = act; a.way = way; a.line = c; this.cast.push(a); a.onStep = (a, e) => { if (this.eye) this.heard.push({t: this.t, ...heard(a, e, film.camera, film.camera.position)}) }
       for (let t = 0; t < warm; t += STEP) this.drive(a, -warm + t, STEP)
     }
-    film.focusOn(this.cast[shot.star ?? 0]); this.eye = null; this.move(0); return {secs: shot.secs, cast: this.cast.map(a => a.plan.name)}
+    film.focusOn(this.cast[shot.star ?? 0]); this.up = this.low = undefined; this.move(0); this.eye = true; return {secs: shot.secs, cast: this.cast.map(a => a.plan.name)}
   }
   drive(a, t, dt) {
     const w = a.walker, {act} = a; let k = 0; while (k < act.length - 1 && t >= act[k + 1][0]) k++

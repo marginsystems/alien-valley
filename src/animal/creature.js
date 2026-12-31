@@ -22,7 +22,7 @@ export class Creature {
   }
   update(dt, world) {
     this.walker.update(dt)
-    for (const e of this.walker.events) world.step(e); this.walker.events.length = 0
+    for (const e of this.walker.events) { world.step(e); this.onStep?.(this, e) } this.walker.events.length = 0
     this.follow(dt)
   }
   follow(dt) {

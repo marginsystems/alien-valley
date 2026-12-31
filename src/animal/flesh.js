@@ -71,10 +71,10 @@ export function sculpt(plan, walker, rig) {
         cone(knee, ankle, S * 1.02, B * .98, .5, o)                                                       // forearm
         cone(off(mix(knee, ankle, .06), 0, 0, S * .3), off(mix(knee, ankle, .5), 0, 0, B * .25), S * .82, B * .74, .7, o)
         cone(at(hip.x * .25, hip.y - D * .1, hip.z + T * .8), off(hip, -hip.x * .1, -T * .4, T * .5), T * 1.05, T * 1.0, .8, o) // breast
-        egg(ankle, B * 1.18, B * 1.25, B * 1.2, .5, o)                                                    // wrist
+        if (!column) egg(ankle, B * 1.18, B * 1.25, B * 1.2, .5, o)                                                    // wrist
       }
-      cone(ankle, off(ball, 0, 0, -B * .1), B * (column ? 1.0 : .94), B * (column ? 1.0 : .9), .5, o)
-      egg(off(ball, 0, g.sole * .1, 0), B * 1.1, B * 1.0, B * 1.12, .5, o)
+      cone(ankle, off(ball, 0, 0, -B * .1), B * (column ? .9 : .94), B * (column ? .86 : .9), column ? .15 : .5, o)
+      if (!column) egg(off(ball, 0, g.sole * .1, 0), B * 1.1, B * 1.0, B * 1.12, .5, o)
     } else if (sprawl) {
       const root = at(hip.x * .45, hip.y + T * .1, hip.z)
       cone(root, hip, T * 1.35, T * 1.25, .8, o); cone(hip, knee, T * 1.2, S * 1.0, .6, o)
@@ -98,7 +98,7 @@ export function sculpt(plan, walker, rig) {
     } else if (column) {
       // A pad under a pillar, and a row of nails round its front.
       const R = B * 1.04, cx = ball.x + fwd.x * R * .12, cz = ball.z + fwd.z * R * .12
-      cone(at(cx, g.sole * 1.5, cz), at(cx + fwd.x * R * .06, R * .78, cz + fwd.z * R * .06), R * .98, R * 1.03, .5, {...toe, floor: true})
+      cone(at(cx, g.sole * 1.6, cz), at(cx + fwd.x * R * .06, R * .8, cz + fwd.z * R * .06), R * .84, R * .98, .15, {...toe, floor: true})
       for (let i = 0; i < g.toes; i++) { const q = (i - (g.toes - 1) / 2) * .5, d = fwd.clone().multiplyScalar(Math.cos(q)).addScaledVector(out, Math.sin(q)), w = R * (g.toes > 4 ? .19 : .23); egg(at(cx + fwd.x * R * .06 + d.x * R * 1.0, R * .34, cz + fwd.z * R * .06 + d.z * R * 1.0), w, R * .3, w, .1, {...toe, horn: true}) }
     } else {
       const n = g.toes, wide = sprawl ? .62 : n === 2 ? .3 : .42, thin = g.sole * (n > 3 ? .8 : .95)

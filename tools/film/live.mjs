@@ -16,7 +16,7 @@ async function press(key, name) {
   const worst = await page.evaluate(() => times.slice().sort((a, b) => b - a).slice(0, 5).map(x => Math.round(x)))
   console.log(name, 'there after', grown, 'ms,', await state(), 'slowest frames', worst.join(' '))
 }
-await press('Space', 'new'); await press('8', 'eight'); await press('g', 'giant'); await press('2', 'two')
+await press('Space', 'new'); await press('8', 'eight'); await press('g', 'giant'); await wait(9000); await press('2', 'two'); await press('6', 'six')
 for (const [name, keys, ms] of [['walk', ['w'], 2500], ['run', ['Shift'], 3000], ['turn', ['Shift', 'a'], 2500], ['stop', ['s'], 2500]]) { for (const k of keys) await page.keyboard.down(k); await wait(ms); await shot(name); console.log(name, await state()); for (const k of keys) await page.keyboard.up(k) }
 await page.mouse.move(width / 2, height / 2); await page.mouse.down(); await page.mouse.move(width / 2 + 260, height / 2 + 60, {steps: 12}); await wait(400); await shot('dragged'); await page.mouse.up()
 await page.keyboard.press('h'); await wait(700); await shot('hidden')
