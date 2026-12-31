@@ -163,7 +163,8 @@ export function sculpt(plan, walker, rig) {
   if (x.horns === 'brow') { const a = P(hb * .3, hs * .2, .36), b = P(hb * .42, hs * .52, .37); sleeve(a, mix(a, b, .5), .07, .052) }
   if (x.horns === 'nose') { const a = P(0, .02, .74), b = P(0, .12 + hl * .3, .77); sleeve(a, mix(a, b, .62), .1, .078) }
   if (x.ears) { const e = x.ears, a = P(hb * .26, hs * .2, .1), b = P(hb * .4, hs * .31, .1); sleeve(a, b, e * .22, e * .115, 1.2) }
-  if (x.ridge === 'knobs') { const zs = z0 + D * .2, n = Math.round(clamp((z1 - zs) / (D * .16), 6, 18)); for (let i = 0; i < n; i++) for (const row of [0, 1, 2]) { const z = lerp(zs, z1 - D * .1, (i + (row & 1) * .5) / n), a = [.0, .55, 1.0][row], k = clamp(Math.round((z - z0) / (z1 - z0) * 96), 0, 96); let s = 0; while (s < spine.length - 2 && z > spine[s + 1].z) s++; const cy = lerp(spine[s].y, spine[s + 1].y, (z - spine[s].z) / (spine[s + 1].z - spine[s].z)), m = D * lerp(.05, .035, row / 2) * r.range(.8, 1.2); void k; egg(at(Math.sin(a) * W * .82, cy + Math.cos(a) * D * .255, z), m, m * .8, m * 1.35, .35, {knob: true}) } }
+  // On two legs the body is thin behind the hips: there the knobs follow it down.
+  if (x.ridge === 'knobs') { const zs = z0 + D * .2, n = Math.round(clamp((z1 - zs) / (D * .16), 6, 18)); for (let i = 0; i < n; i++) for (const row of [0, 1, 2]) { const z = lerp(zs, z1 - D * .1, (i + (row & 1) * .5) / n), a = [.0, .55, 1.0][row], k = clamp(Math.round((z - z0) / (z1 - z0) * N), 0, N) * 4, slim = plan.pairs === 1 && i > n * .5; let s = 0; while (s < spine.length - 2 && z > spine[s + 1].z) s++; const cy = lerp(spine[s].y, spine[s + 1].y, (z - spine[s].z) / (spine[s + 1].z - spine[s].z)), m = D * lerp(.05, .035, row / 2) * r.range(.8, 1.2); egg(at(Math.sin(a) * (slim ? Math.min(W * .82, table[k + 3] * .82) : W * .82), cy + Math.cos(a) * (slim ? Math.min(D * .255, table[k + 1]) : D * .255), z), m, m * .8, m * 1.35, .35, {knob: true}) } }
 
   // ---- tail ----
   const tail = walker.tail
