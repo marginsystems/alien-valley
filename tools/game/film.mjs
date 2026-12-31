@@ -15,7 +15,7 @@ for (const [i, wish] of list.split(' ').entries()) {
   })
   await page.addScriptTag({content: readFileSync(new URL('./takes.js', import.meta.url), 'utf8')}); const secs = await page.evaluate(n => film.open(n), name), t1 = Date.now()
   const {pcm, top} = await page.evaluate(([f, only]) => film.roll(f, only), [+fps, only]); writeFileSync(`${dir}/sound.pcm`, Buffer.from(pcm, 'base64'))
-  if (ffmpeg) { const e = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', '-framerate', fps, '-i', `${dir}/%04d.jpg`, '-f', 's16le', '-ar', '48000', '-ac', '2', '-i', `${dir}/sound.pcm`, '-c:a', 'aac', '-b:a', '192k', '-shortest', '-c:v', 'libx264', '-crf', '15', '-preset', 'medium', '-pix_fmt', 'yuv420p', `${out}/${name}.mp4`], {encoding: 'utf8'}); if (e.status) console.log('ffmpeg:', e.stderr) }
+  if (ffmpeg) { const e = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', '-framerate', fps, '-i', `${dir}/%04d.jpg`, '-f', 's16le', '-ar', '48000', '-ac', '2', '-i', `${dir}/sound.pcm`, '-c:a', 'aac', '-b:a', '192k', '-shortest', '-c:v', 'libx264', '-crf', '15', '-preset', 'medium', '-pix_fmt', 'yuv420p', `${out}/${name}.mp4`], {encoding: 'utf8'}); if (e.status !== 0) { console.log('ffmpeg:', e.stderr || e.error); process.exitCode = 1 } }
   console.log(name, secs, 's, scene', t1 - t0, 'ms, per picture', Math.round((Date.now() - t1) / drawn), 'ms, loudest', top.toFixed(3), 'errors', errors.length); await close()
 }
-process.exit(0)
+process.exit(process.exitCode ?? 0)
