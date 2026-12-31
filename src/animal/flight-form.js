@@ -3,16 +3,31 @@
 import {Vector3} from 'three'
 import {seeded, smooth, lerp} from './random.js'
 
+// The same flock in one valley, a different plumage across the divide.
+const plumage = [
+  ['#13647a', '#0f3043', '#f0d19b', '#ce591e', '#c98926'],
+  ['#b24a1a', '#552518', '#e9c99b', '#158a89', '#d69231'],
+  ['#667322', '#22331f', '#f1d8a3', '#df8017', '#b54915'],
+  ['#223951', '#131b28', '#e6d6b4', '#c63216', '#f0b749']
+]
+
+// A dark wrist and a matching band across the flight feathers interrupt
+// the pale lining. Use the lower surface only, leaving the mantle intact.
+function lining(c, dark) {
+  return .5 + .4 * c + .73 * dark * smooth(.17, .85, -c)
+}
+
 export function makeFlier(seed) {
   const r = seeded(seed), span = r.range(1.83, 1.98), sweep = r.range(.22, .34)
   const crest = r.range(.09, .15), stream = r.range(.85, 1.14)
+  const [base, back, belly, display, eye] = plumage[(seed - 1) & 3]
   const plan = {
     // The veil uses walk and top as its two speed thresholds.
-    seed, form: 'flier', name: 'Seyra', height: .4, walk: 8, top: 14, head: {length: .33, broad: .55},
-    skin: {kind: 'smooth', base: '#146c75', back: '#102e43', belly: '#e4c895',
-      mark: '#101c23', horn: '#32241a', display: '#c95a1d', eye: '#d99630',
+    seed, form: 'flier', name: 'Seyra', height: .4, walk: 8, top: 14, head: {length: .33, broad: .55, beak: true},
+    skin: {kind: 'scales', surface: 'feathers', base, back, belly, display, eye,
+      mark: '#101c23', horn: '#302018',
       pattern: 'stripes', motif: 'rings', patternScale: r.range(.24, .33),
-      contrast: .9, grain: .007, dust: .04, seed: r.int(1, 1e6)}
+      contrast: .9, grain: .034, dust: .016, seed: r.int(1, 1e6)}
   }
   const points = [], grain = [], tone = [], part = [], bone = [], weight = [], index = [], eyes = []
   // s is the wing side, or zero on the body. The arm carries the wrist.
@@ -79,9 +94,25 @@ export function makeFlier(seed) {
       const width = (.411 - .162 * t) * smooth(0, .083, t) ** .5 * (1 - smooth(.78, 1, t)) ** .5
       const z = -.052 + .092 * g - sweep * t * t - width * (q - .041 * edge * (1 - rib))
       const y = .058 * g - .042 * t + width * (.105 * c * c + .21 * (1 - .56 * t) * (1 - .63 * q) * c)
-      return [s * (.018 + 1.54 * t), y, z, .5 + .38 * c, .11 + edge * (.54 - .24 * rib),
+      const wrist = smooth(.43, .52, t + q * .058) * (1 - smooth(.6, .72, t + q * .058))
+      return [s * (.018 + 1.54 * t), y, z, lining(c, wrist), .11 + edge * (.54 - .24 * rib),
         0, 0, .7 + .3 * smooth(.06, .2, t)]
     })
+    // Secondaries emerge from inside the arm. Each has a convex upper
+    // surface, and the neighbouring quill covers its leading side.
+    for (let i = 0; i < 7; i++) {
+      const x0 = .19 + i * .127, u = (x0 - .018) / 1.54
+      const arch = Math.sin(u * Math.PI) ** .64, chord = .411 - .162 * u
+      const z0 = -.052 + .092 * arch - sweep * u * u - .41 * chord
+      const y0 = .058 * arch - .042 * u + .087 * chord
+      const length = .358 + .062 * Math.sin(i * .51) + .057 * u
+      loft(10, 8, s, (t, g, c, h) => {
+        const width = .102 * g * (1 + .27 * t), x = x0 + (.09 + .16 * u) * t
+        return [s * x - h * width, y0 - .071 * t + .036 * t * t + .018 * g * c + s * .011 * g * h,
+          z0 - length * t - s * .045 * h * g, lining(c, smooth(.59, .73, t) * (1 - smooth(.76, .94, t))), .09 + .32 * smooth(.69, 1, t)]
+      })
+    }
+
     // Slotted primaries and a pair of spoon-tipped streamers.
     for (let i = 0; i < 5; i++) {
       const f = i / 4, root = 1.16 - .19 * f, u = (root - .018) / 1.54, q = lerp(-.62, .68, f)
@@ -92,7 +123,7 @@ export function makeFlier(seed) {
         const x = lerp(root, span - .49 * f * f, t)
         const z = lerp(z0, -.19 - .58 * f - (sweep - .28), t ** 1.36)
         return [s * x, y0 + (.105 - .061 * f) * t * t + .018 * g * c,
-          z - s * .096 * g * h, .49 + .37 * c, .19 + .54 * smooth(.58, .9, t), .24 * t]
+          z - s * .096 * g * h, lining(c, smooth(.43, .59, t) * (1 - smooth(.65, .8, t))), .19 + .54 * smooth(.58, .9, t), .24 * t]
       })
     }
     loft(22, 14, 0, (t, g, c, h) => {
@@ -112,5 +143,11 @@ export function makeFlier(seed) {
   const body = {position, normal, grain: Float32Array.from(grain), tone: Float32Array.from(tone),
     part: Float32Array.from(part), bone: Uint8Array.from(bone), weight: Float32Array.from(weight),
     index: Uint32Array.from(index)}
-  return {plan, body, eyes}
+  const e = eyes[0], l = plan.head.length
+  const face = {
+    frame: [.06, .32, 1, 0],
+    orbits: [[e.x / l, (e.y - .06) / l, (e.z - .32) / l, e.radius / l]],
+    nose: [0, 0, 1]
+  }
+  return {plan, body, eyes, face}
 }

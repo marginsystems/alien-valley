@@ -3,11 +3,14 @@
 import * as T from 'three'
 import {seeded, smooth} from './random.js'
 import {createSkin} from '../skin/index.js'
+import {growShared} from './shared.js'
 
 const tau = 2 * Math.PI
 export function flightPath(seed, ground) {
-  const r = seeded(seed ^ 0x440bb1), start = r.range(0, tau), sign = r.chance(.5) ? 1 : -1
-  const radius = Math.min(52, .56 * ground.half), speed = r.range(9.6, 11.2), rate = sign * speed / radius
+  const r = seeded(seed ^ 0x440bb1), sign = r.chance(.5) ? 1 : -1
+  const radius = Math.min(57, .56 * ground.half), speed = r.range(9.6, 11.2), rate = sign * speed / radius
+  // A first crossing in front of the open pod, then one circuit every half minute.
+  const offsetZ = .32 * radius, start = r.range(.61, .74) - rate * r.range(4.6, 5.6)
   const phases = Array.from({length: 5}, () => r.range(0, tau))
   // Clear the highest outcrop on the entire circuit. Avoid following every
   // bump of the terrain. Include outer wings when measuring the corridor.
@@ -15,7 +18,7 @@ export function flightPath(seed, ground) {
   for (let i = 0; i < 360; i++) {
     const a = i * tau / 360
     for (let offset = -12; offset <= 12; offset += 1.5) {
-      floor = Math.max(floor, ground.height((radius + offset) * Math.sin(a), (.78 * radius + offset) * Math.cos(a)))
+      floor = Math.max(floor, ground.height((radius + offset) * Math.sin(a), offsetZ + (.78 * radius + offset) * Math.cos(a)))
     }
   }
 
@@ -36,28 +39,22 @@ export function flightPath(seed, ground) {
     const turn = pace * (dz * ddx - dx * ddz) / (length * length)
     const lift = .5 + .5 * Math.sin(3 * a + .8), effort = smooth(.24, .78, lift)
     const beat = t * (10.4 + .08 * phase) + phase
-    out.set(rx * sa, floor + 8.5 + 2.7 * Math.sin(2 * a) + .55 * Math.sin(t + phase) - .055 * effort * Math.sin(beat), rz * ca)
+    const climb = .31 * t + phases[0]
+    out.set(rx * sa, floor + 8.8 + 2.4 * Math.sin(2 * a) + 1.51 * Math.sin(climb)
+      + .49 * Math.sin(t + phase) - .055 * effort * Math.sin(beat), offsetZ + rz * ca)
     return {
       speed: v, turn, heading: Math.atan2(dx * sign, dz * sign),
-      pitch: Math.atan2(5.4 * pace * Math.cos(2 * a) + .55 * Math.cos(t + phase), v),
+      pitch: Math.atan2(4.8 * pace * Math.cos(2 * a) + .4681 * Math.cos(climb) + .49 * Math.cos(t + phase), v),
       bank: -Math.atan2(v * turn, 9.81),
-      stroke: .1 + effort * .52 * Math.sin(beat),
+      stroke: .13 + effort * .58 * Math.sin(beat),
       wrist: -.16 + effort * (.34 * Math.sin(beat - 1.3) - .2),
+      // Fold and feather the hand during recovery. Leave the leading edge
+      // out into the air on the power stroke. Tail fans trim each bank.
+      sweep: .012 + .23 * effort * smooth(-.5, .98, Math.cos(beat)),
+      twist: .065 + .21 * effort * Math.cos(beat - .64),
       tail: .09 * Math.sin(t * 2 + phase) + .08 * effort * Math.sin(beat - 1.9)
     }
   }
-}
-
-async function grow(seed) {
-  const worker = new Worker(new URL('./flight-worker.js', import.meta.url), {type: 'module'})
-  try {
-    return await new Promise((resolve, reject) => {
-      worker.onmessage = e => resolve(e.data)
-      worker.onerror = e => reject(new Error(e.message))
-      worker.onmessageerror = () => reject(new Error('Could not read the flying animal'))
-      worker.postMessage(seed)
-    })
-  } finally { worker.terminate() }
 }
 
 function rig(mesh) {
@@ -80,8 +77,9 @@ function rig(mesh) {
   return bones
 }
 
-export async function createFlock({seed, scene, world, renderer}) {
-  const {body, plan, eyes, laid} = await grow(seed)
+export async function createFlock({seed, scene, world, renderer, signal}) {
+  const worker = new Worker(new URL('./flight-worker.js', import.meta.url), {type: 'module'})
+  const {body, plan, eyes, face, laid} = await growShared(worker, seed, signal)
   const pose = flightPath(seed, world.ground), geometry = new T.BufferGeometry()
   for (const [key, size] of Object.entries({position: 3, normal: 3, grain: 3, tone: 4, part: 4, bone: 4, weight: 4})) {
     const name = key === 'bone' ? 'skinIndex' : key === 'weight' ? 'skinWeight' : key
@@ -102,7 +100,9 @@ export async function createFlock({seed, scene, world, renderer}) {
   const animals = Array.from({length: 5}, (_, i) => {
     // Share the fit, but give every bird its own scan and movement uniforms.
     const skin = i ? createSkin({plan, renderer, light: world.light, twin: base}) : base
+    skin.face(face)
     const mesh = new T.SkinnedMesh(geometry, skin.material), bones = rig(mesh)
+    mesh.name = plan.name
     mesh.boundingSphere = new T.Sphere(new T.Vector3(), 2.6)
     mesh.receiveShadow = true
     const shade = new T.SkinnedMesh(shadow, hidden)
@@ -137,9 +137,9 @@ export async function createFlock({seed, scene, world, renderer}) {
       walker.head.dir.set(0, 0, 1).applyQuaternion(mesh.quaternion)
       walker.head.base.set(0, .06, .32).applyQuaternion(mesh.quaternion).add(mesh.position)
       bones[1].rotation.z = p.stroke
-      bones[2].rotation.z = p.wrist
+      bones[2].rotation.set(p.twist, p.sweep, p.wrist, 'ZYX')
       bones[3].rotation.z = -p.stroke
-      bones[4].rotation.z = -p.wrist
+      bones[4].rotation.set(p.twist, -p.sweep, -p.wrist, 'ZYX')
       bones[5].rotation.x = p.tail
     }
   }

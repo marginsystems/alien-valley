@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {openGround} from '../../src/world/ground.js'
 import {Vector3} from 'three'
 import {makeFlier} from '../../src/animal/flight-form.js'
 import {flightPath} from '../../src/animal/flight.js'
@@ -55,4 +57,35 @@ test('each flier faces along its path as the formation opens and closes', () => 
       assert.ok(Math.abs(Math.tan(bank) * 9.81 + speed * turn) < 1e-5)
     }
   }
+})
+
+test('five birds cross the view from the pod and clear the scanned rock tops in all four valleys', () => {
+  const file = name => readFileSync(new URL('../../public/world/' + name, import.meta.url))
+  const ground = openGround({top: file('top.bin'), info: JSON.parse(file('top.json'))})
+  const eye = new Vector3(3, ground.height(3, 32) + 1.7, 32), p = new Vector3()
+  const colours = new Set()
+  for (let seed = 1; seed <= 4; seed++) {
+    const pose = flightPath(seed, ground)
+    const {plan, eyes, face} = makeFlier(seed)
+    colours.add(plan.skin.base)
+    assert.equal(plan.skin.surface, 'feathers')
+    assert.equal(face.orbits[0][0], eyes[0].x / plan.head.length)
+    let seen = 0
+    for (let f = 0; f < 1200; f++) {
+      let inFrame = 0
+      for (let bird = 0; bird < 5; bird++) {
+        const {heading, bank} = pose(f / 24, bird, p)
+        for (let span = -2; span <= 2; span++) {
+          const wing = span * Math.cos(bank)
+          const floor = ground.height(p.x + wing * Math.cos(heading), p.z - wing * Math.sin(heading))
+          assert.ok(p.y + span * Math.sin(bank) > floor + 3)
+        }
+        p.sub(eye)
+        if (Math.abs(Math.atan2(p.x, p.z) - 1.15) < Math.PI / 4 && Math.atan2(p.y, Math.hypot(p.x, p.z)) < .515) inFrame++
+      }
+      if (inFrame === 5 && f < 240) seen++
+    }
+    assert.ok(seen > 24 * 3)
+  }
+  assert.equal(colours.size, 4)
 })

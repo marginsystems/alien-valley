@@ -3,6 +3,7 @@
 import {thrift} from '../animal/thrift.js'
 import * as T from 'three'
 import {Creature} from '../animal/creature.js'
+import {startWildlife} from '../animal/wildlife.js'
 import {seeded, clamp, lerp, smooth} from '../animal/random.js'
 import {Herd, Mind} from './herd.js'
 import {Far} from './far.js'
@@ -92,7 +93,9 @@ export class Game {
       this.queue.push(() => { if (!this.sky || this.sky.stay) return; const m = this.born(k, {x: px, z: pz, heading: Math.atan2(-x, -z)}, {young, herd: h}); if (m) { m.do = 'storm'; m.heads = 60; m.own = this.r.range(.92, 1.06); m.angle = this.r.range(0, .9); m.w.v = m.a.plan.trot; m.w.free = true } })
     })
   }
-  empty() { for (const m of this.minds) m.a.dispose(); this.minds = []; this.herds = []; this.queue = []; this.scanner.target = null; this.scanner.lit = null }
+  empty() {
+    if (this.gone) this.wildlife?.dispose()
+    for (const m of this.minds) m.a.dispose(); this.minds = []; this.herds = []; this.queue = []; this.scanner.target = null; this.scanner.lit = null }
 
   // ---- ears ----
   hear(a, e) {
@@ -104,13 +107,16 @@ export class Game {
 
   say(text, secs, once) { if (once) { if (this.told.has(once)) return; this.told.add(once) } this.hud?.tell(text, secs) }
 
-  begin() { this.state = 'play'; this.time = 0; if (this.storm.phase !== 'here') { this.shut = false; this.pod.door(true); this.net?.door(true) } this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).then(() => thrift.on || this.prepare(2)).then(() => this.world.prepareDay?.(1)).catch(() => {}) }
+  begin() {
+    if (this.renderer) this.wildlife ??= startWildlife(this)
+    this.state = 'play'; this.time = 0; if (this.storm.phase !== 'here') { this.shut = false; this.pod.door(true); this.net?.door(true) } this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).then(() => thrift.on || this.prepare(2)).then(() => this.world.prepareDay?.(1)).catch(() => {}) }
   toggleDoor() { this.shut = !this.shut; this.pod.door(!this.shut); this.tool.click?.(); this.net?.door(!this.shut) }
   doorFrom(open) { this.ajar = 0; if (this.shut === !open || this.state === 'title') return; this.shut = !open; this.pod.door(open) }
   atDoor() { const p = this.player.pos, {x, z, heading} = this.home, dx = p.x - (x + Math.sin(heading) * 1.7), dz = p.z - (z + Math.cos(heading) * 1.7); return this.inside > .5 || Math.hypot(dx, dz) < 3.2 }
 
   advance(dt, want) { if (!(dt > 1e-5)) return // a browser's first frame can have no length at all
     const {player: p, pod, storm, scanner: s, tool, you} = this; this.time += dt; const play = this.state === 'play'
+    this.wildlife?.update(dt, this.net?.room)
     if (this.fresh) { const m = this.fresh; this.fresh = null; this.keep(m) } else if (this.picked) { const f = this.picked; this.picked = null; this.show2(f) }
     // One new body a frame, so that nothing stutters.
     if (this.queue.length && (this.birth = (this.birth ?? 0) - dt) <= 0) { this.queue.shift()(); this.birth = .12 }
@@ -382,6 +388,7 @@ export class Game {
   // What the heat view has to know about.
   warmth() {
     const o = this.hot ??= {animals: [], people: [], warm: [], storm: 0, eye: null}; o.animals.length = o.people.length = o.warm.length = 0; for (const m of this.minds) o.animals.push(m.a); for (const m of this.passers) o.animals.push(m.a)
+    if (this.wildlife) o.animals.push(...this.wildlife.animals)
     if (this.net) for (const n of this.net.out) if (n.one?.group) o.people.push(n.one.group); if (this.self) o.people.push(this.self.group); for (const r of this.rides) o.warm.push(...r.warm); o.storm = this.storm.at(this.player.pos.x, this.player.pos.z); o.eye = this.player.eye; return o
   }
   // Would nobody here see something of this size come or go there?
