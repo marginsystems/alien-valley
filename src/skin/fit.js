@@ -142,10 +142,13 @@ export function scaleKind(back, leg, crease, wet, face, style) {
   }
 }
 
+// An arched leg is much longer than its hip is high, so its bones count.
+export const legLength = plan => Math.max(0, ...(plan.girdles || []).map(g => (g.bone || []).reduce((sum, b) => sum + b, 0))) || plan.leg
+
 // For a worker: everything `createSkin` would work out in the first frame. The result may be posted, its big
 // arrays are listed in `buffers`.
 export function layOut(plan, body) {
-  const laid = fitBody(body, {...plan.skin, face: plan.head?.length, leg: plan.leg}), s = laid.scales
+  const laid = fitBody(body, {...plan.skin, face: plan.head?.length, leg: legLength(plan)}), s = laid.scales
   laid.buffers = [laid.data, s?.spots, s?.lists, s?.shift].filter(Boolean).map(a => a.buffer)
   if (s) delete s.size
   return laid

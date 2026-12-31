@@ -69,8 +69,8 @@ test('legs count from the hip to the toes, and the skin is loose around a joint'
   for (let i = 0; i < made.vertices; i++) {
     if (body.part[i * 4] > .3) continue; const y = body.position[i * 3 + 1]
     if (y < .05) { toe += at(i, 1); toes++ } if (y > 1.35 && Math.abs(body.position[i * 3]) < .1) { trunk += at(i, 1); trunks++ }
-    if (tone(i) > .6) { joint += at(i, 2); joints++ } else if (tone(i) < .02) { open += at(i, 2); opens++ }
+    if (tone(i) > .3) { joint += at(i, 2); joints++ } else if (tone(i) < .02) { open += at(i, 2); opens++ }
   }
   assert.ok(toe / toes > .85 && trunk / trunks < .05, `toes ${toe / toes}, trunk ${trunk / trunks}`)
-  assert.ok(joint / joints > .3 && open / opens < joint / joints * .5, `joints ${joint / joints}, open skin ${open / opens}`)
+  assert.ok(joints > 50 && joint / joints > .15 && open / opens < joint / joints * .3, `joints ${joint / joints}, open skin ${open / opens}`)
 })

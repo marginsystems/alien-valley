@@ -210,9 +210,9 @@ export const skinSurface = /* glsl */`
 
   skin *= 1. - mix(.2, .42, big) * lines;
   // Legs darken downwards, joints and toes harden, and the very tip is scuffed pale again.
-  float low = smoothstep(.1, .85, limb + .12 * grit.r + .08 * soft.r) * flesh, joint = smoothstep(.1, .36, crease + .07 * grit.a) * smoothstep(.02, .2, limb) * flesh, toe = smoothstep(.84, .95, limb + .04 * grit.r) * flesh;
+  float low = smoothstep(.1, .85, limb + .12 * grit.r + .08 * soft.r) * flesh, joint = smoothstep(.05, .22, crease + .04 * grit.a) * smoothstep(.02, .2, limb) * flesh, toe = smoothstep(.88, .97, limb + .04 * grit.r) * flesh;
   skin = mix(skin, skin * vec3(.4, .36, .34), skinLegs.x * low); float hard = skinLegs.y * max(joint * .85, toe);
-  skin = mix(skin, mix(skin, skinHorn, .6) * vec3(.46, .42, .4), hard); skRough = mix(skRough, .4 + .12 * grit.g, .7 * hard); skin = mix(skin, sqrt(skin) * .55, skinLegs.y * .6 * smoothstep(.95, 1., limb + .02 * grit.a) * flesh);
+  skin = mix(skin, mix(skin, skinHorn, .6) * vec3(.36, .32, .3), hard); skRough = mix(skRough, .4 + .12 * grit.g, .7 * hard); skin = mix(skin, sqrt(skin) * .55, skinLegs.y * .6 * smoothstep(.97, 1., limb + .02 * grit.a) * flesh);
 
   // Feet and shins carry the ground around, and it stays longest in the grooves.
   float dust = skinLook.w * clamp((1. - smoothstep(.02, .6, leg + .22 * grit.r + .1 * soft.g)) * mix(.95, .4, hard) * mix(1., .55, skinLegs.y) + mix(.3, .9, big) * smoothstep(.2, 1., N.y) * (.5 + .5 * grit.g) * smoothstep(.0, .5, soft.r + .2) + .75 * smoothstep(.62, .1, back) * smoothstep(.05, .5, soft.b + .6 * c.r + .5 * grit.a), 0., 1.) * (1. - wet);

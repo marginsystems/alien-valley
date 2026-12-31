@@ -8,7 +8,7 @@
 //
 // Three kinds: hide, scales, smooth. The mesh also gets a depth material, so shadows wobble along.
 import * as T from 'three'
-import {fitBody, SPOTS, CELLS} from './fit.js'
+import {fitBody, legLength, SPOTS, CELLS} from './fit.js'
 import {reliefMap, noiseBlock, TILE, STEEP} from './maps.js'
 import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars, skinPars, skinSurface, skinLights, skinSky, haze, splitShadow} from './shader.js'
 import {createEye} from './eye.js'
@@ -90,7 +90,7 @@ export function createSkin({plan, light = {}, renderer, laid}) {
   function fit(geometry, made = laid) {
     let f = fits.get(geometry)
     if (!f) {
-      const a = name => plainNumbers(geometry.attributes[name]), body = made?.vertices === geometry.attributes.position.count ? made : fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind, face: plan.head?.length, leg: plan.leg})
+      const a = name => plainNumbers(geometry.attributes[name]), body = made?.vertices === geometry.attributes.position.count ? made : fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind, face: plan.head?.length, leg: legLength(plan)})
       const width = Math.min(2048, body.vertices), height = Math.ceil(body.vertices / width), data = new Float32Array(width * height * 4)
       data.set(body.data)
       f = {fit: texture(data, width, height, T.RGBAFormat, T.FloatType, 'RGBA32F'), body}
