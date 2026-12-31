@@ -207,7 +207,7 @@ export const skinSurface = /* glsl */`
   skin *= mix(vec3(1.), vec3(1.1, 1., .86), soft.a * .7 + .35 * grit.g + .3 * blotch); skin = mix(skin, vec3(grey) * vec3(1.06, 1., .94), .22 * smoothstep(-.1, .7, soft.r - .4 * c.g));
   float worn = skinStyle.w * smoothstep(.1, .8, soft.r + .5 * grit.r + .3 * (1. - leg)) * (1. - cave); skin = mix(skin, sqrt(skin) * .62, .3 * worn);
   // Pale kinds would be white paper in this sun. Dirt stays in the hollows, and what is rubbed a lot turns pale and grey.
-  skin *= 1. - .3 * smoothstep(.22, .7, dot(skin, vec3(.3, .6, .1))); skin *= mix(vec3(.5, .42, .37), vec3(1.), smoothstep(.1, .72, vTone.x + .08 * grit.g));
+  skin *= 1. - .3 * smoothstep(.22, .7, dot(skin, vec3(.3, .6, .1))); skin *= mix(vec3(.66, .6, .56), vec3(1.), smoothstep(.1, .7, vTone.x + .1 * grit.g));
   float rub = smoothstep(.16, .5, .62 * hand.r + .5 * hand.a + .3 * soft.b) * flesh, fleck = smoothstep(.5, .62, hand.a + .28 * soft.g) * flesh * (1. - .6 * face);
   skin *= exp2(.42 * hand.g + .16 * hand.a); skin = mix(skin, vec3(dot(skin, vec3(.3, .6, .1))) * vec3(1.32, 1.2, 1.06), .34 * rub); skin *= 1. - .3 * fleck;
   // Old scratches: short pale lines, a few on each side.
@@ -243,7 +243,7 @@ export const skinSurface = /* glsl */`
   skFlat = normalize(vTurn * N); skNormal = normalize(vTurn * normalize(N - slope));
   skin = mix(skin, skin * vec3(1.12, .84, .74), .6 * vPart.z * flesh * smoothstep(.5, .1, back)); // the bare inside of an ear shows its blood
   skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .035, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.6, .24, .14), vec3(.8, .45, .28), vein) * (.85 + .3 * near.g);
-  skOpen = clamp(vTone.x, 0., 1.); skCave = (1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain))) * mix(.66, 1., smoothstep(.1, .7, vTone.x)); // a hollow gets less of everything
+  skOpen = clamp(vTone.x, 0., 1.); skCave = (1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain))) * mix(.72, 1., smoothstep(.08, .6, vTone.x)); // a hollow gets less of everything
   skLost = min(lost, .35); float alpha = skRough * skRough; skRough = clamp(sqrt(sqrt(alpha * alpha + skLost)), .12, 1.);
   diffuseColor.rgb = clamp(skin, .004, .9);
 }

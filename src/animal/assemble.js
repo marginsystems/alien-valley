@@ -46,7 +46,7 @@ export function assemble(plan, walker) {
     normal[i * 3] = nx; normal[i * 3 + 1] = ny; normal[i * 3 + 2] = nz
     // Open sky: how much flesh stands in the way along the normal.
     let shut = 0; { const far = about(x, y, z); for (let k = 0; k < 4; k++) { const d = SHADE[k] * H, l = k > 1 ? far : near1; shut += SHARE[k] * clamp((d - f.field(x + nx * d, y + ny * d, z + nz * d, l.c, l.n)) / d, 0, 1) } }
-    const dip = f.lines.at(Math.abs(x), y, z) / (onHead ? L * .011 : H * .0075), open = Math.pow(clamp(1 - shut * 1.15, 0, 1), 1.25) * (1 - .58 * clamp(-dip, 0, 1))
+    const dip = f.lines.at(Math.abs(x), y, z) / (onHead ? L * .012 : H * .014), open = Math.pow(clamp(1 - shut * 1.15, 0, 1), 1.25) * (1 - (onHead ? .4 : .24) * clamp(-dip, 0, 1))
     // Nearest bone, weights, direction of growth.
     let legness = 0, sum = 0; dirV.set(0, 0, 0)
     let gx = 0, gy = 0, gz = 0; const side0 = 0, side1 = smooth(-D * .004, D * .2, x) // the middle belongs to the spine, or left and right legs tear it apart
