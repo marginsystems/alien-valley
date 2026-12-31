@@ -28,7 +28,7 @@ export function createBoard({anisotropy = 4} = {}) {
       g.fillStyle = s?.found ? '#c5bfa9' : '#cdc9b8'; g.fillRect(px, py, pw, ph)
       if (s?.found && s.picture) { const p = s.picture, k = Math.max(pw / p.width, ph / p.height), sw = pw / k, sh = ph / k; g.drawImage(p, (p.width - sw) / 2, (p.height - sh) / 2, sw, sh, px, py, pw, ph) }
       else if (!s?.found) { g.strokeStyle = '#b3af9d'; g.lineWidth = 2; g.beginPath(); for (let k = -ph; k < pw; k += 22) { g.moveTo(px + Math.max(0, k), py + Math.max(0, -k)); const e = Math.min(pw - k, ph); g.lineTo(px + k + e, py + e) } g.save(); g.clip(); g.restore(); g.stroke() }
-      if (s?.found) { let size = 23; do { g.font = `700 ${size}px ${FONT}` } while (g.measureText(s.name ?? '').width > pw && --size > 13); text(g, s.name ?? '', px, y + 186, size, {weight: 700}); text(g, `${s.legs} legs`, px, y + 212, 19); text(g, `${(+s.height || 0).toFixed(s.height < 1 ? 2 : 1)} m high`, px, y + 236, 19) }
+      if (s?.found || s?.carried) { let size = 23; do { g.font = `700 ${size}px ${FONT}` } while (g.measureText(s.name ?? '').width > pw && --size > 13); text(g, s.name ?? '', px, y + 186, size, {weight: 700}); text(g, s.found ? `${s.legs} legs` : 'With you,', px, y + 212, 19); text(g, s.found ? `${(+s.height || 0).toFixed(s.height < 1 ? 2 : 1)} m high` : 'not stored yet', px, y + 236, 19) }
       else text(g, 'not scanned', px, y + 186, 19, {color: PALE})
     }
     // Right: the weather and what is stored.
@@ -43,7 +43,7 @@ export function createBoard({anisotropy = 4} = {}) {
     y += 346; g.strokeStyle = INK; g.lineWidth = 3
     for (const [name, n] of [['Stored', many(d.stored)], ['With you', many(d.carried)]]) { g.strokeRect(x, y, w, 80); text(g, name, x + 18, y + 50, 26); text(g, String(n), x + w - 18, y + 57, 46, {weight: 700, align: 'right'}); y += 94 }
   }
-  const key = d => JSON.stringify([d.phase, Math.floor(isFinite(d.eta) ? d.eta : -1), Math.round((d.from ?? 0) * 20), many(d.stored), many(d.carried), (d.species ?? []).map(s => [s.name, s.legs, s.height, !!s.found, !!s.picture])])
+  const key = d => JSON.stringify([d.phase, Math.floor(isFinite(d.eta) ? d.eta : -1), Math.round((d.from ?? 0) * 20), many(d.stored), many(d.carried), (d.species ?? []).map(s => [s.name, s.legs, s.height, !!s.found, !!s.carried, !!s.picture])])
   for (const s of sheets) draw(s.pen, {})
   return {
     uniforms, width: W, height: H,

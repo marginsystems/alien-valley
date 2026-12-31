@@ -22,11 +22,8 @@ const pars = /* glsl */`
 uniform sampler2D uGrain, uBake; uniform highp sampler2DShadow uOwn; uniform mat4 uOwnMatrix, uPod; uniform float uOwnTexel;
 uniform vec4 uLook[18]; uniform float uWear[18];
 uniform vec3 sunDirection, sunColor, skyColor, groundColor, hazeColor; uniform float hazeDensity;
-uniform vec3 uLampIn, uLampOut, uLampMast; uniform vec3 uBulb; uniform float uDoor, uDust, uReach, uAdapt;
+uniform vec3 uLampIn, uLampOut, uLampMast; uniform vec3 uBulb[2]; uniform vec2 uBulbK; uniform float uDoor, uDust, uReach, uAdapt;
 varying vec3 vPod, vPodN, vLand; varying vec2 vGrainUv, vBakeUv; varying vec4 vTag; flat varying float vMat;
-#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-  uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
-#endif
 uniform sampler2D uMarks;
 vec4 pdBake; float pdRough, pdMetal, pdShade = 1.; vec3 pdGlow = vec3(0.);
 bool pdIs(int m) { return int(vMat + .5) == m; }
@@ -51,12 +48,17 @@ float pdHeight(vec2 u) {
   else h = b.g * .00007 + a.r * .0009 - a.b * .00005 - a.a * .0002; // rolled sheet is never quite flat, paint has a skin
   return h;
 }
+// The bulbs on their cords: small lights that move when they swing. They glint on edges, frames and rubber.
+vec3 pdBulb(int i, vec3 p, vec3 n, vec3 r, float sharp, float seen, inout vec3 glint) {
+  vec3 b = uBulb[i] - p; float l = dot(b, b); vec3 much = uLampIn * uBulbK[i] / (l + (i == 0 ? .02 : .06)) * seen; b /= sqrt(l);
+  glint += much * .5 * sharp * exp((dot(r, b) - 1.) * sharp) * step(0., dot(n, b)); return much * saturate(dot(n, b) * .8 + .2);
+}
 `
 // In the place of <color_fragment>: colour, roughness, metal, wear and dust.
 const surface = /* glsl */`
 {
   vec4 look = uLook[int(vMat + .5)]; float wear = uWear[int(vMat + .5)], edge = vTag.x, inside = step(.5, vTag.z), px = length(fwidth(vGrainUv));
-  { vec2 q = vBakeUv * float(textureSize(uBake, 0).x), a = dFdx(q), b = dFdy(q); pdBake = textureLod(uBake, vBakeUv, clamp(.5 * log2(max(dot(a, a), dot(b, b))), pdIs(${M.strap}) ? 1.7 : 0., pdIs(${M.strap}) ? 2.2 : 1.5)); } /* a belt is a few points wide there */ pdBake *= pdBake * pdBake; if (pdIs(${M.rod}) && inside < .5) pdBake.rg = max(pdBake.rg, vec2(.34, .30)); // rods slide out of their sleeves
+  { vec2 q = vBakeUv * float(textureSize(uBake, 0).x), a = dFdx(q), b = dFdy(q); pdBake = textureLod(uBake, vBakeUv, clamp(.5 * log2(max(dot(a, a), dot(b, b))), pdIs(${M.strap}) ? 1.7 : 0., pdIs(${M.strap}) ? 2.2 : 1.5)); } /* a belt is a few points wide there */ pdBake += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255. * step(.004, pdBake); /* no steps in soft shade */ pdBake *= pdBake * pdBake; if (pdIs(${M.rod}) && inside < .5) pdBake.rg = max(pdBake.rg, vec2(.34, .30)); // rods slide out of their sleeves
   vec4 g1 = texture(uGrain, vGrainUv * 1.3), g2 = texture(uGrain, vGrainUv * 5.7 + .31), g3 = texture(uGrain, vGrainUv * 19.); vec3 up = vPodN;
   vec3 c = look.rgb * (.86 + .28 * vTag.y); pdRough = look.a; pdMetal = 0.; float ao = inside > .5 ? clamp((pdBake.r + pdBake.g + pdBake.b) * 2.2, 0., 1.) : clamp(pdBake.r + pdBake.g, 0., 1.);
   #ifdef MARKS
@@ -101,15 +103,18 @@ const surface = /* glsl */`
       vec2 q = vPod.xz - ${v2(LAMPS.ceiling.x, LAMPS.ceiling.z)}; float rib = .5 + .5 * cos(q.x * 6.2832 / .009), t1 = exp(-pow((abs(q.y) - .052) / .021, 2.)), ends = smoothstep(.325, .27, abs(q.x)), dirt = .55 + .45 * smoothstep(.75, .4, g1.r * .5 + g2.r * .5);
       pdGlow *= (.012 + .050 * t1 * ends) * mix(1., .75 + .5 * rib, 1. - smoothstep(.002, .006, px)) * dirt * mix(.45, 1., smoothstep(.0, .03, .10 - abs(q.y))); }
   }
+  if (pdIs(${M.lamp}) && inside > .5 && vTag.y < .15 && vPod.y < 2.9) { float full = abs(dot(normalize(vPodN), normalize((uPod * vec4(cameraPosition, 1.)).xyz - vPod))); pdGlow *= mix(.006, .12, pow(full, 5.)) * mix(vec3(1., .66, .34), vec3(1.), full * full); } // a frosted bulb: hot in the middle, warm at its rim
   diffuseColor.rgb = c;
 }
 `
 const lights = /* glsl */`
 {
-  vec3 p = vPod, n = normalize((uPod * vec4(transformNormalByInverseViewMatrix(normal, viewMatrix), 0.)).xyz), wn = transformNormalByInverseViewMatrix(normal, viewMatrix), wv = transformDirectionByInverseViewMatrix(geometryViewDir, viewMatrix), wr = reflect(-wv, wn), r = (uPod * vec4(wr, 0.)).xyz; float rough = material.roughness;
+  vec3 p = vPod, n = normalize((uPod * vec4(transformNormalByInverseViewMatrix(normal, viewMatrix), 0.)).xyz), wn = transformNormalByInverseViewMatrix(normal, viewMatrix), wv = transformDirectionByInverseViewMatrix(geometryViewDir, viewMatrix), wr = reflect(-wv, wn), r = (uPod * vec4(wr, 0.)).xyz; float rough = material.roughness, sharp = min(2. / max(rough * rough * rough * rough, .002), 90.);
   if (vTag.z < .5) {
     float ao = clamp(pdBake.r + pdBake.g, 0., 1.); iblIrradiance += getIBLIrradiance(geometryNormal) * ao + PI * uLampOut * pdBake.b;
     float dotNV = saturate(dot(geometryNormal, geometryViewDir)); radiance += getIBLRadiance(geometryViewDir, geometryNormal, rough) * computeSpecularOcclusion(dotNV, ao, rough);
+    // The deep sides of the window belong to the hull, but behind the pane the cabin lights them.
+    float reveal = smoothstep(-1.335, -1.31, p.z) * step(p.z, -1.1) * step(abs(p.x), .95) * step(1.69, p.y) * step(p.y, 2.85); if (reveal > 0.) { vec3 glint = vec3(0.); iblIrradiance += PI * (pdBulb(1, p, n, r, sharp, reveal, glint) + uLampIn * .002 * reveal * (1.2 + n.y)); radiance += glint; }
   } else {
     // What is seen through the openings: half ground, half far land and sky.
     vec3 through = groundColor * .50 + mix(skyColor, hazeColor, .55) * .55; float gap = smoothstep(0., .75, uDoor);
@@ -117,10 +122,9 @@ const lights = /* glsl */`
     vec3 s = (uPod * vec4(sunDirection, 0.)).xyz; float falls = max(s.z, 0.) * gap * ${(2 * DOOR.half * (DOOR.high - DOOR.low)).toFixed(3)} + max(-s.z, 0.) * ${(2 * PANE.half * (PANE.high - PANE.low)).toFixed(3)} * .8; vec3 floorGlow = sunColor * falls * .30 / PI / 5.;
     vec3 E = uAdapt * through * (pdBake.r * .88 + pdBake.g * gap) + uLampIn * pdBake.b + uAdapt * .6 * floorGlow * pdBake.a;
     float ajar = vTag.z < .9 ? gap : 0.; E = mix(E, getIBLIrradiance(geometryNormal) / PI * .8, ajar); iblIrradiance += PI * E; // the door's own inner side turns outdoors
-    // The bulb on its cord: a small light that moves when it swings.
-    { vec3 b = uBulb - p; float l = dot(b, b), a = saturate(dot(n, b) / sqrt(l) * .8 + .2); E += uLampIn * .0042 * a / (l + .02) * min(1., 5. * (pdBake.r + pdBake.b + pdBake.g) + .25); }
+    vec3 glint = vec3(0.); float seesIt = min(1., 5. * (pdBake.r + pdBake.b + pdBake.g) + .25); E += pdBulb(0, p, n, r, sharp, seesIt, glint) + pdBulb(1, p, n, r, sharp, max(seesIt, smoothstep(-.85, -1.05, p.z) * smoothstep(1.55, 1.75, p.y)), glint);
     // Mirrors: window, doorway and lamp where the reflected ray meets them, the dim room elsewhere.
-    vec3 seen = E * .55 + .15 * uLampIn * pdBake.b; float far;
+    vec3 seen = E * .55 + .15 * uLampIn * pdBake.b + glint; float far;
     #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_PMREM)
       vec3 out1 = textureLod(envMap, envMapRotation * normalize(wr), roughnessToMip(rough)).rgb * envMapIntensity;
     #else
@@ -143,9 +147,9 @@ const haze = /* glsl */`
 // The live shadow map holds the pod too, but far too coarse for its own plates. It is asked a few metres towards the sun,
 // behind the pod: only what stands beyond shades it there. The pod's own shadow comes from its own map.
 export function splitShadow(fragment, chunk) {
-  const begin = chunk.lights_fragment_begin.replace(/directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? .* : 1\.0;)/g, 'pdShade = $1 directLight.color *= pdShade * pdSun;').replaceAll('vDirectionalShadowCoord[ i ]', '( vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( sunDirection * uReach, 0.0 ) )')
-  if (!begin.includes('pdShade = (') || !begin.includes('uReach')) throw new Error('This Three.js lights in another way, look at splitShadow')
-  return fragment.replace('#include <lights_fragment_begin>', 'float pdSun = pdOwn(vLand, transformNormalByInverseViewMatrix(nonPerturbedNormal, viewMatrix));\n' + begin)
+  const begin = chunk.lights_fragment_begin.replace(/directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? .* : 1\.0;)/g, 'pdShade = $1 directLight.color *= pdShade * pdSun;'), at = 'vSunShadowWorldPosition.xyz +'
+  if (!begin.includes('pdShade = (') || !chunk.shadowmap_pars_fragment.includes(at)) throw new Error('This Three.js lights in another way, look at splitShadow')
+  return fragment.replace('#include <shadowmap_pars_fragment>', chunk.shadowmap_pars_fragment.replaceAll(at, `${at} sunDirection * uReach +`)).replace('#include <lights_fragment_begin>', 'float pdSun = pdOwn(vLand, transformNormalByInverseViewMatrix(nonPerturbedNormal, viewMatrix));\n' + begin)
 }
 
 export function looks() { const C = new T.Color(); return {uLook: {value: names.map(n => { C.set(LOOKS[n][0]); return new T.Vector4(C.r, C.g, C.b, LOOKS[n][1]) })}, uWear: {value: names.map(n => LOOKS[n][3])}} }
@@ -153,7 +157,7 @@ export function createPaint({world, anisotropy = 8, bake, own, marks}) {
   const light = world.light, given = (n, v) => light[n] ?? {value: v}
   const uniforms = {
     sunDirection: given('sunDirection', new T.Vector3(0, 1, 0)), sunColor: given('sunColor', new T.Color(3, 3, 3)), skyColor: given('skyColor', new T.Color(.4, .5, .6)), groundColor: given('groundColor', new T.Color(.3, .2, .1)), hazeColor: given('hazeColor', new T.Color(.7, .7, .7)), hazeDensity: given('hazeDensity', 0),
-    uGrain: {value: grain(anisotropy)}, uBake: {value: bake}, uMarks: {value: marks}, uAdapt: {value: 7}, uBulb: {value: new T.Vector3(1, 2.6, .6)}, uOwn: own.map, uOwnMatrix: own.matrix, uOwnTexel: own.texel, uPod: {value: new T.Matrix4()}, uReach: {value: 5.5},
+    uGrain: {value: grain(anisotropy)}, uBake: {value: bake}, uMarks: {value: marks}, uAdapt: {value: 7}, uBulb: {value: [new T.Vector3(1, 2.6, .6), new T.Vector3(.37, 2.66, -1.05)]}, uBulbK: {value: new T.Vector2(.0042, .0016)}, uOwn: own.map, uOwnMatrix: own.matrix, uOwnTexel: own.texel, uPod: {value: new T.Matrix4()}, uReach: {value: 5.5},
     ...looks(),
     uLampIn: {value: new T.Color()}, uLampOut: {value: new T.Color()}, uLampMast: {value: new T.Color()}, uDoor: {value: 0}, uDust: {value: 0}
   }

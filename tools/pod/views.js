@@ -1,5 +1,6 @@
 // Where the pictures are taken from, in the pod's frame (door +Z, left +X). `soil`: y counts from the ground there.
 const scan = {mode: 'scan', name: 'Ridge grazer', share: .62, far: 7.4, legs: 4, height: 1.3}
+const stored = {mode: 'done', name: 'Nokzanrus', far: 11, legs: 6, height: 2.1, note: 'Stored'}
 export const VIEWS = {
   far: {from: [7.5, 1.7, 13], to: [0, 1.4, 0], soil: true, fov: 60, open: 1},
   far_shut: {from: [-9, 1.7, 12], to: [0, 1.4, 0], soil: true, fov: 60, open: 0},
@@ -39,3 +40,7 @@ export const VIEWS = {
   sixty: {from: [28, 1.7, 53], to: [0, 1.4, 0], soil: true, fov: 64, open: 1},
   low_in: {from: [0, 2.5, -.3], to: [0, 2.0, -3], fov: 65, open: 0, hand: {raise: 0}, show: {mode: 'warn', far: 3}}
 }
+// The scanner's display at eight headings to the sun, 0 looks towards it.
+for (let a = 0; a < 360; a += 45) VIEWS[`sun${a}`] = {from: [2, 1.7, 9], to: [0, 0, 0], about: a, soil: true, fov: 64, open: 1, hand: {raise: 1}, show: stored, radius: 9}
+for (const [n, about, nod] of [['sun165', 165, -.05], ['sun195', 195, -.05], ['sun180_down', 180, -.35], ['sun180_up', 180, .2]]) VIEWS[n] = {...VIEWS.sun180, about, nod}
+VIEWS.sun0_low = {...VIEWS.sun0, hand: {raise: 0}}

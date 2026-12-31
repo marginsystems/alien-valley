@@ -52,6 +52,8 @@ export function createPodSound(ctx, out) {
       const m = ctx.createGain(); m.gain.value = .5; a.connect(k); k.connect(m.gain); o.connect(f); f.connect(m); m.connect(g); g.connect(main); o.start(t); a.start(t); o.stop(t + len + .05); a.stop(t + len + .05)
       hit(brown, 'lowpass', 190, 1, level * .5, .05, len * .7, 0, main)
     },
+    // A buckle or the tag at the window against its own hook.
+    clink(level, of) { const v = 1 + .06 * Math.sin(++n * 5.3); ring((of === 1 ? 2650 : 1480) * v, .012 * level, .10, 0, [1, 1.62, 2.71], main); hit(white, 'bandpass', 4200 * v, 4, .010 * level, .001, .03, 0, main) },
     step({ramp, force = .5, near = 1}) {
       const v = 1 + .13 * Math.sin(++n * 12.99), l = (.3 + .7 * force) * near
       if (ramp) { ring(96 * v, .20 * l, .34, 0, [1, 2.41, 3.9, 6.3]); hit(brown, 'lowpass', 210 * v, .9, .7 * l, .004, .14); hit(white, 'bandpass', 2700 * v, 1.2, .10 * l, .003, .06, .008) }
