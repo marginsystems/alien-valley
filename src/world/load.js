@@ -1,10 +1,41 @@
 // Fetching and unpacking what tools/world has baked.
 import * as THREE from 'three';
+import { FILES } from './files.js';
 
-export async function bytes(url) {
+const coming = new Map();
+
+// Starts all downloads at once and calls `tell` with the share of bytes that have come in, 0..1.
+export function begin(at, tell) {
+  const all = Object.values(FILES).reduce((a, b) => a + b);
+  let got = 0;
+  for (const name of Object.keys(FILES)) {
+    const p = fetched(at + name, n => tell(Math.min(1, (got += n) / all)));
+    p.catch(() => {});                               // whoever asks for the file gets the error
+    coming.set(at + name, p);
+  }
+}
+
+export function bytes(url) {
+  const p = coming.get(url);
+  coming.delete(url);
+  return p ?? fetched(url);
+}
+
+async function fetched(url, tell) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return r.arrayBuffer();
+  if (!tell || !r.body) return r.arrayBuffer();
+  const reader = r.body.getReader(), parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); size += value.length; tell(value.length);
+  }
+  const whole = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { whole.set(p, at); at += p.length; }
+  return whole.buffer;
 }
 
 export const json = async url => JSON.parse(new TextDecoder().decode(await bytes(url)));

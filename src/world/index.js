@@ -1,7 +1,7 @@
 // The valley: ground, rocks, sky, light, haze, dust and footprints. The interface is in CONTRACT.md.
 import * as THREE from 'three';
 import { openGround } from './ground.js';
-import { bytes, json, noiseMap } from './load.js';
+import { begin, bytes, json, noiseMap } from './load.js';
 import { createDome, environment, loadSky } from './sky.js';
 import { createShade, createTerrain, loadLand } from './terrain.js';
 import { loadRocks } from './rocks.js';
@@ -29,17 +29,20 @@ const QUALITY = [
   { shadow: 4096, contact: 256, reach: [9, 10, 10.5], slide: .76, side: 32, shade: 256, error: 1.3, litter: 11, texture: 2048, fine: 16 },
 ];
 
-export async function createWorld({ renderer, scene, camera, onProgress = () => {}, assets = `${import.meta.env?.BASE_URL ?? '/'}world/`, quality = globalThis.matchMedia?.('(pointer: coarse)').matches ? 0 : 1 }) {
-  quality = Math.min(2, Math.max(0, Math.round(quality)));
+export async function createWorld({ renderer, scene, camera, onProgress = () => {}, assets = `${import.meta.env?.BASE_URL ?? '/'}world/`, quality }) {
+  // Without a wish: what the address asks for (?quality=2), or what the device looks like.
+  quality = +(quality ?? new URLSearchParams(globalThis.location?.search).get('quality') ?? (globalThis.matchMedia?.('(pointer: coarse)').matches ? 0 : 1));
+  quality = Math.min(2, Math.max(0, Math.round(quality) || 0));
   const look = { ...QUALITY[quality], quality, defines: { QUALITY: quality, ...contactDefines(quality) } }, shadowSize = look.shadow;
-  const parts = 5;
-  let done = 0;
-  const step = p => p.then(v => { onProgress(++done / parts); return v; });
+  // Nine tenths of the wait are the bytes, the rest is unpacking and handing them to the graphics card.
+  begin(assets, share => onProgress(share * .9));
+  // Without tone mapping everything towards the sun clips to white. A page that has chosen one keeps it.
+  if (renderer.toneMapping === THREE.NoToneMapping) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85; }
   look.fine = Math.min(look.fine, renderer.capabilities.getMaxAnisotropy());
 
   const [sky, ground] = await Promise.all([
-    step(loadSky(assets)),
-    step(Promise.all([bytes(`${assets}top.bin`), json(`${assets}top.json`)]).then(([top, info]) => openGround({ top, info }))),
+    loadSky(assets),
+    Promise.all([bytes(`${assets}top.bin`), json(`${assets}top.json`)]).then(([top, info]) => openGround({ top, info })),
   ]);
 
   // Light, all measured in the photo.
@@ -71,7 +74,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     uBounce: light.groundColor, uSoil: { value: soil }, uNow: { value: 0 }, uNoise: { value: noiseMap() }, uPrints: { value: prints.texture },
     uBodies: { value: contact.texture }, uBodiesAt: { value: contact.where },
   };
-  const [land, rocks] = await Promise.all([step(loadLand(assets, ground, look)), step(loadRocks(assets, uniforms, look))]);
+  const [land, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]);
   Object.assign(uniforms, land);
 
   const terrain = createTerrain(ground, uniforms, look);
@@ -116,7 +119,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
       if (!focus) { focus = eye.setFromMatrixPosition(view.matrixWorld); focus.y = ground.height(focus.x, focus.z); }
       view.updateMatrixWorld();
       const r = fitShadow(focus, radius);
-      terrain.update(view, focus);
+      terrain.update(view, focus, radius);
       rocks.update(renderer, view, focus, r, sky.direction);
       litter?.update(view, ground, r < 5);
       contact.draw(renderer, scene, focus, radius, all);

@@ -3,13 +3,17 @@
 `createWorld` builds everything in the `World` part of [CONTRACT.md](../../CONTRACT.md). What a page has to set itself:
 
 ```js
-renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; // both are set by createWorld if the page has chosen none
+renderer.toneMappingExposure = 0.85;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to 5 km away
 ```
 
+- `createWorld({..., quality})`: 0 phones, 1 everyday computers, 2 film. Without it `?quality=2` in the address decides,
+  then the pointer (coarse is 0), else 1. It changes the shadow map, how fine far ground and stones are, pebbles, and how
+  often scans are looked up. The heights are the same in all three.
+- Everything loads at once, 22.4 MB. `onProgress` gets the share of bytes, then 1 when the first picture can be drawn.
 - Call `world.update(dt, camera, focus, radius)` once per frame before `renderer.render`. `focus` is the middle of the
   animal, `radius` has to hold the whole animal: the live shadow map is fitted to it.
 - Put animals on `world.ground.height`, or feet sink. In Node: `openGround({top, info})` with `public/world/top.bin`

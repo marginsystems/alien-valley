@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { openGround } from '../../src/world/ground.js';
+import { FILES } from '../../src/world/files.js';
 
 const at = name => new URL(`../../public/world/${name}`, import.meta.url);
 const file = readFileSync(at('top.bin'));
@@ -26,6 +27,10 @@ function* vertices(limit) {
     }
   }
 }
+
+test('the start screen knows the size of every file', () => {
+  for (const [name, size] of Object.entries(FILES)) assert.equal(statSync(at(name)).size, size, `${name}: run node tools/world/sizes.mjs`);
+});
 
 test('opens quickly', () => { console.log(`opened in ${took.toFixed(0)} ms`); assert.ok(took < 3000); });
 

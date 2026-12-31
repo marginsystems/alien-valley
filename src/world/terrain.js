@@ -9,7 +9,6 @@ import { CONTACT } from './contact.js';
 
 const LEVELS = 10;
 const PATCH = 2;                                    // metres along the smallest patch
-const NEAR_FOCUS = 4;                               // metres the ring around the animal is smaller than the eye's
 
 export async function loadLand(at, ground, { fine: anisotropy, texture }) {
   const [near, far, cover, colour, relief] = await Promise.all(
@@ -147,13 +146,13 @@ export function createTerrain(ground, uniforms, look) {
       .replace('#include <common>', /* glsl */`#include <common>
         ${HEIGHT}
         attribute vec4 node;                         // x, z, cell, level
-        uniform vec3 uEye, uFocus;                   // x, z, height above ground
+        uniform vec3 uEye, uFocus;                   // x, z, height above ground; for the animal how much less it asks for
         uniform float uRanges[${LEVELS + 1}];
         varying vec3 vWorld;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
       .replace('#include <begin_vertex>', /* glsl */`
         vec2 at = node.xy + position.xy * node.z;
-        float away = min(length(vec3(at - uEye.xy, uEye.z)), length(vec3(at - uFocus.xy, 0.)) + ${NEAR_FOCUS.toFixed(1)});
+        float away = min(length(vec3(at - uEye.xy, uEye.z)), length(at - uFocus.xy) + uFocus.z);
         float range = uRanges[int(node.w)];
         float slide = clamp((away / range - ${look.slide}) / ${(.99 - look.slide).toFixed(3)}, 0., 1.);
         at -= mod(position.xy, 2.) * node.z * slide;
@@ -205,7 +204,12 @@ export function createTerrain(ground, uniforms, look) {
         bands *= .88 + .24 * noise1(vec2(s * .11, vWorld.y * .012 + 7.));
         bands = mix(uStrataMean, bands, .82);
         if (bare > .01) {
-          vec3 w = pow(abs(n), vec3(3.)); w /= w.x + w.y + w.z;
+          #if QUALITY < 2
+          vec3 w = max(pow(abs(n), vec3(5.)) - .06, 0.);
+#else
+          vec3 w = pow(abs(n), vec3(3.));
+#endif
+          w /= w.x + w.y + w.z;
           // Hard blades: one dark kind of rock, its sheets standing as steep as the blade itself.
           float sheet = mix(tilt, vWorld.y + 1.18 * t, blade);
           vec3 q = vec3(p.x, -sheet, p.y), qx = vec3(px.x, -dFdx(sheet), px.y), qy = vec3(py.x, -dFdy(sheet), py.y);
@@ -280,7 +284,7 @@ export function createTerrain(ground, uniforms, look) {
     box.min.set(x, lo, z); box.max.set(x + size, hi, z + size);
     if (!frustum.intersectsBox(box)) return;
     if (level > 0) {
-      const away = Math.min(Math.sqrt(gap(x, z, size, eye.x, eye.y) + eye.z * eye.z), Math.sqrt(gap(x, z, size, focus.x, focus.y)) + NEAR_FOCUS);
+      const away = Math.min(Math.sqrt(gap(x, z, size, eye.x, eye.y) + eye.z * eye.z), Math.sqrt(gap(x, z, size, focus.x, focus.y)) + focus.z);
       if (away < RANGE[level - 1]) {
         const h = size / 2;
         pick(level - 1, x, z); pick(level - 1, x + h, z); pick(level - 1, x, z + h); pick(level - 1, x + h, z + h);
@@ -290,17 +294,32 @@ export function createTerrain(ground, uniforms, look) {
     if (count < most) { nodes[count * 4] = x; nodes[count * 4 + 1] = z; nodes[count * 4 + 2] = cell; nodes[count * 4 + 3] = level; count++; }
   }
 
+  // Nearest patches first: the card then skips what they hide.
+  const order = [], sorted = new Float32Array(most * 4);
+  function nearestFirst() {
+    const { x, y } = own.uEye.value;
+    order.length = count;
+    for (let i = 0; i < count; i++) {
+      const o = i * 4, half = nodes[o + 2] * SIDE / 2, dx = nodes[o] + half - x, dz = nodes[o + 1] + half - y;
+      (order[i] ??= { at: 0, far: 0 }).at = o; order[i].far = dx * dx + dz * dz;
+    }
+    order.sort((a, b) => a.far - b.far);
+    for (let i = 0; i < count; i++) { const o = order[i].at; for (let k = 0; k < 4; k++) sorted[i * 4 + k] = nodes[o + k]; }
+    nodes.set(count * 4 < sorted.length ? sorted.subarray(0, count * 4) : sorted);
+  }
+
   return {
     mesh, material, own,
-    update(camera, focus) {
+    update(camera, focus, radius) {
       camera.updateMatrixWorld();
       const e = camera.matrixWorld.elements;
       own.uEye.value.set(e[12], e[14], Math.max(0, e[13] - ground.base(e[12], e[14])));
-      own.uFocus.value.set(focus.x, focus.z, 0);
+      own.uFocus.value.set(focus.x, focus.z, 3 + radius * 1.3);  // small feet need fine ground, large ones do not
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
       count = 0;
       const top = PATCH * 2 ** LEVELS;
       for (let z = -4096; z < 4096; z += top) for (let x = -4096; x < 4096; x += top) pick(LEVELS, x, z);
+      nearestFirst();
       geometry.instanceCount = count;
       node.clearUpdateRanges(); node.addUpdateRange(0, count * 4); node.needsUpdate = true;
     },
