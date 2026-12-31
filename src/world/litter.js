@@ -21,9 +21,9 @@ void lay() {
   // Few on gathered sand, many on open gravel, in loose fields.
   float field = .5 + .5 * sin(at.x * .9 + sin(at.y * 1.3) * 2.) * sin(at.y * .8 + sin(at.x * .7) * 2.);
   float wanted = mix(1., .16, smoothstep(.2, .7, cover.r)) * (.25 + .75 * field) * (1. - .5 * cover.b);
-  float size = .0045 + .021 * a.z * a.z * a.z;
-  size *= step(a.w, wanted) * (1. - smoothstep(${(REACH * .55).toFixed(1)}, ${REACH.toFixed(1)}, distance(at, uEyeAt.xz)) * (1.2 - a.z));
-  size = max(size, 0.);
+  float size = .005 + .022 * pow(a.z, 2.3) + .022 * smoothstep(.965, 1., a.z);   // a few as large as an egg
+  // The small ones go first, all are gone before their patch is left out.
+  size *= step(a.w, wanted) * (1. - smoothstep(${REACH.toFixed(1)} * mix(.42, .74, a.z), (${REACH.toFixed(1)} - .4) * mix(.7, 1., a.z), distance(at, uEyeAt.xz))) * uEyeAt.y;
   float yaw = b.x * 6.2832, tip = (b.y - .5) * 1.5;
   turn = vec4(sin(tip * .5) * cos(b.z * 6.28), sin(yaw * .5) * cos(tip * .5), sin(tip * .5) * sin(b.z * 6.28), cos(yaw * .5) * cos(tip * .5));
   turn /= length(turn);
@@ -37,7 +37,7 @@ export function createLitter(rocks, uniforms, REACH) {
   const group = new THREE.Group();
   group.name = 'pebbles';
   const eyeAt = { value: new THREE.Vector3() };
-  const material = rocks.materialWith(VERTEX, `lay(); vPart = 0.; vStone = vec4(${kinds[0][0].layer}., vec2(textureLod(uLandNear, place.xz / 128. + .5, 0.).b), 1.6);`, 'fract(spot.x * .137 + spot.y * .311 + spot.z * .618)', { ...uniforms, uEyeAt: eyeAt });
+  const material = rocks.materialWith(VERTEX, `lay(); vPart = 0.; vStone = vec4(${kinds[0][0].layer}., vec2(textureLod(uLandNear, place.xz / 128. + .5, 0.).b), 1.1);`, 'fract(spot.x * .137 + spot.y * .311 + spot.z * .618)', { ...uniforms, uEyeAt: eyeAt }, '.55');
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, { uEyeAt: eyeAt });
@@ -45,6 +45,7 @@ export function createLitter(rocks, uniforms, REACH) {
       .replace('#include <begin_vertex>', 'lay(); vec3 transformed = place.xyz + spin(turn, position * place.w);');
   };
   const most = Math.ceil((2 * REACH / CELL) ** 2);
+  let tight = null;
   const lists = kinds.map(([rock], i) => {
     const l = rock.lods[2], g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Int16Array(geo, l.position, l.vertices * 4), 4, true));
@@ -56,16 +57,22 @@ export function createLitter(rocks, uniforms, REACH) {
     g.instanceCount = 0;
     const mesh = new THREE.Mesh(g, material);
     mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = true; mesh.customDepthMaterial = depth;
+    // Pebbles are too small for the wide window of the shadow map.
+    mesh.onBeforeShadow = (r, o, view, camera) => { g.instanceCount = camera === tight ? list.count : 0; };
+    mesh.onAfterShadow = () => { g.instanceCount = list.count; };
     group.add(mesh);
-    return { g, spot, mesh, seed: i + 1, count: 0 };
+    const list = { g, spot, mesh, seed: i + 1, count: 0 };
+    return list;
   });
   const planes = new THREE.Frustum(), matrix = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), .42);
   return {
     group,
-    update(camera, ground, fine) {
+    // window: the camera of the tight half of the shadow map
+    update(camera, ground, window) {
+      tight = window;
       const e = camera.matrixWorld.elements, x = e[12], z = e[14];
-      eyeAt.value.set(x, 0, z);
-      const above = e[13] - ground.base(x, z);
+      const above = e[13] - ground.base(x, z), high = Math.min(1, Math.max(0, (REACH * .6 - above) / (REACH * .3)));
+      eyeAt.value.set(x, high * high * (3 - 2 * high), z);
       let n = 0;
       if (above < REACH * .6) {
         planes.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
@@ -80,7 +87,7 @@ export function createLitter(rocks, uniforms, REACH) {
         }
       }
       for (const l of lists) {
-        l.g.instanceCount = n; l.mesh.visible = n > 0; l.mesh.castShadow = fine;
+        l.g.instanceCount = l.count = n; l.mesh.visible = n > 0;
         l.spot.clearUpdateRanges();
         if (n) { l.spot.addUpdateRange(0, n * 3); l.spot.needsUpdate = true; }
       }

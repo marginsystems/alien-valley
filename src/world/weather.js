@@ -14,6 +14,8 @@ vec4 leftAt(vec2 p) {
   vec2 a = mix(uUnder[int(i)], uUnder[int(i) + 1], k - i);
   return vec4(exp(-a.x * vec3(1., 1.26, 1.70)), a.y);
 }
+// Sand a storm has left: how much, its pattern, and where the wind went.
+uniform vec4 uDrift;
 vec3 sunUnder(vec2 p, vec3 here) { return uFront.w > 0. ? uFullSun * leftAt(p).rgb : here; }
 float skyUnder(vec2 p) { return uFront.w > 0. ? leftAt(p).a : 1.; }
 `;
@@ -23,7 +25,7 @@ export function createWeather({ renderer, scene, light, lamp, target, soil, unif
   const breeze = new THREE.Vector3(.20, 0, -.11);
   Object.assign(uniforms, {
     uFront: { value: new THREE.Vector4(0, 0, 0, 0) }, uFullSun: { value: full.sun.clone() }, uUnder: { value: Array.from({ length: PLACES }, () => new THREE.Vector2(0, 1)) },
-    uAir: { value: new THREE.Color(1, 1, 1) }, uWind: { value: breeze.clone() }, uKeep: { value: 1 },
+    uAir: { value: new THREE.Color(1, 1, 1) }, uWind: { value: breeze.clone() }, uKeep: { value: 1 }, uDrift: { value: new THREE.Vector4(0, 0, 0, 1) },
   });
 
   // The sky's light on things: a cube made from the photo's own, with less of the sky in it and the dust's glow instead.
@@ -97,8 +99,10 @@ export function createWeather({ renderer, scene, light, lamp, target, soil, unif
       scene.environmentIntensity = 1; uSky.value.setRGB(1, 1, 1); uGlow.value.setRGB(0, 0, 0); was.sky.setRGB(1, 1, 1); was.glow.setRGB(0, 0, 0);
       for (let l = 0; l < levels; l++) draw(l);
     },
-    // The storm has filled every print. New ones show again.
-    fill() { prints.clear(); uniforms.uKeep.value = 1; },
+    // The storm has filled every print, new ones show again. From here on its own sand gathers.
+    fill(seed = 0, x = 0, z = 1) { prints.clear(); uniforms.uKeep.value = 1; uniforms.uDrift.value.set(0, seed % 61, x, z); },
+    // Fresh sand against the stones, 0 to 1. It stays when the storm is over.
+    drift(share) { uniforms.uDrift.value.x = share; },
     dispose() { mixed.dispose(); material.dispose(); box.geometry.dispose(); },
   };
 }

@@ -283,10 +283,12 @@ void main() {
       float n_ = float(k), r = glass + .5 + n_ * (.9 + .55 * n_);
       if (r > far) break;
       vec3 p = uEye + v * r; float run = dot(p.xz, way) - gone * (1. + .07 * n_), off = dot(p.xz, side);
-      vec2 wave = textureLod(uBlobs, vec3(run / 23., p.y / 19., .2 * n_ + uTime * .02), 1.).ag - .5; float h = p.y + wave.x * .8 + wave.y * .3;
-      float field = textureLod(uBlobs, vec3(run / 140., h / 9., off / 19. + n_ * .21), 0.).a, broad = textureLod(uBlobs, vec3(run / 100., h / 4.1, off / 7.6 + n_ * .37), 0.).a, thread = textureLod(uBlobs, vec3(run / 62., h / 1.9, off / 5.3 + n_ * .53), 0.).a;
+      // The nearest fill the whole view at once: long along the wind, so they swell and fade over many pictures instead of flickering.
+      float slow = max(0., 2.6 - n_ * .75);
+      vec2 wave = textureLod(uBlobs, vec3(run / 23., p.y / 19., .2 * n_ + uTime * .02), 1. + slow).ag - .5; float h = p.y + wave.x * .8 + wave.y * .3;
+      float field = textureLod(uBlobs, vec3(run / 140., h / 9., off / 19. + n_ * .21), slow).a, broad = textureLod(uBlobs, vec3(run / 100., h / 4.1, off / 7.6 + n_ * .37), slow + .3).a, thread = textureLod(uBlobs, vec3(run / 62., h / 1.9, off / 5.3 + n_ * .53), slow + .8).a;
       float line = smoothstep(.34, .62, field) * (smoothstep(.44, .78, broad) * .75 + smoothstep(.50, .80, thread) * .65) * along * smoothstep(0., .5, far - r);
-      float dense = line * mix(.44, .26, n_ / 3.) * uSheets;
+      float dense = line * mix(.34, .28, n_ / 3.) * uSheets;
       // Some shine, some are darker than the gloom behind them.
       air.rgb = mix(air.rgb, uLitNow * mix(.40, 1.85, smoothstep(.36, .64, wave.y + .5)), dense); air.a *= 1. - dense;
     }
