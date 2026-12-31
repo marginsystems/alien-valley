@@ -70,7 +70,7 @@ function planOf(renderer, kind, size) {
   sheet.frustumCulled = false; scene.add(sheet)
   const rough = new T.WebGLRenderTarget(size, size, {type: T.FloatType, format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, depthBuffer: false})
   // Red and green: slope. Blue: height. Alpha: slope squared, so the small copies still know how rough it was.
-  const done = new T.WebGLRenderTarget(size, size, {type: T.UnsignedByteType, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, generateMipmaps: true, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), depthBuffer: false})
+  const done = new T.WebGLRenderTarget(size, size, {type: T.UnsignedByteType, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, generateMipmaps: true, anisotropy: Math.min(16, renderer.capabilities.getMaxAnisotropy()), depthBuffer: false})
   const first = new T.ShaderMaterial({vertexShader, fragmentShader: `varying vec2 at;\n${noise}\n${relief.body}\nvoid main() { gl_FragColor = vec4(relief(at), 0., 0., 1.); }`, depthTest: false, depthWrite: false, toneMapped: false})
   const second = new T.ShaderMaterial({uniforms: {map: {value: rough.texture}}, vertexShader, fragmentShader: `varying vec2 at; uniform sampler2D map;
     float h(ivec2 p) { return texelFetch(map, (p + ${size}) % ${size}, 0).r; }

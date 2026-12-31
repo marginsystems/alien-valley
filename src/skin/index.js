@@ -13,6 +13,7 @@ import {fitBody, legLength, SPOTS, CELLS} from './fit.js'
 import {reliefMap, askReliefs, noiseBlock, TILE, STEEP} from './maps.js'
 import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars, skinPars, skinSurface, skinLights, skinSky, haze, scan, scanPars, splitShadow} from './shader.js'
 import {createEye} from './eye.js'
+import {surfaces} from './surface.js'
 
 const PATTERNS = ['plain', 'patches', 'stripes', 'spots', 'saddle', 'rings', 'bands', 'eyespots', 'rosettes', 'network']
 const FOLDS = {hide: [4.2, .9, .3], scales: [3.4, .4, 0], smooth: [5.5, .75, .3]} // length, depth, on open skin
@@ -42,7 +43,7 @@ export function createSkin({plan, light = {}, renderer, laid, twin}) {
   }
   const noise = noiseBlock(), color = (hex, other) => ({value: new T.Color(hex || other)}), luck = (look.seed | 0) * .6180339887 % 1, dice = n => (luck * (n * 37 + 11)) % 1
   const uniforms = {
-    ...world, skinNoise: {value: noise}, skinMap: {value: renderer ? reliefMap(renderer, map) : null}, skinMapSize: {value: new T.Vector4(TILE[map], STEEP[map], 0, 0)},
+    ...world, skinNoise: {value: noise}, skinMap: {value: renderer ? reliefMap(renderer, map) : null}, skinMapSize: {value: new T.Vector4(TILE[map], STEEP[map], surfaces[look.surface] ?? 0, 0)},
     skinDisplay: color(look.display, look.mark || '#ab6428'), skinBase: color(look.base, '#7a6a58'), skinBack: color(look.back, '#4b4036'), skinBelly: color(look.belly, '#b3a48c'), skinMark: color(look.mark, '#2c241d'), skinHorn: color(look.horn, '#6f624f'),
     skinHead: {value: new T.Vector2(plan.head?.length || .4, plan.head?.broad || .5)},
     skinLook: {value: new T.Vector4(look.grain || .015, look.patternScale || .2, look.contrast ?? .5, look.dust ?? .4)},

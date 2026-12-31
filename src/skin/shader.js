@@ -2,6 +2,8 @@
 // `vRest` however the bones move, and the slope found there is turned into the picture by the same matrix
 // that turns the normal (`vTurn`).
 
+import {hideDetail, wetDetail, scaleDetail} from './surface.js'
+
 export const skinVertexPars = /* glsl */`
 attribute vec4 tone; attribute vec4 part; attribute vec3 grain;
 uniform highp sampler2D skinFit; uniform vec3 skinJiggle;
@@ -164,6 +166,7 @@ export const skinSurface = /* glsl */`
     }
     float deepest = (1. - smoothstep(.22, .62, high)) * min(1., .25 + .75 * gate), calm = smoothstep(.02, .2, pixel / grain); cave = max(cave, deepest * .45); tint = mix(1. - .22 * deepest, 1. - .06 * deepest, calm) * mix(1., .93 + .1 * smoothstep(.6, .95, high), 1. - calm); crust = deepest;
     skRough = mix(.74, .92, deepest) + .07 * grit.a - .12 * smoothstep(.1, .7, hand.g + .3 * hand.a); skSoft = .3;
+    { ${hideDetail} }
   #endif
 
   #ifdef SKIN_SMOOTH
@@ -172,19 +175,21 @@ export const skinSurface = /* glsl */`
     if (pixel < grain * .12) { float k = 1. - smoothstep(.05, .12, pixel / grain); vec4 b = skRelief(P + 3.1, dx, dy, w, skinMapSize.x * grain / 4.3, grain * .05 * k, l1); slope += b.xyz * flesh; high += (b.w - .4) * .12 * k; }
     float wart = smoothstep(.34, .6, high) * gate; cave = max(cave, .7 * (1. - smoothstep(.1, .3, high))); tint = mix(.8, 1.05, smoothstep(.15, .4, high)) * (1. + .22 * wart * grit.g);
     skRough = mix(.66, .5, wart) + .08 * hand.g; skSoft = .55; skCoat = flesh * .34 * smoothstep(-.1, .8, hand.g + .5 * grit.g) * smoothstep(.2, .6, back); // moist only here and there
+    { ${wetDetail} }
   #endif
 
   #ifdef SKIN_SCALES
     float size = vRestN.w, show = (1. - smoothstep(.13, .42, pixel / size)) * flesh * (1. - smoothstep(.6, .95, vPart.y));
     float bare = 1.; vec4 luck = vec4(.5);
     if (show > 0.) {
-      Scale s = skScales(P, N, G, B, pixel); bare = smoothstep(-.12, -.2, s.top); luck = s.luck;
+      Scale s = skScales(P, N, G, B, pixel); bare = 1. - smoothstep(-.2, -.12, s.top); luck = s.luck;
       slope += (G * s.slope.x + B * s.slope.y) * (1. - bare) * show * (1. - smoothstep(.1, .3, pixel / size)); spot = mix(P, s.at, .85 * show * (1. - bare));
       float groove = 1. - smoothstep(.0, .11, s.top - s.next), edge = smoothstep(.72, 1., s.rim); cave = max(cave, show * max(bare * .6, max(groove * .5, edge * .55)));
       // Growth lines run round each scale, and the free edge is worn.
       float worn = smoothstep(.45, .8, s.rim) * (1. - edge) * step(0., s.where.x);
       tint = mix(1., (.76 + .5 * luck.x) * (1. + .16 * worn) * (1. - .3 * edge) * mix(1., .7, bare), show);
       high = mix(.5, .5 + s.top, show); lost += (1. - show) * .05;
+      { ${scaleDetail} }
     } else lost += .05 * flesh;
     if (pixel < grain * .12) { float k = 1. - smoothstep(.05, .12, pixel / grain); vec4 b = skRelief(P + 3.1, dx, dy, w, skinMapSize.x * grain * .22, grain * .018 * k * (1. + 2. * bare), l1); slope += b.xyz * flesh; tint *= 1. + (b.w - .5) * .22 * k; }
     crust = cave; skRough = mix(.5, .7, luck.w) + .28 * cave + .1 * hand.g; skSoft = .2;
@@ -197,6 +202,9 @@ export const skinSurface = /* glsl */`
   vec4 cloud = texture(skinNoise, spot / (size1 * 4.) + skinBody.w), c = cloud * 2. - 1.;
   float detail = 1. - smoothstep(.08, .3, pixel / grain);
   c.r += (.19 * (high - .6) + .09 * grit.a) * detail;
+  // Broad amber bands on a black animal can read as the ochre coat at a
+  // distance. Keep the bright pigment in narrow bands and at the lip of a sail.
+  bool warning = dot(skinMark - skinBase, vec3(1.)) > 0.;
   float footprint = pixel / size1, bleed = .038 + .72 * footprint;
   float flank = smoothstep(.13, .38, t) * (1. - .86 * smoothstep(.18, .68, face));
   vec3 skin = mix(skinBelly, skinBase, smoothstep(.08, .34, t));
@@ -214,7 +222,7 @@ export const skinSurface = /* glsl */`
     if (pattern == 6) phase = phase * .73 + .24 * c.g + .07 * c.a;
     float u = fract(phase + skinBody.z) - .5;
     float width = pattern == 2 ? .022 + .082 * smoothstep(.22, .9, t) : pattern == 5 ? .104 : .17;
-    width *= 1. + .36 * c.g;
+    width *= (1. + .36 * c.g) * (warning ? .47 : 1.);
     m = 1. - smoothstep(width - bleed, width + bleed, abs(u));
     if (pattern == 2) m *= smoothstep(.18, .52, t + .19 * c.a);
     if (pattern == 5) centre = .54 * (1. - smoothstep(.03 - bleed, .03 + bleed, abs(u - width - .055)));
@@ -252,6 +260,7 @@ export const skinSurface = /* glsl */`
   float blaze = (1. - smoothstep(.07, .145, muzzle)) * smoothstep(.56, .73, t);
   float throat = (1. - smoothstep(.12, .32, t)) * smoothstep(.05, .42, face) * (1. - smoothstep(.6, .92, face));
   float flag = smoothstep(.16, .9, vPart.z) * (.72 + .23 * c.a + .12 * soft.g);
+  if (warning) flag *= smoothstep(.81, .97, vTone.x + .036 * c.r);
   skin = mix(skin, skinBack * .64, .68 * mask * smoothstep(.15, .55, t));
   skin = mix(skin, skinDisplay, flesh * max(flag, max(.88 * throat, mask * (.9 * cheek + .72 * blaze))));
   #ifdef SKIN_SCALES
@@ -297,7 +306,7 @@ export const skinSurface = /* glsl */`
     // Two sets of rings: fine ones from day to day, swellings from year to year.
     float ring = 6.2832 * x, rise = .5 + .5 * sin(ring + .5 * sin(ring)), y = 6.2832 * (along / (long1 * 5.3) + .35 * soft.r + .2 * grit.g), year = y + .7 * sin(y);
     slope += horn * old * (G * (.12 * cos(ring + .5 * sin(ring)) * k * (.55 + .6 * grit.a) + .09 * cos(year) * (.4 + .9 * grit.r)) + B * fibre.a * .12);
-    vec3 plate = skinHorn * mix(.62, 1.1, smoothstep(0., .5, tip)) * (1. + .22 * fibre.a + .1 * grit.g) * (1. - .16 * k * old * (1. - rise)) * (1. - .08 * old * smoothstep(-.2, -.9, sin(year))); plate = mix(plate, skinHorn * vec3(.4, .36, .33), .75 * smoothstep(.55, 1., tip + .1 * fibre.r));
+    vec3 plate = skinHorn * mix(.62, 1.1, smoothstep(0., .5, tip)) * (1. + .22 * fibre.a + .1 * grit.g) * (1. - .16 * k * old * (1. - rise)) * (1. - .08 * old * (1. - smoothstep(-.9, -.2, sin(year)))); plate = mix(plate, skinHorn * vec3(.4, .36, .33), .75 * smoothstep(.55, 1., tip + .1 * fibre.r));
     // Keratin darkens at the tips. A coloured base is visible on crests and
     // dorsal spines, while the claws retain the unpigmented horn material.
     float crest = smoothstep(.7, .95, leg) * smoothstep(.3, .68, P.y / tall) * (1. - smoothstep(.22, .76, tip));

@@ -454,6 +454,8 @@ function placeScales(mesh, skin, most) {
 }
 
 export function styleOf(skin) {
+  if (skin.surface === 'feathers') return {name: 'feathers', lap: .97, keel: .36, square: 0, ridge: .42, belly: -.25}
+  if (skin.surface === 'shell') return {name: 'shell', lap: .27, keel: .42, square: .74, ridge: .86, belly: -.26}
   const random = seeded((skin.seed | 0) * 31 + 5), pick = random()
   // Small beads as on a monitor lizard, pointed keeled shingles, or broad plates as on a crocodile.
   return pick < .34 ? {name: 'beads', lap: .12 + .2 * random(), keel: .1 * random(), square: .15, ridge: .45, belly: -.22}

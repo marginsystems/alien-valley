@@ -145,6 +145,20 @@ export function grow(seed, wish = {}) {
   }
 
   skin.pattern = PATTERN[skin.motif] ?? skin.motif
+  // A herd shares its pupils even when the game varies the seed of an individual's markings.
+  skin.eyeSeed = skin.seed
+  // Match the covering to the worker layout. Fur lies along the grain of loose hide,
+  // feathers overlap like scales. Plates can either grow in rows or cover a rigid back.
+  skin.surface = kind
+  if (kind !== 'smooth' && (arch || form === 'strand')) {
+    skin.surface = 'shell'
+    if (kind === 'scales') skin.grain = .04 * Math.pow(H, .7)
+  } else if (kind === 'scales' && upright) {
+    skin.surface = 'feathers'
+    skin.grain = .034 * Math.pow(H, .7)
+  } else if (kind === 'hide' && (form === 'strider' || form === 'runner' || form === 'grazer')) {
+    skin.surface = 'fur'
+  }
 
   // Five kinds of skull. `profile` lifts the bridge of the nose, `gape` is where the mouth ends.
   const face = r.pick(side ? ['wedge', 'wedge', 'broad'] : arch ? ['wedge', 'broad', 'bill'] : column ? ['ram', 'broad', 'long'] : form === 'strider' ? ['bill', 'wedge', 'long', 'ram'] : ['long', 'ram', 'ram', 'broad', 'wedge', 'bill'])

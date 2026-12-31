@@ -14,6 +14,7 @@ try {
   for (const n of valleys) {
     const forms = await page.evaluate(async number => {
       const g = game()
+      parts.pod.group.visible = false // keep the test pod out of the 40 and 60 m sightlines
       if (g.valley.number !== number) {
         for (const a of models) a.dispose()
         for (const j of g.grown.values()) {
