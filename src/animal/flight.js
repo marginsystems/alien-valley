@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {seeded, smooth} from './random.js'
 import {createSkin} from '../skin/index.js'
-import {growShared} from './shared.js'
+import {growShared, sharedBody} from './shared.js'
 
 const tau = 2 * Math.PI
 export function flightPath(seed, ground) {
@@ -80,22 +80,10 @@ function rig(mesh) {
 export async function createFlock({seed, scene, world, renderer, signal}) {
   const worker = new Worker(new URL('./flight-worker.js', import.meta.url), {type: 'module'})
   const {body, plan, eyes, face, laid} = await growShared(worker, seed, signal)
-  const pose = flightPath(seed, world.ground), geometry = new T.BufferGeometry()
-  for (const [key, size] of Object.entries({position: 3, normal: 3, grain: 3, tone: 4, part: 4, bone: 4, weight: 4})) {
-    const name = key === 'bone' ? 'skinIndex' : key === 'weight' ? 'skinWeight' : key
-    geometry.setAttribute(name, new T.BufferAttribute(body[key], size))
-  }
-  geometry.setIndex(new T.BufferAttribute(body.index, 1))
+  const pose = flightPath(seed, world.ground)
+  const shared = sharedBody(body), {geometry, wear} = shared
   const base = createSkin({plan, renderer, light: world.light, laid})
   base.fit(geometry)
-  // Like a walking animal, keep a separate shadow for the veil and heat passes.
-  // Share vertices, indices and bones. Only the two draw ranges are independent.
-  const shadow = new T.BufferGeometry(), hidden = new T.MeshBasicMaterial({colorWrite: false, depthWrite: false})
-  for (const [name, a] of Object.entries(geometry.attributes)) shadow.setAttribute(name, a)
-  shadow.setIndex(geometry.index)
-  geometry.computeBoundingBox()
-  const {min, max} = geometry.boundingBox
-  const wear = {looks: [geometry], shades: [shadow], span: [min.z, max.z]}
   const ball = new T.SphereGeometry(1, 24, 16)
   const animals = Array.from({length: 5}, (_, i) => {
     // Share the fit, but give every bird its own scan and movement uniforms.
@@ -105,15 +93,7 @@ export async function createFlock({seed, scene, world, renderer, signal}) {
     mesh.name = plan.name
     mesh.boundingSphere = new T.Sphere(new T.Vector3(), 2.6)
     mesh.receiveShadow = true
-    const shade = new T.SkinnedMesh(shadow, hidden)
-    shade.bind(mesh.skeleton, mesh.bindMatrix)
-    shade.boundingSphere = mesh.boundingSphere
-    shade.castShadow = true
-    shade.customDepthMaterial = skin.depth
-    shade.onBeforeShadow = () => shadow.setDrawRange(0, Infinity)
-    mesh.onBeforeRender = (r, s, c, g, m) => g.setDrawRange(0, m.name === 'valley contact' ? 0 : Infinity)
-    shade.onBeforeRender = (r, s, c, g, m) => g.setDrawRange(0, m.name === 'valley contact' ? Infinity : 0)
-    mesh.add(shade)
+    const shade = shared.shadowFor(mesh, skin)
     const pupils = eyes.map(({x, y, z, radius}) => {
       const eye = new T.Mesh(ball, skin.eye)
       eye.position.set(x, y, z)
@@ -151,8 +131,6 @@ export async function createFlock({seed, scene, world, renderer, signal}) {
       skin.dispose()
     }
     ball.dispose()
-    geometry.dispose()
-    shadow.dispose()
-    hidden.dispose()
+    shared.dispose()
   }}
 }

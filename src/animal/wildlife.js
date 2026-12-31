@@ -24,12 +24,13 @@ export function valleyClock() {
 }
 
 const flock = options => import('./flight.js').then(m => m.createFlock(options))
+const burrow = options => import('./worm.js').then(m => m.createWorms(options))
 
 // No work on the path to the first frame. Each worker can finish independently,
 // including when a player has already moved to another valley.
-export function startWildlife({valley, world, renderer, scene}, factories = [flock]) {
+export function startWildlife({valley, world, renderer, scene, camera}, factories = [flock, burrow]) {
   const clock = valleyClock(), animals = [], live = [], controller = new AbortController()
-  const options = {seed: valley.number, world, renderer, scene, signal: controller.signal}
+  const options = {seed: valley.number, world, renderer, scene, camera, signal: controller.signal}
   let seconds = 0
   const ready = Promise.all(factories.map(async (make, i) => {
     let group

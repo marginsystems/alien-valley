@@ -32,7 +32,7 @@ try {
   await save('door')
   await page.evaluate(() => {
     const g = game()
-    for (const a of g.wildlife.animals) a.group.visible = false
+    for (const a of g.wildlife.animals) if (a.plan.form === 'flier') a.group.visible = false
     g.draw(0)
   })
   await save('door-before')
@@ -45,7 +45,7 @@ try {
   await save('pan-before')
   await page.evaluate(() => {
     const g = game()
-    for (const a of g.wildlife.animals) a.group.visible = true
+    for (const a of g.wildlife.animals) if (a.plan.form === 'flier') a.group.visible = true
     g.draw(0)
   })
   await save('pan')

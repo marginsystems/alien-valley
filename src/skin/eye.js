@@ -83,7 +83,7 @@ const sky = /* glsl */`
 export function createEye({plan, uniforms, noise}) {
   // Pupil shape belongs to the species. Each herd mate has its own iris.
   const skin = plan.skin, random = seeded((skin.seed | 0) * 13 + 3)
-  const pick = seeded(((skin.eyeSeed ?? skin.seed) | 0) * 13 + 3)(), shape = pick < .4 ? 0 : pick < .75 ? 1 : 2
+  const pick = seeded(((skin.eyeSeed ?? skin.seed) | 0) * 13 + 3)(), shape = plan.form === 'sandworm' ? 1 : pick < .4 ? 0 : pick < .75 ? 1 : 2
   const material = new T.MeshPhysicalMaterial({color: 0xffffff, roughness: .05, metalness: 0, ior: 1.376})
   material.name = 'eye'
   const iris = new T.Color(skin.eye || '#8a5a1e')

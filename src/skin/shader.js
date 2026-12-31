@@ -324,11 +324,55 @@ export const skinSurface = /* glsl */`
   skRough = max(skRough, nosePad * (.345 + .05 * grit.r));
   skCoat *= 1. - .81 * nosePad;
 
+  #ifdef SKIN_HIDE
+    if (faceStyle.x == 7.) {
+      // The Orren's teeth sit in the soft lining of a deep throat. The
+      // enamel is stained at the roots, with a worn edge on the cutters.
+      float radius = length(P.xy);
+      float mouth = (1. - smoothstep(4.48, 5.22, radius)) * smoothstep(-7.6, -3., P.z);
+      float gum = mouth * wet;
+      float rim = smoothstep(-3.3, .45, P.z + .42 * grit.a);
+      vec3 tissue = mix(vec3(.026, .006, .003), vec3(.165, .031, .013), .18 + .6 * rim);
+      tissue *= .92 + .48 * grit.r + .31 * hand.g + .3 * c.g;
+      // Radial pleats end at the waterline. Let the finest ones disappear
+      // into the lip colour instead of shimmering across the valley.
+      float nearby = 1. - smoothstep(.045, .14, pixel);
+      if (gum * nearby > .001 && radius > 1.) {
+        float a = atan(P.y, P.x);
+        float folds = 72. * a + .82 * grit.a + 1.74 * sin(13. * a + .8 * P.z);
+        float vein = sin(folds) + .53 * sin(folds * 2. + .79 * hand.r);
+        float pleat = nearby * rim * flesh;
+        tissue *= 1. - .36 * pleat * smoothstep(.59, 1.37, vein);
+        slope += vec3(-P.y, P.x, 0.) / radius * (.1 * cos(folds) + .062 * cos(2. * folds)) * pleat * gum;
+      }
+      skin = mix(skin, tissue, gum * flesh);
+      skRough = mix(skRough, .29 + .066 * grit.a, gum * flesh);
+      float worn = smoothstep(.22, .85, tip + .13 * grit.g);
+      vec3 root = mix(vec3(.063, .03, .012), vec3(.47, .294, .132), worn);
+      skin = mix(skin, root * (1. + .36 * grit.a + .21 * hand.r), .86 * gum * horn);
+      skin *= 1. - .68 * (1. - rim) * gum;
+      // The dark orbital saddle unites both pairs of hooded eyes.
+      vec2 brow = vec2(abs(P.x) - 5.22, P.y - 2.54 + .29 * (P.z + 1.62));
+      float mask = length(brow * vec2(.61, 1.)) + .098 * grit.g + .043 * hand.a;
+      float cheek = smoothstep(-5.8, -2.9, P.z) * (1. - smoothstep(-1., -.4, P.z));
+      skin *= 1. - .62 * cheek * (1. - smoothstep(.68, 1.24, mask)) * flesh;
+      // A fine ochre edge and a dark line at the base of each scute.
+      float cut = smoothstep(.13, .4, crease + .07 * soft.b) * (1. - smoothstep(-8., -4., P.z));
+      skin *= 1. - .43 * cut;
+      skin *= 1. - .34 * horn * (1. - wet) * (.89 + .41 * grit.r);
+      float score = smoothstep(.53, .81, hand.r + .28 * hand.b);
+      skin *= 1. + .41 * score * flesh;
+      skRough = mix(skRough, .52 + .22 * grit.r, score * flesh);
+    }
+  #endif
+
   float level = length(slope); slope *= 1. / (1. + .28 * level); // no groove is steeper than light can show
   slope -= N * dot(N, slope);
   skFlat = normalize(vTurn * N); skNormal = normalize(vTurn * normalize(N - slope));
   skin = mix(skin, skin * vec3(1.12, .84, .74), .6 * vPart.z * flesh * (1. - smoothstep(.1, .5, back))); // the bare inside of an ear shows its blood
-  skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .035, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.8, .46, .34), vec3(1., .7, .54), vein) * (.85 + .3 * near.g);
+  skThin = smoothstep(.1, .8, vPart.z) * flesh;
+  if (faceStyle.x == 7.) skThin *= .09; // marked plates are thick, even at the margins
+  float vein = smoothstep(.0, .035, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.8, .46, .34), vec3(1., .7, .54), vein) * (.85 + .3 * near.g);
   skOpen = clamp(vTone.x, 0., 1.); skCave = (1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain))) * mix(.72, 1., smoothstep(.08, .6, vTone.x)); // a hollow gets less of everything
   skLost = min(lost, .35); float alpha = skRough * skRough; skRough = clamp(sqrt(sqrt(alpha * alpha + skLost)), .12, 1.);
   // A crab's legs and a crawler's back can be all that fits in a few pixels.

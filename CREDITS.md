@@ -6,7 +6,7 @@ Everything here is CC0, made in code, or from our other projects (MIT). The reco
 | --- | --- | --- |
 | Syferfontein 18d Clear (Pure Sky), 1k | `tools/skin/sky.hdr`, only on the skin bench | [Poly Haven](https://polyhaven.com/a/syferfontein_18d_clear_puresky), CC0, Greg Zaal and Jarod Guest |
 | Skin, scales, warts, horn and eyes | `src/skin/` | made in code, no pictures |
-| Animals: bodies, skeletons, walk, coats, fur, feathers, armour, faces and lashes, and the flying Seyra with their plumage and flight | `src/animal/`, `src/skin/` | made in code, no pictures, no recordings |
+| Animals: bodies, skeletons, walk, coats, fur, feathers, armour, faces and lashes, the burrowing Orren with banks of sand and airborne dust, and the flying Seyra with their plumage and flight | `src/animal/`, `src/skin/` | made in code, no pictures, no recordings |
 | Landmarks: rock arch, balanced rock, standing stones, giant skeleton | `tools/world/places.py`, `public/world/places.*`, `public/world/land_places.bin` | made in code, no scans of them; their surface uses the ground scans listed below |
 | Landing pod: shape, paint, words, dials, map, baked light | `src/pod/`, `public/pod/light.*` | made in code (`tools/pod/bake.mjs`), no pictures |
 | Scanner, glove and sleeve | `src/tool/`, `public/pod/scanner.*`, `public/pod/glove.bin` | made in code (`tools/pod/glove.mjs`), no pictures, no body model |

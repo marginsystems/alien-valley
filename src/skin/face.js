@@ -6,7 +6,7 @@ import {Vector4} from 'three'
 export function faceUniforms(plan) {
   const head = plan.head, group = {
     grazer: 1, hexer: 1, strider: 2, runner: 2, skink: 3, crawler: 3,
-    crab: 4, strand: 4, giant: 5, flier: 6
+    crab: 4, strand: 4, giant: 5, flier: 6, sandworm: 7
   }[plan.form] ?? 0
   const vec = (...args) => ({value: new Vector4(...args)})
   const uniforms = {
