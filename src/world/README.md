@@ -18,10 +18,16 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
 - `tools/world/load.mjs` shows where a first load goes, `tools/world/creep.mjs` finds things that jump from one picture to the next.
 - Call `world.update(dt, camera, focus, radius)` once per frame before `renderer.render`. `focus` is the middle of the
   animal, `radius` has to hold the whole animal: the live shadow map is fitted to it.
+- Live shadows (`sun.js`) come from two windows in one map. With a `radius` over 5 m somebody is walking: a tight window (6 mm a dot at
+  quality 1) lies on the ground in front of the eye, the wide one holds `focus` and `radius`. Under that the tight one is the
+  animal's. Both move by whole dots, so edges stay still. The sun is Three.js's `SunLight`: a material that replaces parts of
+  `lights_fragment_begin` finds `getSunLightInfo` and `getSunShadow` there, not the directional ones. Ground casts nothing, its shadows are baked.
+- Pebbles show below 5 m over the ground, grow in over the last metres and cast shadows in the tight window only.
+- `weather.fill(seed, x, z)` and `weather.drift(share)` lay fresh sand, on the lee side of stones and in tongues along the wind. `clear()` takes it away.
 - Put animals on `world.ground.height`, or feet sink. In Node: `openGround({top, info})` with `public/world/top.bin`
   (ArrayBuffer) and `public/world/top.json` (parsed).
 - `heading` turns around Y: 0 looks along +Z, so a step ahead is `x + sin(heading)`, `z + cos(heading)`.
-- Light numbers are measured in the sky photo. `sunColor` is what `DirectionalLight` gives: a matt surface shines back
+- Light numbers are measured in the sky photo. `sunColor` is what the light of the sun gives: a matt surface shines back
   `albedo / PI * sunColor * dot(n, sun)`. `skyColor` and `groundColor` need no PI: `albedo * mix(groundColor, skyColor, up)`.
   `scene.environment` already holds both, so a `MeshStandardMaterial` needs neither.
 - There is no `scene.fog`. Ground, rocks, sky and dust carry the haze themselves, brighter towards the sun. For an
