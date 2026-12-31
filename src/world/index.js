@@ -45,6 +45,9 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     Promise.all([bytes(`${assets}top.bin`), json(`${assets}top.json`)]).then(([top, info]) => openGround({ top, info })),
   ]);
 
+  const mark = part => performance.mark?.(`valley ${part}`);  // read by tools/world/load.mjs
+  mark('sky and heights open');
+
   // Light, all measured in the photo.
   const sunLight = sky.info.sun.irradiance, skyLight = sky.info.skyIrradiance;
   const soil = new THREE.Color(...SOIL);
@@ -68,6 +71,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   const before = scene.environment;
   scene.environment = target.texture;
 
+  mark('light ready');
   const prints = createPrints(ground), contact = createContact(look.contact);
   const uniforms = {
     uSkyBase: { value: sky.smooth }, uSunDirection: light.sunDirection, uHaze: light.hazeDensity,
@@ -76,6 +80,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   };
   const [land, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]);
   Object.assign(uniforms, land);
+  mark('ground and rocks open');
 
   const terrain = createTerrain(ground, uniforms, look);
   const litter = look.litter ? createLitter(rocks, uniforms, look.litter) : null;
@@ -86,6 +91,10 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   const dust = createDust(uniforms, light);
   const all = [terrain.mesh, rocks.group, shade, dome, dust.mesh, ...(litter ? [litter.group] : [])];
   scene.add(...all);
+  mark('built');
+  // The shaders start to be made here, side by side in the background, while the page still grows its first animal.
+  renderer.compile(scene, camera);
+  mark('shaders asked for');
   onProgress(1);
 
   let now = 0;

@@ -85,8 +85,9 @@ Soil scan(vec2 p, vec2 dx, vec2 dy, float size, float turn, float layer, float s
   float c = cos(turn), s = sin(turn);
   mat2 r = mat2(c, s, -s, c);
   vec2 uv = r * p / size, ux = r * dx / size, uy = r * dy / size;
-  float k = swap * 7., i = floor(k), f = k - i, w = 0.;
-  vec2 a = uv + sin(vec2(3., 7.) * i) * vec2(1.7, 2.3), b = uv + sin(vec2(3., 7.) * (i + 1.)) * vec2(1.7, 2.3);
+  // One read takes the even copies, the other the odd ones. So neither moves on while it can be seen.
+  float k = swap * 7., i = floor(k), odd = mod(i, 2.), f = abs(odd - (k - i)), w = 0.;
+  vec2 a = uv + sin(vec2(3., 7.) * (i + odd)) * vec2(1.7, 2.3), b = uv + sin(vec2(3., 7.) * (i + 1. - odd)) * vec2(1.7, 2.3);
   vec3 colour, t;
   // Only the seam between two copies needs both.
   if (f < .3) { colour = textureGrad(uGroundColour, vec3(a, layer), ux, uy).rgb; t = textureGrad(uGroundRelief, vec3(a, layer), ux, uy).rgb; }

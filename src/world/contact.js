@@ -43,6 +43,7 @@ export function createContact(size) {
   // Lowest point in the colour, highest in alpha: red keeps the smallest, green the smallest of minus the height.
   const zero = { value: 0 };
   const material = new THREE.ShaderMaterial({
+    name: 'valley contact',
     side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true,
     blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: { uZero: zero },

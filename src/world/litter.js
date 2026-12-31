@@ -37,7 +37,7 @@ export function createLitter(rocks, uniforms, REACH) {
   const group = new THREE.Group();
   group.name = 'pebbles';
   const eyeAt = { value: new THREE.Vector3() };
-  const material = rocks.materialWith(VERTEX, `lay(); vStone = vec4(${kinds[0][0].layer}., vec2(textureLod(uLandNear, place.xz / 128. + .5, 0.).b), 1.6);`, 'fract(spot.x * .137 + spot.y * .311 + spot.z * .618)', { ...uniforms, uEyeAt: eyeAt });
+  const material = rocks.materialWith(VERTEX, `lay(); vPart = 0.; vStone = vec4(${kinds[0][0].layer}., vec2(textureLod(uLandNear, place.xz / 128. + .5, 0.).b), 1.6);`, 'fract(spot.x * .137 + spot.y * .311 + spot.z * .618)', { ...uniforms, uEyeAt: eyeAt });
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, { uEyeAt: eyeAt });

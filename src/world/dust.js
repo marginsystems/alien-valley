@@ -41,6 +41,7 @@ export function createDust(uniforms, light) {
   });
   geometry.instanceCount = MOST;
   const material = new THREE.ShaderMaterial({
+    name: 'valley dust',
     transparent: true, depthWrite: false, premultipliedAlpha: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { ...uniforms, uBillow: { value: billow() }, uSunLight: light.sunColor, uSkyLight: light.skyColor, uGroundLight: light.groundColor },
