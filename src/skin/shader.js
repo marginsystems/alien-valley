@@ -282,6 +282,19 @@ export const skinSky = /* glsl */`
   #endif
 }
 `
+// The scanner's sheet of light travels along the body at rest, from the tail to the head, and leaves thin rings
+// that fade behind it. x: where it is, y: how bright, z: metres between rings, w: metres until a ring is gone.
+export const scanPars = 'uniform vec4 skinScan;\n'
+export const scan = /* glsl */`
+if (skinScan.y > 0.) {
+  float at = vRest.z, wide = max(fwidth(at), 1e-5), front = skinScan.x - at;
+  float sheet = 1. - smoothstep(.0, 1., abs(front) / max(wide * 1.6, skinScan.z * .1));
+  float ring = abs(fract(at / skinScan.z) - .5) * skinScan.z, rings = 1. - smoothstep(wide * .5, wide * 1.7, ring);
+  rings *= step(0., front) * exp(-front / skinScan.w) * smoothstep(.7, .35, wide / skinScan.z);
+  float facing = .25 + .75 * abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  gl_FragColor.rgb += vec3(1., .74, .46) * (sheet * 1.5 + rings * .42) * facing * skinScan.y;
+}
+`
 export const haze = /* glsl */`
 #ifndef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor, 1. - exp(-hazeDensity * length(vViewPosition)));

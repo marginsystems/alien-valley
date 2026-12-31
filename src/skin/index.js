@@ -10,7 +10,7 @@
 import * as T from 'three'
 import {fitBody, legLength, SPOTS, CELLS} from './fit.js'
 import {reliefMap, noiseBlock, TILE, STEEP} from './maps.js'
-import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars, skinPars, skinSurface, skinLights, skinSky, haze, splitShadow} from './shader.js'
+import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars, skinPars, skinSurface, skinLights, skinSky, haze, scan, scanPars, splitShadow} from './shader.js'
 import {createEye} from './eye.js'
 
 const PATTERNS = ['plain', 'patches', 'stripes', 'spots', 'saddle']
@@ -30,7 +30,8 @@ const bare = {
 // Attributes may be packed into bytes; the layout wants 0..1.
 const plainNumbers = a => { if (!a?.normalized) return a?.array; const top = 1 / (2 ** (a.array.BYTES_PER_ELEMENT * 8) - 1); return Float32Array.from(a.array, v => v * top) }
 
-export function createSkin({plan, light = {}, renderer, laid}) {
+// `twin`: another skin of the same body. The new one shares its layout and only keeps its own colours and wobble.
+export function createSkin({plan, light = {}, renderer, laid, twin}) {
   const look = plan.skin, kind = ['hide', 'scales', 'smooth'].includes(look.kind) ? look.kind : 'hide', map = kind === 'smooth' ? 'smooth' : 'hide'
   const given = (name, value) => light[name] || {value}
   const world = {
@@ -48,7 +49,7 @@ export function createSkin({plan, light = {}, renderer, laid}) {
     skinFolds: {value: FOLDS[kind][2] * (1 + .4 * T.MathUtils.smoothstep(plan.height || 1, 1.5, 5))}, // big ones carry more loose skin
     // How dark the lower leg is, and how much the joints and toes harden. Arched legs are nearly armour.
     skinLegs: {value: new T.Vector2(...(plan.form === 'crab' ? [.6 + .35 * dice(4), 1] : kind === 'scales' ? [.25 + .5 * dice(4), .6] : [.1 + .45 * dice(4), .12]))},
-    skinJiggle: {value: new T.Vector3()}, skinFit: {value: bare.fit},
+    skinScan: {value: new T.Vector4(0, 0, .05, .5)}, skinJiggle: {value: new T.Vector3()}, skinFit: {value: bare.fit},
     scaleSpots: {value: bare.four}, scaleLists: {value: bare.four}, scaleShift: {value: bare.one}, scaleGrid: {value: new T.Vector4()}, scaleDims: {value: [0, 0, 0, 0]}, scaleSpan: {value: new T.Vector4()}
   }
 
@@ -61,7 +62,7 @@ export function createSkin({plan, light = {}, renderer, laid}) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + skinVertexPars)
       .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n' + skinVertexNormal)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + jiggle)
-    shader.fragmentShader = splitShadow(shader.fragmentShader, T.ShaderChunk).replace('#include <common>', '#include <common>\n' + worldPars + skinPars(kind))
+    shader.fragmentShader = splitShadow(shader.fragmentShader, T.ShaderChunk).replace('#include <common>', '#include <common>\n' + worldPars + scanPars + skinPars(kind))
       .replace('#include <color_fragment>', skinSurface)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = skRough;')
       .replace('#include <normal_fragment_maps>', `normal = skNormal; { float away = dot(transformNormalByInverseViewMatrix(skFlat, viewMatrix), sunDirection); skReach = sunDirection * skinBody.x * max(.022 * skSoft, .09 * skThin) * smoothstep(.12, -.12, away); }`)
@@ -72,7 +73,7 @@ export function createSkin({plan, light = {}, renderer, laid}) {
           material.clearcoat = clamp(skCoat + skWet, 0., 1.); float film = mix(.36, .16, material.clearcoat); film *= film; material.clearcoatRoughness = clamp(sqrt(sqrt(film * film + skLost)) + geometryRoughness, .08, 1.);
         #endif`)
       .replace('#include <lights_fragment_maps>', skinSky)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + haze)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + scan + haze)
   }
   material.customProgramCacheKey = () => 'alien skin ' + kind
 
@@ -85,10 +86,12 @@ export function createSkin({plan, light = {}, renderer, laid}) {
   depth.customProgramCacheKey = () => 'alien skin shadow'
 
   // What the skin worked out for each geometry it was asked to dress.
-  const fits = new Map()
+  const fits = twin?.fits ?? new Map()
   let worn = null
   function fit(geometry, made = laid) {
-    let f = fits.get(geometry)
+    // Lighter versions of a body share its vertices and so its layout.
+    const body0 = geometry.attributes.position
+    let f = fits.get(body0)
     if (!f) {
       const a = name => plainNumbers(geometry.attributes[name]), body = made?.vertices === geometry.attributes.position.count ? made : fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind, face: plan.head?.length, leg: legLength(plan)})
       const width = Math.min(2048, body.vertices), height = Math.ceil(body.vertices / width), data = new Float32Array(width * height * 4)
@@ -100,10 +103,10 @@ export function createSkin({plan, light = {}, renderer, laid}) {
         f.grid = [s.low[0], s.low[1], s.low[2], 1 / s.cell]; f.dims = [s.dims[0], s.dims[1], s.slots, s.shifts]; f.span = [0, 1, 2].map(m => (s.high[m] - s.low[m]) / 65535).concat(s.big / 65535)
       }
       f.bytes = data.byteLength + (s ? s.spots.byteLength + s.lists.byteLength + s.shift.byteLength : 0)
-      fits.set(geometry, f)
+      fits.set(body0, f)
     }
-    if (worn !== geometry) {
-      worn = geometry; uniforms.skinFit.value = f.fit
+    if (worn !== body0) {
+      worn = body0; uniforms.skinFit.value = f.fit
       if (f.spots) { uniforms.scaleSpots.value = f.spots; uniforms.scaleLists.value = f.lists; uniforms.scaleShift.value = f.shift; uniforms.scaleGrid.value.fromArray(f.grid); uniforms.scaleDims.value = f.dims; uniforms.scaleSpan.value.fromArray(f.span) }
     }
     return f
@@ -116,8 +119,8 @@ export function createSkin({plan, light = {}, renderer, laid}) {
 
   const eye = createEye({plan, uniforms: world, noise}), target = new T.Vector3()
   return {
-    material, eye, depth, fit, kind,
+    material, eye, depth, fit, fits, kind, scan: uniforms.skinScan.value,
     update(dt, {jiggle} = {}) { jiggle ? uniforms.skinJiggle.value.copy(jiggle) : uniforms.skinJiggle.value.copy(target) },
-    dispose() { material.dispose(); depth.dispose(); eye.dispose(); for (const f of fits.values()) for (const k of ['fit', 'spots', 'lists', 'shift']) f[k]?.dispose(); fits.clear(); worn = null }
+    dispose() { material.dispose(); depth.dispose(); eye.dispose(); worn = null; if (!twin) { for (const f of fits.values()) for (const k of ['fit', 'spots', 'lists', 'shift']) f[k]?.dispose(); fits.clear() } }
   }
 }

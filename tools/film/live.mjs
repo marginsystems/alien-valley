@@ -3,7 +3,7 @@ import {mkdirSync} from 'node:fs'
 import {open} from './browser.mjs'
 const [out = 'shots/live', width = 1720, height = 968] = process.argv.slice(2), t0 = Date.now()
 mkdirSync(out, {recursive: true})
-const {page, errors, close} = await open('', {width: +width, height: +height}); let n = 0; const wait = ms => new Promise(r => setTimeout(r, ms))
+const {page, errors, close} = await open('lab.html', {width: +width, height: +height}); let n = 0; const wait = ms => new Promise(r => setTimeout(r, ms))
 const shot = async name => { await page.screenshot({path: `${out}/${String(n++).padStart(2, '0')}-${name}.jpg`, type: 'jpeg', quality: 88}) }
 const state = () => page.evaluate(() => { const w = live.now.walker; return `${live.now.plan.name} ${live.now.plan.form} speed ${w.v.toFixed(2)} at ${w.x.toFixed(1)}, ${w.z.toFixed(1)}, ${live.animals.length} animals` })
 const count = () => page.evaluate(() => live.animals.length + ':' + live.now.plan.name)

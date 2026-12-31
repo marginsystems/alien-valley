@@ -4,25 +4,49 @@ import {Walker} from './walker.js'
 import {createRig} from './rig.js'
 
 const flat = {half: 1e4, height: () => 0}, ball = new T.SphereGeometry(1, 48, 32)
+const three = e => ({...e, centre: new T.Vector3(...e.centre), axis: new T.Vector3(...e.axis), out: new T.Vector3(...e.out), up: new T.Vector3(...e.up)})
+const contact = m => m.name === 'valley contact' // the picture from below that darkens the ground, see src/world/contact.js
+
+// What all animals of one kind and age have in common: the body at rest, in up to four versions from full to light.
+function wardrobe(grown) {
+  if (grown.shared) return grown.shared
+  const {plan, body} = grown, bytes = a => { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(1, a[i])) * 255 + .5; return o }
+  const full = new T.BufferGeometry(), set = (name, a, n, norm) => full.setAttribute(name, new T.BufferAttribute(a, n, norm))
+  set('position', body.position, 3); set('normal', body.normal, 3); set('tone', bytes(body.tone), 4, true); set('part', bytes(body.part), 4, true); set('grain', body.grain, 3)
+  set('skinIndex', body.bone, 4); set('skinWeight', body.weight, 4); full.setIndex(new T.BufferAttribute(body.index, 1))
+  const light = index => { const g = new T.BufferGeometry(); for (const k in full.attributes) g.setAttribute(k, full.attributes[k]); g.setIndex(index); return g }
+  const lists = (body.light ?? []).map(a => new T.BufferAttribute(a, 1)), looks = [full, ...lists.map(light)], shades = lists.length ? lists.map(light) : [light(full.index)]
+  const rest = new Walker(plan, flat), eyes = body.eyes.map(three), inverse = createRig(plan, rest, eyes).update(rest).map(m => m.clone().invert())
+  let z0 = 1e9, z1 = -1e9; for (let i = 2; i < body.position.length; i += 3) { z0 = Math.min(z0, body.position[i]); z1 = Math.max(z1, body.position[i]) }
+  return grown.shared = {looks, shades, eyes, inverse, span: [z0, z1], users: 0, dispose() { for (const g of [...looks, ...shades]) g.dispose(); grown.shared = null }}
+}
 
 export class Creature {
-  constructor({plan, body}, {ground, scene, skin, place}) {
-    this.plan = plan; this.scene = scene; this.skin = skin; this.eyesAt = body.eyes.map(e => ({...e, centre: new T.Vector3(...e.centre), axis: new T.Vector3(...e.axis), out: new T.Vector3(...e.out), up: new T.Vector3(...e.up)}))
-    const g = this.geometry = new T.BufferGeometry(), set = (name, a, n, norm) => g.setAttribute(name, new T.BufferAttribute(a, n, norm)), bytes = a => { const o = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * 255))); return o }
-    set('position', body.position, 3); set('normal', body.normal, 3); set('tone', bytes(body.tone), 4, true); set('part', bytes(body.part), 4, true); set('grain', body.grain, 3)
-    set('skinIndex', body.bone, 4); set('skinWeight', body.weight, 4); g.setIndex(new T.BufferAttribute(body.index, 1))
-    const rest = new Walker(plan, flat), restRig = createRig(plan, rest, this.eyesAt), inverse = restRig.update(rest).map(m => m.clone().invert())
+  constructor(grown, {ground, scene, skin, place}) {
+    const {plan} = grown, w = this.wear = wardrobe(grown); w.users++
+    this.plan = plan; this.scene = scene; this.skin = skin; this.eyesAt = w.eyes
     this.walker = new Walker(plan, ground, place); this.rig = createRig(plan, this.walker, this.eyesAt)
-    const bones = this.rig.matrices.map(m => { const b = new T.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; b.matrixWorld = m; return b })
-    const mesh = this.mesh = new T.SkinnedMesh(g, skin.material); mesh.bind(new T.Skeleton(bones, inverse), new T.Matrix4()); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = plan.name
-    this.group = new T.Group(); this.group.add(mesh)
+    const bones = this.rig.matrices.map(m => { const b = new T.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; b.matrixWorld = m; return b }), skeleton = new T.Skeleton(bones, w.inverse), stay = new T.Matrix4()
+    const mesh = this.mesh = new T.SkinnedMesh(w.looks[0], skin.material); mesh.bind(skeleton, stay); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = plan.name
+    // Shadows and the darkening of the ground come from a lighter body that the eye never gets to see.
+    const shade = this.shade = new T.SkinnedMesh(w.shades[0], new T.MeshBasicMaterial({colorWrite: false, depthWrite: false})); shade.bind(skeleton, stay); shade.castShadow = true; shade.frustumCulled = false; shade.name = plan.name + ' shadow'
+    if (skin.depth) shade.customDepthMaterial = skin.depth
+    mesh.onBeforeRender = (r, s, c, g, m) => g.setDrawRange(0, contact(m) ? 0 : Infinity); shade.onBeforeRender = (r, s, c, g, m) => g.setDrawRange(0, contact(m) ? Infinity : 0); shade.onBeforeShadow = (r, o, c, sc, g) => g.setDrawRange(0, Infinity)
+    this.group = new T.Group(); this.group.add(mesh, shade)
     this.eyes = this.eyesAt.map(() => { const m = new T.Mesh(ball, skin.eye); m.matrixAutoUpdate = false; m.receiveShadow = true; m.frustumCulled = false; this.group.add(m); return m })
     this.focus = new T.Vector3(); this.focusNow = false
     scene.add(this.group); this.follow(0)
   }
+  // Picks the version that looks the same from here. `line`: metres per line of the picture at one metre.
+  detail(eye, line = .0012, lean = 1) {
+    const {looks, shades} = this.wear, d = Math.max(.1, this.focus.distanceTo(eye) - this.size), H = this.plan.height * (this.plan.stance === 'sprawl' ? .0165 : .0115), at = [1.8, 3.4, 6.8].map(k => k * H * .62 / (line * lean))
+    let i = 0; while (i < looks.length - 1 && d > at[i] * (this.look > i ? .92 : 1)) i++ // a little late on the way back, so it never flickers
+    this.look = i; this.mesh.geometry = looks[i]; this.shade.geometry = shades[Math.min(shades.length - 1, Math.max(0, i - (d > at[1] ? 0 : 1)))]
+    for (const e of this.eyes) e.visible = d < Math.max(30, this.plan.height * 40)
+  }
   update(dt, world) {
     this.walker.update(dt)
-    for (const e of this.walker.events) { world.step(e); this.onStep?.(this, e) } this.walker.events.length = 0
+    for (const e of this.walker.events) { world?.step(e); if (world) this.onStep?.(this, e) } this.walker.events.length = 0
     this.follow(dt)
   }
   follow(dt) {
@@ -37,7 +61,7 @@ export class Creature {
     const a = w.spine[0].p, b = w.spine[w.parts].p, c = w.head.base; this.focus.set((a.x + b.x + c.x * .5) / 2.5, (a.y + b.y + c.y * .5) / 2.5 - plan.height * .22, (a.z + b.z + c.z * .5) / 2.5)
   }
   get size() { const p = this.plan; return (p.gap * (p.pairs - 1) + p.front + p.rear + p.neck.length + p.head.length + p.tail.length * .5) * .5 + p.height * .35 }
-  dispose() { this.scene.remove(this.group); this.geometry.dispose(); this.mesh.skeleton.dispose(); this.skin.dispose() }
+  dispose() { this.scene.remove(this.group); this.mesh.skeleton.dispose(); this.shade.material.dispose(); this.skin.dispose(); if (!--this.wear.users && !this.wear.keep) this.wear.dispose() }
 }
 
 // Grows animals beside the picture, so that a key press never waits.

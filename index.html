@@ -3,15 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Alien valley: the animal test</title>
-<meta name="claude:search" content="A 3D test page made with Three.js. Each key press grows a new alien animal from code, with two, four, six or eight legs, or one giant, and it walks, runs and turns on rough red desert ground with striped cliffs. Steer it with the keyboard or the buttons, drag to look around. Also known as the animal test, creature generator, procedural animals, alien planet demo.">
+<title>Alien Valley</title>
+<meta name="description" content="Walk through a valley of alien animals grown from code. Scan all eight kinds, and get back to the pod before the storm.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23a4583a'/%3E%3Cpath d='M7 24l3-9 4-3 9 0 3 4-1 8M12 24l2-7M20 24l1-7M10 15L8 8l4-1' stroke='%23f4efe6' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/src/page.css">
 </head>
 <body>
-<canvas id="view" aria-label="A valley with an animal that code has grown"></canvas>
-<main id="low"><section id="card" aria-live="polite"></section><nav id="keys" aria-label="Controls"></nav></main>
-<div id="veil"><div id="wait"><p>Growing the first animal</p><i id="bar"></i></div></div>
+<canvas id="view" aria-label="The valley, seen through your visor"></canvas>
+<div id="dark"></div>
+<div id="hud">
+  <span id="dot"></span><div id="aim"><div id="tag"></div><div id="line"><i></i></div></div>
+  <div id="pod"><i></i><span></span></div>
+  <div id="news" aria-live="polite"></div>
+  <div id="low"><div id="count"></div><div id="hint" aria-live="polite"></div></div>
+  <aside id="found"></aside>
+</div>
+<div id="pads"><button type="button" id="padScan">Scan</button><button type="button" id="padLow">Crouch</button><button type="button" id="padDoor">Door</button><button type="button" id="padBook">Guide</button></div>
+<section id="guide" aria-label="Field guide"><header><h2>Field guide</h2><p id="pagesof"></p><button type="button" id="closeBook">Close</button></header><div id="pages"></div></section>
+<section id="title"><h1>Alien Valley</h1><p id="about">Eight kinds of animals live out there. Scan them all, and be back in the pod when the storm comes.</p>
+  <div class="row"><button type="button" id="go" class="main">Step out</button><button type="button" id="sound" aria-pressed="false">Sound off</button><button type="button" id="other">Another valley</button></div>
+  <p id="keysline"></p></section>
+<section id="pause"><h2>Paused</h2><div class="row"><button type="button" id="on" class="main">Go on</button><button type="button" id="sound2" aria-pressed="false">Sound off</button></div></section>
+<section id="end"><h2 id="endTitle"></h2><p id="endLine"></p><div class="row"><button type="button" id="again" class="main">Another valley</button><button type="button" id="stay">Stay here</button></div></section>
+<div id="black"></div>
+<div id="veil"><div><p id="waitText">Landing</p><i id="bar"></i></div></div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
