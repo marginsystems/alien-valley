@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { open } from '../film/browser.mjs';
 
 const args = process.argv.slice(2), option = (k, d) => +(args.find(a => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d), names = args.filter(a => !a.includes('='));
-// side: degrees from the way it goes; far: in sizes of the animal; high: metres above the ground in hip heights; look: the same.
+// side: degrees from its tail, 180 is its face; far: in sizes of the animal; high: metres above the ground in hip heights; look: the same.
 const list = {
   small_stand: { form: 'skink', seed: 4, speed: 0, time: 1, side: 100, far: 1.7, high: .5, look: .2, fov: 30 },
   small_walk: { form: 'crawler', seed: 3, speed: 'walk', time: 2.4, side: -70, far: 1.5, high: .45, look: .15, fov: 30 },
@@ -12,6 +12,10 @@ const list = {
   run_sun: { form: 'runner', seed: 9, speed: 'top', time: 3, side: -115, far: 4.4, high: .6, look: .45, fov: 32 },
   giant_side: { form: 'giant', seed: 2, speed: 'walk', time: 7, side: 80, far: 2.6, high: .25, look: .45, fov: 38 },
   giant_sun: { form: 'giant', seed: 2, speed: 'walk', time: 7, side: -100, far: 2.4, high: .25, look: .45, fov: 38 },
+  // From behind, down onto the prints it has just left.
+  trail_giant: { form: 'giant', seed: 2, speed: 'walk', time: 9, side: 15, far: 1.5, high: .55, look: 0, fov: 45 },
+  trail_run: { form: 'runner', seed: 9, speed: 'walk', time: 5, side: 20, far: 1.6, high: .8, look: 0, fov: 40 },
+  trail_small: { form: 'crawler', seed: 3, speed: 'walk', time: 4, side: 20, far: 1.3, high: 1.1, look: 0, fov: 40 },
   giant_foot: { form: 'giant', seed: 2, speed: 'walk', time: 7, side: -60, far: 1.0, high: .2, look: .12, fov: 38 },
 };
 mkdirSync('shots', { recursive: true });
@@ -19,7 +23,7 @@ const q = option('q', 2), { page, close, errors } = await open(`?film&quality=${
 for (const [name, s] of Object.entries(list)) {
   if (names.length && !names.some(n => name.startsWith(n))) continue;
   const r = await page.evaluate(async s => {
-    film.clear(); film.renderer.info.autoReset = false;
+    film.clear(); film.world.clear(); film.renderer.info.autoReset = false;
     const told = await film.grow(s.seed, { form: s.form }), a = film.now, dt = 1 / 30;
     for (let t = 0; t < s.time; t += dt) {
       a.walker.want.speed = typeof s.speed === 'string' ? told[s.speed] : s.speed; a.walker.want.turn = 0;
