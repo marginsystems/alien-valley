@@ -126,13 +126,16 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
       dust.update(now);
     },
 
-    step({ x, y, z, heading = 0, radius = .05, force = 1 }) {
+    step({ x, y, z, heading = 0, radius = .05, force = 1, leg = 0, side = leg % 2 ? -1 : 1, toes, toe }) {
       if (!(Math.abs(x) < 64 && Math.abs(z) < 64)) return;
       const f = Math.min(1, Math.max(0, force)), r = Math.min(1.2, Math.max(.01, radius));
       const onRock = Math.min(1, ground.stone(x, z) / .03);
-      if (onRock < 1) prints.add(x, z, heading, r, f, now);
+      if (onRock < 1) prints.add(x, z, heading, r, f, now, { toes, toe, side });
       dust.add(x, y ?? ground.height(x, z), z, heading, r, f, 1 - onRock * .8, now);
     },
+
+    // Smooth ground and clean air again.
+    clear() { prints.clear(); dust.clear(); },
 
     dispose() {
       scene.remove(...all, lamp, lamp.target);
