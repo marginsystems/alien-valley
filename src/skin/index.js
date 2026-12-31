@@ -1,0 +1,114 @@
+// Skin for animals grown by code. See CONTRACT.md for what a geometry has to bring.
+//
+//   const skin = createSkin({plan, light: world.light, renderer})
+//   const mesh = new SkinnedMesh(geometry, skin.material), eyeball = new Mesh(sphere, skin.eye)
+//   skin.fit(geometry)          // optional: does the layout now instead of in the first frame
+//   skin.update(dt, {jiggle})   // jiggle in metres, in world axes
+//
+// Three kinds: hide, scales, smooth. The mesh also gets a depth material, so shadows wobble along.
+import * as T from 'three'
+import {fitBody, SPOTS, CELLS} from './fit.js'
+import {reliefMap, noiseBlock, TILE, STEEP} from './maps.js'
+import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars, skinPars, skinSurface, skinLights, skinSky, haze, splitShadow} from './shader.js'
+import {createEye} from './eye.js'
+
+const PATTERNS = ['plain', 'patches', 'stripes', 'spots', 'saddle']
+const FOLDS = {hide: [4.6, .85], scales: [3.4, .3], smooth: [5.5, .5]}
+
+const texture = (data, width, height, format, type, internal) => {
+  const t = new T.DataTexture(data, width, height, format, type)
+  t.internalFormat = internal; t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true
+  return t
+}
+const bare = {
+  fit: texture(new Float32Array([0, 0, 1, 1]), 1, 1, T.RGBAFormat, T.FloatType, 'RGBA32F'),
+  four: texture(new Uint32Array(4), 1, 1, T.RGBAIntegerFormat, T.UnsignedIntType, 'RGBA32UI'),
+  one: texture(new Uint32Array(1), 1, 1, T.RedIntegerFormat, T.UnsignedIntType, 'R32UI')
+}
+
+export function createSkin({plan, light = {}, renderer}) {
+  const look = plan.skin, kind = ['hide', 'scales', 'smooth'].includes(look.kind) ? look.kind : 'hide', map = kind === 'smooth' ? 'smooth' : 'hide'
+  const given = (name, value) => light[name] || {value}
+  const world = {
+    sunDirection: given('sunDirection', new T.Vector3(.4, .5, .3).normalize()), skyColor: given('skyColor', new T.Color(.35, .45, .6)), groundColor: given('groundColor', new T.Color(.22, .17, .12)),
+    hazeColor: given('hazeColor', new T.Color(.6, .65, .7)), hazeDensity: given('hazeDensity', 0)
+  }
+  const noise = noiseBlock(), color = (hex, other) => ({value: new T.Color(hex || other)}), luck = (look.seed | 0) * .6180339887 % 1
+  const uniforms = {
+    ...world, skinNoise: {value: noise}, skinMap: {value: renderer ? reliefMap(renderer, map) : null}, skinMapSize: {value: new T.Vector4(TILE[map], STEEP[map], 0, 0)},
+    skinBase: color(look.base, '#7a6a58'), skinBack: color(look.back, '#4b4036'), skinBelly: color(look.belly, '#b3a48c'), skinMark: color(look.mark, '#2c241d'), skinHorn: color(look.horn, '#6f624f'),
+    skinLook: {value: new T.Vector4(look.grain || .015, look.patternScale || .2, look.contrast ?? .5, look.dust ?? .4)},
+    skinBody: {value: new T.Vector4(plan.height || 1, Math.max(0, PATTERNS.indexOf(look.pattern)), luck, luck * 7.13 % 1)},
+    skinJiggle: {value: new T.Vector3()}, skinFit: {value: bare.fit},
+    scaleSpots: {value: bare.four}, scaleLists: {value: bare.four}, scaleShift: {value: bare.one}, scaleGrid: {value: new T.Vector4()}, scaleDims: {value: [0, 0, 0, 0]}, scaleSpan: {value: new T.Vector4()}
+  }
+
+  const material = new T.MeshPhysicalMaterial({color: 0xffffff, roughness: .7, metalness: 0, ior: 1.45})
+  material.name = 'skin ' + kind
+  if (kind === 'smooth') { material.clearcoat = 1; material.clearcoatRoughness = .2 }
+  material.defines = {...material.defines, FOLD_LONG: FOLDS[kind][0].toFixed(2), FOLD_DEEP: FOLDS[kind][1].toFixed(2)}
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + skinVertexPars)
+      .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n' + skinVertexNormal)
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + jiggle)
+    shader.fragmentShader = splitShadow(shader.fragmentShader, T.ShaderChunk).replace('#include <common>', '#include <common>\n' + worldPars + skinPars(kind))
+      .replace('#include <color_fragment>', skinSurface)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = skRough;')
+      .replace('#include <normal_fragment_maps>', `normal = skNormal; { float away = dot(transformNormalByInverseViewMatrix(skFlat, viewMatrix), sunDirection); skReach = sunDirection * skinBody.x * max(.022 * skSoft, .09 * skThin) * smoothstep(.12, -.12, away); }`)
+      .replace('#include <clearcoat_normal_fragment_begin>', '#ifdef USE_CLEARCOAT\n vec3 clearcoatNormal = normalize(mix(skFlat, skNormal, .8));\n#endif')
+      .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + skyPars + skinLights)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat = clamp(skCoat + skWet, 0., 1.); float film = mix(.36, .16, material.clearcoat); film *= film; material.clearcoatRoughness = clamp(sqrt(sqrt(film * film + skLost)) + geometryRoughness, .08, 1.);
+        #endif`)
+      .replace('#include <lights_fragment_maps>', skinSky)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + haze)
+  }
+  material.customProgramCacheKey = () => 'alien skin ' + kind
+
+  const depth = new T.MeshDepthMaterial()
+  depth.name = 'skin shadow'
+  depth.onBeforeCompile = shader => {
+    shader.uniforms.skinJiggle = uniforms.skinJiggle
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 part;\n' + jigglePars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + jiggle)
+  }
+  depth.customProgramCacheKey = () => 'alien skin shadow'
+
+  // What the skin worked out for each geometry it was asked to dress.
+  const fits = new Map()
+  let worn = null
+  function fit(geometry) {
+    let f = fits.get(geometry)
+    if (!f) {
+      const a = name => geometry.attributes[name]?.array, body = fitBody({position: a('position'), normal: a('normal'), index: geometry.index?.array, tone: a('tone'), part: a('part'), grain: a('grain')}, {...look, kind})
+      const width = Math.min(2048, body.vertices), height = Math.ceil(body.vertices / width), data = new Float32Array(width * height * 4)
+      data.set(body.data)
+      f = {fit: texture(data, width, height, T.RGBAFormat, T.FloatType, 'RGBA32F'), body}
+      const s = body.scales
+      if (s) {
+        f.spots = texture(s.spots, SPOTS, s.rows, T.RGBAIntegerFormat, T.UnsignedIntType, 'RGBA32UI'); f.lists = texture(s.lists, CELLS, s.slots / CELLS, T.RGBAIntegerFormat, T.UnsignedIntType, 'RGBA32UI'); f.shift = texture(s.shift, CELLS, s.shift.length / CELLS, T.RedIntegerFormat, T.UnsignedIntType, 'R32UI')
+        f.grid = [s.low[0], s.low[1], s.low[2], 1 / s.cell]; f.dims = [s.dims[0], s.dims[1], s.slots, s.shifts]; f.span = [0, 1, 2].map(m => (s.high[m] - s.low[m]) / 65535).concat(s.big / 65535)
+      }
+      f.bytes = data.byteLength + (s ? s.spots.byteLength + s.lists.byteLength + s.shift.byteLength : 0)
+      fits.set(geometry, f)
+    }
+    if (worn !== geometry) {
+      worn = geometry; uniforms.skinFit.value = f.fit
+      if (f.spots) { uniforms.scaleSpots.value = f.spots; uniforms.scaleLists.value = f.lists; uniforms.scaleShift.value = f.shift; uniforms.scaleGrid.value.fromArray(f.grid); uniforms.scaleDims.value = f.dims; uniforms.scaleSpan.value.fromArray(f.span) }
+    }
+    return f
+  }
+  material.onBeforeRender = (r, scene, camera, geometry, object) => {
+    if (!uniforms.skinMap.value) uniforms.skinMap.value = reliefMap(r, map)
+    fit(geometry)
+    if (!object.customDepthMaterial) object.customDepthMaterial = depth
+  }
+
+  const eye = createEye({plan, uniforms: world, noise}), target = new T.Vector3()
+  return {
+    material, eye, depth, fit, kind,
+    update(dt, {jiggle} = {}) { jiggle ? uniforms.skinJiggle.value.copy(jiggle) : uniforms.skinJiggle.value.copy(target) },
+    dispose() { material.dispose(); depth.dispose(); eye.dispose(); for (const f of fits.values()) for (const k of ['fit', 'spots', 'lists', 'shift']) f[k]?.dispose(); fits.clear(); worn = null }
+  }
+}
