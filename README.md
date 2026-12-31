@@ -1,9 +1,31 @@
-# Alien valley: the animal test
+# Alien valley
 
-Private. Animals that code grows from a seed and that walk properly on any number of legs, in one lit valley.
-It answers one question before a game is built around it: can any random body look alive and heavy?
+Private. A game on foot in one valley: find eight kinds of animals nobody has seen, scan them, pick up what they leave in the
+sand, and be back in the landing pod when the dust storm comes. Every animal grows from a seed in code and walks properly on
+any number of legs. `index.html` is the game, `lab.html` the animal test it began with.
 
-[CONTRACT.md](CONTRACT.md) says how animals, ground and skin meet. [CREDITS.md](CREDITS.md) lists the scans and their licences.
+[GAME.md](GAME.md) is the design, [CONTRACT.md](CONTRACT.md) says how animals, ground and skin meet, [CREDITS.md](CREDITS.md)
+lists the scans and their licences.
+
+## How the game is put together
+| Folder | What |
+| --- | --- |
+| `src/game/game.js` | A round: herds, storms, scans, the pod. Time only comes in through `advance(dt, want)`, so a script can play it. |
+| `src/game/mind.js`, `player.js`, `scan.js` | What an animal decides, how somebody walks, what the scanner can see |
+| `src/game/finds.js`, `relics.js` | Things in the sand: one from every kind, grown from its body plan, kept under the window |
+| `src/game/bot.js` | Plays a round by itself (`?bot`) |
+| `src/storm/`, `src/pod/`, `src/tool/`, `src/world/` | Dust storm, landing pod, hand scanner, ground and light |
+
+| Check (all on a Mergestorm machine) | Command |
+| --- | --- |
+| Tests | `npm test` |
+| A whole round with pictures | `node tools/game/play.mjs out minutes width every` |
+| A visitor with keyboard, mouse or fingers | `node tools/game/real.mjs out width height [phone]` |
+| Frame times on a graphics card | `sh tools/nvidia.sh out "FREE=1 node tools/game/speed.mjs out 1920 1080 175"` |
+| The things in the sand up close | `node tools/game/finds.mjs out width` |
+| The film | `FFMPEG=module node tools/game/film.mjs out "take take" fps width height`, then `tools/game/cut.mjs` |
+
+Address switches: `?valley=7` another valley, `?quality=0..2`, `?mute`, `?bot` plays itself, `?play` waits for a script.
 
 ## How an animal comes about
 1. `src/animal/genome.js`: a seed becomes a plan (form, size, legs, neck, tail, horns, mass). Forms: strider (2 legs), runner, grazer, crawler, giant (4), hexer, skink (6), strand, crab (8).
@@ -21,4 +43,4 @@ It answers one question before a game is built around it: can any random body lo
 | The page used like a visitor | `sh tools/film/live.sh name` (graphics card) |
 | The film | `sh tools/film/film.sh name fps width height ["shots"] [crf]` (graphics card), shots in `src/film/shots.js` |
 
-`?seed=14` starts with another animal, `?quality=0..2` sets the detail of the ground. H hides the buttons.
+In the lab, `?seed=14` starts with another animal, `?quality=0..2` sets the detail of the ground. H hides the buttons.
