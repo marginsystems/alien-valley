@@ -17,7 +17,7 @@ export function assemble(plan, walker) {
 
   // Shapes that matter around each place, so that shading does not ask all of them.
   // `near` for the surface itself, `about` also knows what stands a hand's width away, for the shade.
-  const dist = new Float32Array(count), around = (room, reach) => {
+  const dist = new Float32Array(count), around = (room, reach, far) => {
     const lists = new Map()
     return (x, y, z) => {
       const i = Math.floor(x / room), j = Math.floor(y / room), k = Math.floor(z / room), key = (i + 512) * 1048576 + (j + 512) * 1024 + k + 512
@@ -25,10 +25,10 @@ export function assemble(plan, walker) {
       const cx = Math.abs((i + .5) * room), cy = (j + .5) * room, cz = (k + .5) * room; let m = 1e9
       for (let q = 0; q < count; q++) { dist[q] = one(q, cx, cy, cz); if (dist[q] < m) m = dist[q] }
       const c = []; for (let q = 0; q < count; q++) if (dist[q] < Math.max(m, 0) + reach + data[q * 14 + 9]) c.push(q)
-      l = {c: Int32Array.from(c), n: c.length}; lists.set(key, l); return l
+      l = {c: f.listed(c, cx, cy, cz, room * .8661 + far), n: c.length}; lists.set(key, l); return l
     }
   }
-  const near = around(H * .05, H * .125), about = around(H * .16, H * .28)
+  const near = around(H * .05, H * .125, H * .0501 + Math.max(H, L) * .0061), about = around(H * .16, H * .28, H * .2201)
 
   const normal = new Float32Array(total * 3), tone = new Float32Array(total * 4), part = new Float32Array(total * 4), grain = new Float32Array(total * 3)
   let weight = new Float32Array(total * nb)
@@ -87,7 +87,7 @@ export function assemble(plan, walker) {
       part[i * 4 + 1] = Math.max(part[i * 4 + 1], smooth(.02, .004, lipE) * smooth(plan.head.gape, plan.head.gape + .1, h[2]) * .8, smooth(.055, .02, ns), smooth(.8, .92, h[2]) * .35 * (plan.head.beak ? 0 : 1))
     }
     // Horn where the nearest shape is horn.
-    let d0 = 1e9, d1 = 1e9, soft = 0; for (let q = 0; q < n; q++) { const o = f.info[c[q]], d = one(c[q], Math.abs(x), y, z); if (o.horn) d1 = Math.min(d1, d); else d0 = Math.min(d0, d); if (o.soft && d < H * .01) soft = 1 }
+    let d0 = 1e9, d1 = 1e9, soft = 0; for (let q = 0; q < n * 3; q += 3) { const o = f.info[c[q]], d = f.dist1(c, q, Math.abs(x), y, z); if (o.horn) d1 = Math.min(d1, d); else d0 = Math.min(d0, d); if (o.soft && d < H * .01) soft = 1 }
     part[i * 4] = smooth(-H * .004, H * .004, d0 - d1)
     const spineY = f.table[clamp(Math.round((z - f.z0) / f.dz), 0, f.N) * 4], under = (y - spineY) / D
     part[i * 4 + 3] = Math.max(soft, (1 - legness) * smooth(-.35, -.7, under) * (z > f.z0 && z < f.z1 ? 1 : 0) * .8)
@@ -101,15 +101,28 @@ export function assemble(plan, walker) {
     dirV.addScaledVector(ab.set(nx, ny, nz), -(dirV.x * nx + dirV.y * ny + dirV.z * nz)); if (dirV.lengthSq() < 1e-8) dirV.set(0, 0, -1); dirV.normalize(); grain[i * 3] = dirV.x; grain[i * 3 + 1] = dirV.y; grain[i * 3 + 2] = dirV.z
   }
 
-  // Neighbours even out the weights, so skin stretches instead of creasing.
-  let next = new Float32Array(total * nb); const seen = new Uint16Array(total)
-  for (let pass = 0; pass < 8; pass++) {
-    next.fill(0); seen.fill(0)
-    for (let t = 0; t < index.length; t += 3) for (let e = 0; e < 3; e++) { const i = index[t + e], j = index[t + (e + 1) % 3]; if (i > j) continue; const a = i * nb, b = j * nb; for (let q = 0; q < nb; q++) { next[a + q] += weight[b + q]; next[b + q] += weight[a + q] } seen[i]++; seen[j]++ }
-    for (let i = 0; i < total; i++) { const k = .6 / (seen[i] || 1); for (let q = 0; q < nb; q++) next[i * nb + q] = weight[i * nb + q] * .4 + next[i * nb + q] * k }
-    // Lids and lips stay sharp.
-    for (let i = 0; i < total; i++) { let s = weight[i * nb + rig.ids.jaw]; for (const b of rig.ids.lids) s += weight[i * nb + b]; f.inHead(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], h); if (s > .001 || (h[2] > .05 && Math.abs(h[1]) < .5)) for (let q = 0; q < nb; q++) next[i * nb + q] = weight[i * nb + q] }
-    [weight, next] = [next, weight]
+  // Neighbours even out the weights, so skin stretches instead of creasing. Who hands on to whom is listed once, in the order of the
+  // triangles, and bones that nobody around a point knows are left out.
+  {
+    const start = new Int32Array(total + 1), still = new Uint8Array(total); for (let t = 0; t < index.length; t += 3) for (let e = 0; e < 3; e++) { const i = index[t + e], j = index[t + (e + 1) % 3]; if (i <= j) { start[i + 1]++; start[j + 1]++ } }
+    for (let i = 0; i < total; i++) { start[i + 1] += start[i]; f.inHead(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], h); still[i] = h[2] > .05 && Math.abs(h[1]) < .5 ? 1 : 0 }
+    const giver = new Int32Array(start[total]), at = start.slice(0, total); for (let t = 0; t < index.length; t += 3) for (let e = 0; e < 3; e++) { const a = index[t + e], b = index[t + (e + 1) % 3]; if (a > b) continue; giver[at[a]++] = b; giver[at[b]++] = a }
+    const words = Math.ceil(nb / 32), sum = new Float32Array(nb); let next = new Float32Array(total * nb), knows = new Int32Array(total * words), learnt = new Int32Array(total * words), who = new Int32Array(nb)
+    for (let i = 0; i < total; i++) for (let q = 0; q < nb; q++) if (weight[i * nb + q] !== 0) knows[i * words + (q >> 5)] |= 1 << (q & 31)
+    for (let pass = 0; pass < 8; pass++) {
+      for (let i = 0; i < total; i++) {
+        const o = i * nb, w = i * words, from = start[i], to = start[i + 1], k = .6 / (to - from || 1); let many = 0
+        // Lids and lips stay sharp.
+        let s = weight[o + rig.ids.jaw]; for (const b of rig.ids.lids) s += weight[o + b]
+        const fixed = still[i] || s > .001
+        for (let n = 0; n < words; n++) { let m = knows[w + n]; if (!fixed) for (let e = from; e < to; e++) m |= knows[giver[e] * words + n]; const lost = learnt[w + n] & ~m; learnt[w + n] = m; for (let b = m; b; b &= b - 1) who[many++] = n * 32 + 31 - Math.clz32(b & -b); for (let b = lost; b; b &= b - 1) next[o + n * 32 + 31 - Math.clz32(b & -b)] = 0 }
+        if (fixed) { for (let n = 0; n < many; n++) next[o + who[n]] = weight[o + who[n]]; continue }
+        for (let n = 0; n < many; n++) sum[n] = 0
+        for (let e = from; e < to; e++) { const g = giver[e] * nb; for (let n = 0; n < many; n++) sum[n] += weight[g + who[n]] }
+        for (let n = 0; n < many; n++) { const q = o + who[n]; next[q] = weight[q] * .4 + sum[n] * k }
+      }
+      let t = weight; weight = next; next = t; t = knows; knows = learnt; learnt = t
+    }
   }
 
   const last = mould(plan, walker, f); last?.run(pos, normal, tone, part, total)

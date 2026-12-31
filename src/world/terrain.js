@@ -12,6 +12,7 @@ import { UNDER } from './weather.js';
 const LEVELS = 10;
 const PATCH = 2;                                    // metres along the smallest patch
 
+export const LAND_MAPS = ['uHeightNear', 'uHeightFar', 'uLandNear', 'uLandFar', 'uCover', 'uGroundColour', 'uGroundRelief'];
 export async function loadLand(at, ground, { fine: anisotropy, texture }) {
   const [near, far, cover, colour, relief] = await Promise.all(
     ['light_near.webp', 'light_far.webp', 'cover.webp', 'ground_colour.avif', 'ground_relief.avif'].map(n => pixels(at + n, n.startsWith('ground') ? texture : 0)));

@@ -58,3 +58,11 @@ test('things lie in the sand, can be picked up, kept and lost, and help the scan
     g.advance(1 / 60, still(['KeyE'])); assert.equal(o.state, 'carried'); const cam = new T.PerspectiveCamera(); for (let i = 0; i < 200; i++) { g.advance(1 / 60, still()); f.draw(1 / 60, cam) } g.store(); assert.equal(o.state, 'kept'); for (let i = 0; i < 200; i++) f.draw(1 / 60, cam); assert.equal(f.lay(1), 3); assert.equal(f.lay(2), 2)
   }
 })
+test('what walks past the window in the thick of the storm can be scanned from inside', async () => {
+  const g = await visit(), p = g.player, giant = g.valley.species.find(s => s.form === 'giant'); await g.prepare(1); await g.prepare(2); p.place(g.pod.stand, 0); g.next = .01; let near = 1e9, thick = 0
+  for (let i = 0; i < 60 * 200 && !g.known.has(giant); i++) {
+    const o = g.passers.find(m => m.kind === giant); if (o) { const f = o.a.focus, d = Math.hypot(f.x - p.eye.x, f.z - p.eye.z); p.yaw = Math.atan2(f.x - p.eye.x, f.z - p.eye.z); p.pitch = Math.min(.2, Math.atan2(f.y - p.eye.y, d)); near = Math.min(near, d); thick = Math.max(thick, g.storm.at(p.pos.x, p.pos.z)) }
+    g.advance(1 / 60, {x: 0, z: 0, turnX: 0, turnY: 0, hits: [], scan: !!o}); if (i % 600 === 0) await rest()
+  }
+  assert.ok(near < 25, 'a giant came past'); assert.ok(thick > .9, 'in thick dust'); assert.ok(g.known.has(giant), 'and was scanned')
+})

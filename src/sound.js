@@ -1,17 +1,34 @@
 // Footfalls and wind, made from noise. What a step sounds like follows from the weight on it.
 import {clamp, lerp} from './animal/random.js'
 
-function noise(ctx, secs, brown) { // the same hiss every time
-  const b = ctx.createBuffer(1, ctx.sampleRate * secs, ctx.sampleRate), d = b.getChannelData(0); let s = 20731, y = 0
-  for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; const x = s / 0x3fffffff - 1; if (brown) { y = (y + .02 * x) / 1.02; d[i] = y * 3.2 } else d[i] = x }
-  return b
+// The same hiss every time. The samples do not depend on the context, so they can be made before there is one.
+class Grain {
+  constructor(brown) { this.brown = brown; this.d = new Float32Array(0); this.n = 0; this.s = 20731; this.y = 0 }
+  // Up to `n` samples; with `ms` it stops after that time and says whether it got there.
+  fill(n, ms = Infinity) {
+    if (this.d.length < n) { const d = new Float32Array(n); d.set(this.d.subarray(0, this.n)); this.d = d }
+    const {d, brown} = this, end = performance.now() + ms; let {s, y} = this
+    while (this.n < n) {
+      const to = Math.min(n, this.n + 1024)
+      for (let i = this.n; i < to; i++) { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; const x = s / 0x3fffffff - 1; if (brown) { y = (y + .02 * x) / 1.02; d[i] = y * 3.2 } else d[i] = x }
+      this.n = to; if (performance.now() > end) break
+    }
+    this.s = s; this.y = y; return this.n >= n
+  }
 }
+const GRAINS = [new Grain(false), new Grain(true)], SECS = [2, 8]
+function noise(ctx, which) {
+  const n = Math.floor(ctx.sampleRate * SECS[which]), b = ctx.createBuffer(1, n, ctx.sampleRate), g = GRAINS[which]; g.fill(n); b.getChannelData(0).set(g.d.subarray(0, n)); return b
+}
+// Makes the samples in small bites while the title is up, so that the first click does not wait for them.
+export async function ahead(rate = 48000) { for (const [i, g] of GRAINS.entries()) while (!g.fill(rate * SECS[i], 3)) await new Promise(r => setTimeout(r, 12)) }
+
 export class Sound {
   constructor(ctx, out = ctx.destination) {
     this.ctx = ctx; this.out = ctx.createGain(); const c = ctx.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 4; c.attack.value = .004; c.release.value = .22; this.out.connect(c)
     // The last word: nothing gets louder than the loudspeaker allows.
     const top = ctx.createDynamicsCompressor(), after = ctx.createGain(); top.threshold.value = -4; top.knee.value = 0; top.ratio.value = 20; top.attack.value = .001; top.release.value = .12; after.gain.value = .72; c.connect(top); top.connect(after); after.connect(out); this.many = 0; this.last = 0
-    this.hiss = noise(ctx, 2); this.brown = noise(ctx, 8, true); this.n = 0
+    this.hiss = noise(ctx, 0); this.brown = noise(ctx, 1); this.n = 0
   }
   wind(when = 0, level = .1) {
     const {ctx} = this, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = this.brown; s.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = level

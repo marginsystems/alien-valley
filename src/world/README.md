@@ -15,7 +15,9 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
   often scans are looked up. The heights are the same in all three.
 - Everything loads at once, 22.4 MB. `onProgress` gets the share of bytes, then 1 when everything is built. By then the shaders are being made in the background: `await renderer.compileAsync(scene, camera)` before the first picture waits for the rest of them.
 - Tried for a faster first load and left out. Heavy shader functions called once, in loops the Windows compiler cannot unroll: the ground linked in 1.4 s instead of 2.2 s, but nobody waits for that any more and every picture took .12 ms longer. Unpacking the pictures ahead: it takes the processor from the worker that grows the first animal, .3 s slower.
-- `tools/world/load.mjs` shows where a first load goes, `tools/world/creep.mjs` finds things that jump from one picture to the next.
+- `onLight(world)` is called as soon as the light and the heights are known, long before the rest. Storm, pod and
+  scanner can be built from that object right away; the finished world is the same object.
+- `tools/world/load.mjs` shows where a first load goes and what happens after the button, `tools/world/creep.mjs` finds things that jump from one picture to the next.
 - Call `world.update(dt, camera, focus, radius)` once per frame before `renderer.render`. `focus` is the middle of the
   animal, `radius` has to hold the whole animal: the live shadow map is fitted to it.
 - Live shadows (`sun.js`) come from two windows in one map. With a `radius` over 5 m somebody is walking: a tight window (6 mm a dot at

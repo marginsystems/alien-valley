@@ -57,10 +57,10 @@ export class Game {
     }
     return h
   }
-  // The first herds are in sight of the door, the later ones came with the storm.
+  // The first page looks out of the window at the grazers, the curious ones wait at the door. Later herds came with the storm.
   populate(wave) {
     const s = this.kindsOf(wave), {x, z, heading} = this.home; let list = wave === 0 ? s : [...s.filter(k => !this.known.has(k)), ...s.filter(k => this.known.has(k))], many = 0; const at = [], out = []
-    if (wave === 0) for (const [form, turn, far] of [['grazer', -.72, 24], ['strider', 1.4, 33], ['crab', 2.5, 37]]) { const k = s.find(k => k.form === form); if (k) out.push([k, {x: x + Math.sin(heading + turn) * far, z: z + Math.cos(heading + turn) * far}]) }
+    if (wave === 0) for (const [form, turn, far] of [['grazer', 2.9, 21], ['strider', -.52, 17], ['crab', 1.4, 32]]) { const k = s.find(k => k.form === form); if (k) out.push([k, {x: x + Math.sin(heading + turn) * far, z: z + Math.cos(heading + turn) * far}]) }
     else for (const k of list) {
       if (many + k.many + k.young > 13 && this.known.has(k)) continue; many += k.many + k.young; let best = null; const p = {x: 0, z: 0}
       for (let i = 0; i < 60; i++) { this.ground.path(this.r.next(), p); const d = Math.hypot(p.x - x, p.z - z); let cost = Math.abs(d - (k.form === 'giant' ? 38 : 27)) * .1 + (d < 15 ? 9 : 0) + (Math.max(Math.abs(p.x), Math.abs(p.z)) > this.ground.half - 14 ? 5 : 0); for (const o of at) cost += Math.max(0, 17 - Math.hypot(o.x - p.x, o.z - p.z)); if (!best || cost < best.cost) best = {cost, x: p.x, z: p.z} }
