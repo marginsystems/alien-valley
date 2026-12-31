@@ -6,7 +6,12 @@ export class Bot {
   // Turns the head like a hand on a mouse: quick at first, then settling.
   face(yaw, pitch, dt, k = 7) { const p = this.g.player, ex = wrap(yaw - p.yaw), ey = pitch - p.pitch; this.vx += (k * k * ex - 2 * k * this.vx) * dt; this.vy += (k * k * ey - 2 * k * this.vy) * dt; this.want.turnX = -this.vx * dt; this.want.turnY = -this.vy * dt; return Math.abs(ex) + Math.abs(ey) }
   walk(x, z, dt, {run = false, crouch = false, look = null, near = .4} = {}) {
-    const w = this.want, p = this.g.player, dx = x - p.pos.x, dz = z - p.pos.z, d = Math.hypot(dx, dz), way = Math.atan2(dx, dz) + (this.stuck > .5 ? this.side * 1.1 : 0); w.run = run; w.crouch = crouch
+    const w = this.want, p = this.g.player, {home} = this.g
+    { // The pod is in the way: round it on the nearer side.
+      const ax = p.pos.x - home.x, az = p.pos.z - home.z, bx = x - home.x, bz = z - home.z, ux = bx - ax, uz = bz - az, l = ux * ux + uz * uz, t = l ? Math.min(1, Math.max(0, -(ax * ux + az * uz) / l)) : 0, cx = ax + ux * t, cz = az + uz * t
+      if (Math.hypot(ax, az) > 3 && Math.hypot(bx, bz) > 3 && t > 0 && t < 1 && Math.hypot(cx, cz) < 3.7) { const k = l ? 5.2 / Math.sqrt(l) : 0, side = cx * uz - cz * ux > 0 ? 1 : -1; x = home.x + uz * k * side; z = home.z - ux * k * side; near = Math.min(near, .2) }
+    }
+    const dx = x - p.pos.x, dz = z - p.pos.z, d = Math.hypot(dx, dz), way = Math.atan2(dx, dz) + (this.stuck > .5 ? this.side * 1.1 : 0); w.run = run; w.crouch = crouch
     if (look) this.face(look.yaw, look.pitch, dt); else this.face(way, -.06, dt, 4.5)
     if (d < near) { w.x = w.z = 0; return true }
     const off = wrap(way - p.yaw); w.z = Math.cos(off); w.x = -Math.sin(off); if (Math.abs(off) > 1.2) w.z = w.x = 0
@@ -19,7 +24,8 @@ export class Bot {
     if (g.state !== 'play') return w
     const {storm} = g, bring = g.found.size - g.stored.size, danger = storm.phase === 'coming' && storm.eta < 14 + Math.hypot(p.pos.x - x, p.pos.z - z) / 4 || storm.phase === 'here' || storm.phase === 'passing' && storm.at(p.pos.x, p.pos.z) > .25, home = danger || g.found.size === 8 && bring
     if (home) {
-      if (inside) { if (out < .4 && !g.shut && !this.pressed) { w.hits.push('KeyE'); this.pressed = 1 } this.walk(room.x, room.z, dt, {look: {yaw: stand.heading, pitch: -.02}, near: .25}) }
+      if (inside) { if (out < .4 && !g.shut && !this.pressed) { w.hits.push('KeyE'); this.pressed = 1 } const o = g.passers.find(m => !g.known.has(m.kind)), f = o?.a.focus, seen = f && Math.abs(wrap(Math.atan2(f.x - p.eye.x, f.z - p.eye.z) - stand.heading)) < .75
+        this.walk(room.x, room.z, dt, {look: seen ? {yaw: Math.atan2(f.x - p.eye.x, f.z - p.eye.z), pitch: Math.atan2(f.y - p.eye.y, Math.hypot(f.x - p.eye.x, f.z - p.eye.z))} : {yaw: stand.heading, pitch: -.02}, near: .25}); w.scan = !!seen }
       else if (g.shut) { if (this.walk(door.x, door.z, dt, {run: true, near: .8}) && !this.pressed) { w.hits.push('KeyE'); this.pressed = 1 } }
       else if (out > 4.9 || out < 1 || !this.lined) { this.lined = this.walk(door.x, door.z, dt, {run: true, near: .7}) } else this.walk(room.x, room.z, dt, {near: .3})
       if (this.pressed) { this.pressed += dt; if (this.pressed > 4) this.pressed = 0 } return w

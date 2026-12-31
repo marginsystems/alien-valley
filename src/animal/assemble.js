@@ -69,7 +69,7 @@ export function assemble(plan, walker) {
     // Jaw and lids.
     if (onHead) {
       const id = rig.ids, hw = weight[i * nb + id.head]
-      const low = smooth(.012, -.012, h[1] - f.mouthLine(h[2])), jaw = hw * low * smooth(.08, .42, h[2]) * smooth(-.6, -.2, -Math.abs(h[0]))
+      const low = smooth(.012, -.012, h[1] - f.mouthLine(h[2], Math.abs(h[0]))), jaw = hw * low * smooth(.08, .42, h[2]) * smooth(-.6, -.2, -Math.abs(h[0]))
       weight[i * nb + id.jaw] = jaw; weight[i * nb + id.head] -= jaw
       f.eyes.forEach((o, k) => {
         const ex = x - o.p.x, ey = y - o.p.y, ez = z - o.p.z, s = Math.hypot(ex, ey, ez) / o.r; if (s > 1.7) return
@@ -78,7 +78,7 @@ export function assemble(plan, walker) {
         if (lid > 0) { const b0 = id.lids[k * 2]; for (let b = 0; b < nb; b++) weight[i * nb + b] *= 1 - lid; weight[i * nb + b0] += lid }
         part[i * 4 + 1] = Math.max(part[i * 4 + 1], smooth(1.22, 1.02, s) * smooth(-.3, .1, a))
       })
-      const lipE = Math.abs(h[1] - f.mouthLine(h[2])), ns = Math.hypot(Math.abs(h[0]) - f.nostril[0], h[1] - f.nostril[1] + .02, h[2] - f.nostril[2] + .03)
+      const lipE = Math.abs(h[1] - f.mouthLine(h[2], Math.abs(h[0]))), ns = Math.hypot(Math.abs(h[0]) - f.nostril[0], h[1] - f.nostril[1] + .02, h[2] - f.nostril[2] + .03)
       part[i * 4 + 1] = Math.max(part[i * 4 + 1], smooth(.02, .004, lipE) * smooth(plan.head.gape, plan.head.gape + .1, h[2]) * .8, smooth(.055, .02, ns), smooth(.8, .92, h[2]) * .35 * (plan.head.beak ? 0 : 1))
     }
     // Horn where the nearest shape is horn.
