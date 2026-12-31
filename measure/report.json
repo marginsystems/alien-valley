@@ -6,125 +6,129 @@
   "canvas": "1920x1080",
   "frame_limit": false,
   "machine_was_quiet": true,
-  "ready_after_s": 12,
+  "ready_after_s": 10,
   "was_steady": true,
   "measured_s": 20,
   "frames": {
-    "frames_per_second": 180.3,
+    "frames_per_second": 352.4,
     "frame_ms": {
-      "p50": 2.1,
-      "p95": 17.4,
-      "p99": 29.2,
-      "worst": 106.9
+      "p50": 2.7,
+      "p95": 3.8,
+      "p99": 4.3,
+      "worst": 10.4
     },
-    "draws_per_frame": 70,
+    "draws_per_frame": 66,
     "frames_per_second_every_5_s": [
-      179.6,
-      185.6,
-      195.2,
-      160.4
+      353.6,
+      345.8,
+      357,
+      353.2
     ]
   },
   "card": {
     "name": "NVIDIA A10G",
     "driver": "621.40",
-    "load_percent": 99,
-    "highest_load_percent": 100,
-    "mhz": 1691,
-    "memory_mb": 654,
-    "watts": 298
+    "load_percent": 70,
+    "highest_load_percent": 81,
+    "mhz": 1710,
+    "memory_mb": 672,
+    "watts": 202
   },
-  "busy_cores": 2.25,
+  "busy_cores": 3.9,
   "cores_by_chrome_process": [
     {
-      "type": "GPU",
-      "cores": 1.59
+      "type": "renderer",
+      "cores": 1.74
     },
     {
-      "type": "renderer",
-      "cores": 0.43
+      "type": "GPU",
+      "cores": 1.03
+    },
+    {
+      "type": "browser",
+      "cores": 0.02
     }
   ],
   "main_thread": [
     {
-      "percent": 16.1,
-      "name": "drawElementsInstanced",
-      "at": null
-    },
-    {
-      "percent": 15.6,
+      "percent": 38.5,
       "name": "update",
-      "at": "world-ZQ-0tR8l.js:188:1321"
+      "at": "world-H0Fa_e0R.js:272:1352"
     },
     {
-      "percent": 14.1,
-      "name": "bufferSubData",
-      "at": null
-    },
-    {
-      "percent": 12.3,
-      "name": "uniformMatrix4fv",
-      "at": null
-    },
-    {
-      "percent": 8.3,
-      "name": "bindVertexArray",
-      "at": null
-    },
-    {
-      "percent": 3.5,
-      "name": "uniform3f",
-      "at": null
-    },
-    {
-      "percent": 3.5,
-      "name": "w",
-      "at": "world-ZQ-0tR8l.js:272:239"
-    },
-    {
-      "percent": 3.4,
+      "percent": 6.9,
       "name": "(program)",
       "at": null
     },
     {
+      "percent": 5.6,
+      "name": "A",
+      "at": "world-H0Fa_e0R.js:422:241"
+    },
+    {
       "percent": 3.1,
-      "name": "bindBuffer",
+      "name": "bufferSubData",
       "at": null
     },
     {
-      "percent": 2.9,
-      "name": "bindTexture",
-      "at": null
+      "percent": 2.6,
+      "name": "(anonymous)",
+      "at": "three.module-Dw0rYLA1.js:4221:28817"
     },
     {
       "percent": 1.9,
-      "name": "activeTexture",
+      "name": "update",
+      "at": "world-H0Fa_e0R.js:423:771"
+    },
+    {
+      "percent": 1.9,
+      "name": "ir",
+      "at": "three.module-Dw0rYLA1.js:4221:37432"
+    },
+    {
+      "percent": 1.7,
+      "name": "getParameters",
+      "at": "three.module-Dw0rYLA1.js:4170:2522"
+    },
+    {
+      "percent": 1.7,
+      "name": "bindVertexArray",
       "at": null
     },
     {
-      "percent": 1.4,
-      "name": "uniformMatrix3fv",
-      "at": null
-    },
-    {
-      "percent": 1.3,
-      "name": "drawElements",
-      "at": null
-    },
-    {
-      "percent": 0.9,
-      "name": "uniform1fv",
-      "at": null
-    },
-    {
-      "percent": 0.7,
+      "percent": 1.5,
       "name": "renderBufferDirect",
       "at": "three.module-Dw0rYLA1.js:4221:28724"
     },
     {
-      "percent": 0.6,
+      "percent": 1.5,
+      "name": "update",
+      "at": "world-H0Fa_e0R.js:422:914"
+    },
+    {
+      "percent": 1.4,
+      "name": "multiplyMatrices",
+      "at": "three.core-BkSFlTer.js:1:48117"
+    },
+    {
+      "percent": 1.4,
       "name": "(anonymous)",
-      "at": "three.module-Dw0rYLA1.js:4221:28817"
+      "at": "world-H0Fa_e0R.js:1:1606"
+    },
+    {
+      "percent": 1.4,
+      "name": "updateMatrixWorld",
+      "at": "three.core-BkSFlTer.js:1:62334"
+    },
+    {
+      "percent": 0.9,
+      "name": "texSubImage2D",
+      "at": null
+    },
+    {
+      "percent": 0.9,
+      "name": "drawElementsInstanced",
+      "at": null
     }
   ],
   "page_errors": []
