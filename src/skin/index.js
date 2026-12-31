@@ -14,7 +14,7 @@ import {reliefMap, askReliefs, noiseBlock, TILE, STEEP} from './maps.js'
 import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars, skinPars, skinSurface, skinLights, skinSky, haze, scan, scanPars, splitShadow} from './shader.js'
 import {createEye} from './eye.js'
 
-const PATTERNS = ['plain', 'patches', 'stripes', 'spots', 'saddle']
+const PATTERNS = ['plain', 'patches', 'stripes', 'spots', 'saddle', 'rings', 'bands', 'eyespots', 'rosettes', 'network']
 const FOLDS = {hide: [4.2, .9, .3], scales: [3.4, .4, 0], smooth: [5.5, .75, .3]} // length, depth, on open skin
 
 const texture = (data, width, height, format, type, internal) => {
@@ -43,9 +43,10 @@ export function createSkin({plan, light = {}, renderer, laid, twin}) {
   const noise = noiseBlock(), color = (hex, other) => ({value: new T.Color(hex || other)}), luck = (look.seed | 0) * .6180339887 % 1, dice = n => (luck * (n * 37 + 11)) % 1
   const uniforms = {
     ...world, skinNoise: {value: noise}, skinMap: {value: renderer ? reliefMap(renderer, map) : null}, skinMapSize: {value: new T.Vector4(TILE[map], STEEP[map], 0, 0)},
-    skinBase: color(look.base, '#7a6a58'), skinBack: color(look.back, '#4b4036'), skinBelly: color(look.belly, '#b3a48c'), skinMark: color(look.mark, '#2c241d'), skinHorn: color(look.horn, '#6f624f'),
+    skinDisplay: color(look.display, look.mark || '#ab6428'), skinBase: color(look.base, '#7a6a58'), skinBack: color(look.back, '#4b4036'), skinBelly: color(look.belly, '#b3a48c'), skinMark: color(look.mark, '#2c241d'), skinHorn: color(look.horn, '#6f624f'),
+    skinHead: {value: new T.Vector2(plan.head?.length || .4, plan.head?.broad || .5)},
     skinLook: {value: new T.Vector4(look.grain || .015, look.patternScale || .2, look.contrast ?? .5, look.dust ?? .4)},
-    skinBody: {value: new T.Vector4(plan.height || 1, Math.max(0, PATTERNS.indexOf(look.pattern)), luck, luck * 7.13 % 1)},
+    skinBody: {value: new T.Vector4(plan.height || 1, Math.max(0, PATTERNS.indexOf(look.motif ?? look.pattern)), luck, luck * 7.13 % 1)},
     // From cobbled like a rhino to finely wrinkled like an elephant.
     skinStyle: {value: new T.Vector4(1.15 - .5 * dice(1), .35 + .9 * dice(1), .8 + .5 * dice(2), .3 + .7 * dice(3))},
     skinFolds: {value: FOLDS[kind][2] * (1 + .4 * T.MathUtils.smoothstep(plan.height || 1, 1.5, 5))}, // big ones carry more loose skin

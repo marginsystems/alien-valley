@@ -4,24 +4,51 @@ import {seeded, clamp, lerp} from './random.js'
 
 export const G = 9.81
 
+// A valley deals out families without replacement. The seed chooses the animal's
+// local variation within its family, so near neighbours never differ by a tint alone.
+// Flank, back, belly, markings, horn and the display colour of throat and crest (sRGB).
 const COATS = [
-  // base, back, belly, mark, horn: colours that living animals wear, so that eight kinds can be told apart from far away
-  ['#915133', '#71301f', '#cab28d', '#251712', '#2e211b'], // fox red
-  ['#3a5450', '#22393f', '#a3936c', '#9c6835', '#2c2a27'], // teal with orange marks
-  ['#7a5c28', '#553513', '#ab9a70', '#20160e', '#40301f'], // golden brown
-  ['#48532f', '#2e3b20', '#8d8761', '#8a7238', '#3a3424'], // leaf green
-  ['#6b302b', '#461b1b', '#9d7b64', '#96785f', '#3a2a24'], // carmine
-  ['#3c5166', '#203447', '#b5ad99', '#c88f46', '#2b2b2c'], // steel blue with amber marks
-  ['#c0af8d', '#b58e5b', '#cfc5b0', '#6b351f', '#4a3323'], // cream with chestnut marks
-  ['#383230', '#1d1a19', '#a9672b', '#cc9b3b', '#1f1c1a'], // black and amber, like a salamander
-  ['#744a3f', '#662c26', '#b0957f', '#3b1917', '#4b3029'], // rose brown
-  ['#477252', '#225143', '#a8482c', '#132a24', '#2a2c26'], // forest green with a red belly
-  ['#7d5b3b', '#563723', '#c4a980', '#42888d', '#33281f'], // tawny with turquoise marks
-  ['#968d7a', '#3b3430', '#b3ab99', '#14110f', '#2a2622'], // bone and black
-  ['#526872', '#2f4653', '#cabda1', '#9f5134', '#38322d'], // slate blue with rust marks
-  ['#454229', '#33351a', '#76705a', '#231d12', '#40391f'], // lichen
-  ['#563525', '#391f15', '#b68a5e', '#d4c6ad', '#2b1d16']  // chocolate with cream marks
+  [ // fox and copper
+    ['#a75220', '#6f2d15', '#d8b184', '#321c15', '#35251d', '#247577'],
+    ['#a94516', '#742b12', '#cc9d65', '#43230f', '#463122', '#e9b64c']
+  ],
+  [ // turquoise
+    ['#177779', '#123e46', '#9bbea8', '#102c2b', '#253533', '#c76421'],
+    ['#237775', '#17414a', '#b8c9aa', '#102e32', '#272f29', '#c99038']
+  ],
+  [ // yellow ochre
+    ['#bb8b20', '#815016', '#d5bb78', '#301c0f', '#38261d', '#aa351a'],
+    ['#ac8118', '#724516', '#ccb478', '#261810', '#2b2118', '#31655c']
+  ],
+  [ // leaf and olive
+    ['#4b7328', '#253d1c', '#acb96c', '#1d2e12', '#373423', '#b85824'],
+    ['#3d6a2b', '#1d3921', '#a5b77e', '#11281d', '#25251a', '#d69927']
+  ],
+  [ // carmine
+    ['#822323', '#4f1819', '#bf8262', '#301b15', '#312822', '#d29438'],
+    ['#79221b', '#471415', '#bf927a', '#251410', '#36231b', '#408185']
+  ],
+  [ // kingfisher
+    ['#244f82', '#122b43', '#98adbb', '#121f2e', '#1d2224', '#cf6a23'],
+    ['#254775', '#14253a', '#a0b5be', '#101a2b', '#2b2b29', '#d39536']
+  ],
+  [ // ivory and bone
+    ['#c5bca2', '#82745e', '#dfd2b7', '#512614', '#4a3323', '#974124'],
+    ['#bcb7a4', '#726851', '#d6c9ad', '#29231c', '#332d23', '#297071']
+  ],
+  [ // soot with the warning colours of a salamander
+    ['#242522', '#111513', '#836035', '#c2851c', '#191914', '#d68516']
+  ]
 ]
+// Keep the broad pattern for consumers of plan.skin. The motif describes its edge and fill.
+const MOTIFS = {
+  strider: ['rings', 'bands', 'eyespots'], runner: ['rosettes', 'stripes', 'bands'],
+  grazer: ['rings', 'bands', 'stripes'], crawler: ['network', 'rings', 'eyespots'],
+  hexer: ['patches', 'network', 'eyespots'], skink: ['rings', 'network', 'rosettes'],
+  strand: ['rosettes', 'bands', 'network'], crab: ['bands', 'eyespots', 'rings'],
+  giant: ['network', 'stripes', 'saddle']
+}
+const PATTERN = {rings: 'stripes', bands: 'stripes', eyespots: 'spots', rosettes: 'spots', network: 'patches'}
 const EYES = ['#b8862f', '#7d5a22', '#a9a24a', '#5c3a1c', '#8a9a86', '#c0602a']
 const A = ['Ka', 'Mo', 'Tor', 'Vel', 'Un', 'Sha', 'Bro', 'Ith', 'Gal', 'Os', 'Ren', 'Dra', 'Hul', 'Ya', 'Cer', 'Zum', 'Ab', 'Lor', 'Pel', 'Nok']
 const B = ['ra', 'lo', 'gu', 'mi', 'the', 'dor', 'va', 'ku', 'sha', 'ne', 'bo', 'ri', 'zan', 'mu', 'la']
@@ -107,14 +134,17 @@ export function grow(seed, wish = {}) {
   const tailLength = H * (arch ? 0 : side ? r.range(2.2, 3.6) : heavyTail ? r.range(1.1, 1.7) : r.range(.35, .8))
   const tailThick = depth * (heavyTail ? r.range(.3, .42) : .13)
 
-  const own = r.pick(COATS), coat = wish.coat === undefined ? own : COATS[wish.coat % COATS.length]
+  // One draw, as before. The fractional part varies the coat independently of the family.
+  const own = r.next() * coats, family = COATS[(wish.coat ?? Math.floor(own)) % coats]
+  const coat = family[Math.floor((own % 1) * family.length)]
   const kind = column ? 'hide' : side ? r.pick(['scales', 'scales', 'smooth']) : arch ? r.pick(['scales', 'hide']) : r.pick(['hide', 'hide', 'scales', 'smooth'])
   const skin = {
-    kind, base: coat[0], back: coat[1], belly: coat[2], mark: coat[3], horn: coat[4], eye: r.pick(EYES),
-    pattern: giant ? r.pick(['plain', 'patches']) : r.pick(['plain', 'patches', 'stripes', 'stripes', 'spots', 'saddle']),
-    patternScale: depth * r.range(.3, .8), contrast: r.range(.5, .95),
+    kind, base: coat[0], back: coat[1], belly: coat[2], mark: coat[3], horn: coat[4], display: coat[5], eye: r.pick(EYES),
+    motif: r.pick(MOTIFS[form]), patternScale: depth * r.range(.46, .84), contrast: r.range(.78, .98),
     grain: (kind === 'hide' ? .02 : .011) * Math.pow(H, .7), dust: r.range(.12, .42), seed: r.int(1, 1e6)
   }
+
+  skin.pattern = PATTERN[skin.motif] ?? skin.motif
 
   // Five kinds of skull. `profile` lifts the bridge of the nose, `gape` is where the mouth ends.
   const face = r.pick(side ? ['wedge', 'wedge', 'broad'] : arch ? ['wedge', 'broad', 'bill'] : column ? ['ram', 'broad', 'long'] : form === 'strider' ? ['bill', 'wedge', 'long', 'ram'] : ['long', 'ram', 'ram', 'broad', 'wedge', 'bill'])
