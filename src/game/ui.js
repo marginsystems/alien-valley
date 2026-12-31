@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s)
 // Something that is there or not, and moves a little when it comes and goes.
 export class Show {
   constructor(el, {y = 10, x = 0, k = 150, on = false} = {}) { this.el = el; this.y = y; this.dx = x; this.k = k; this.on = on; this.v = 0; this.a = on ? 1 : 0; this.last = -1; this.paint() }
-  set(on) { this.on = !!on; return this }
+  set(on) { if (this.on !== !!on || this.el.style.pointerEvents === '') this.el.style.pointerEvents = on ? 'inherit' : 'none'; this.on = !!on; return this }
   update(dt) {
     const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, c = 1.75 * Math.sqrt(this.k); for (let i = 0; i < n; i++) { this.v += (this.k * ((this.on ? 1 : 0) - this.a) - c * this.v) * h; this.a += this.v * h }
     if (!this.on && this.a < .002 && Math.abs(this.v) < .02) this.a = this.v = 0
