@@ -193,17 +193,19 @@ export function sculpt(plan, walker, rig) {
   const face01 = o => smooth(-.42, -.18, o[2]) * smooth(.85, .6, Math.abs(o[1])) * smooth(1.0, .7, o[0])
   const inHead = (x, y, z, o) => { const ry = y - H0.y, rz = z - H0.z; o[0] = x / L; o[1] = (ry * up.y + rz * up.z) / L; o[2] = (ry * dir.y + rz * dir.z) / L; return o }
   const h3 = [0, 0, 0], ribs = (upright || column) && !lean ? .3 : 1, folds = plan.skin.kind === 'hide' ? 1 : plan.skin.kind === 'smooth' ? .35 : .15
-  const chestZ = plan.pairs === 1 ? z1 * .5 : lerp(first.z, last.z, .68), mouthLine = z => lerp(-hs * .33, -.05 - sn * .24, smooth(head.gape - .05, .88, z)) - .02 * smooth(.14, 0, z - head.gape), gape = head.gape
-  const nostril = [sn * sw * (bill ? .2 : .27), top(.86) + sn * (bill ? .16 : .1), bill ? .72 : .9]
+  const chestZ = plan.pairs === 1 ? z1 * .5 : lerp(first.z, last.z, .68), front = sn * Math.max(.6, sw), // The line of the mouth. In front it rises to a cleft under the nose and falls to the sides.
+    mouthLine = (z, x = 1) => lerp(-hs * .33, -.05 - sn * .24, smooth(head.gape - .05, .88, z)) - .02 * smooth(.14, 0, z - head.gape) + (head.beak || bill ? 0 : (.2 * sn * Math.exp(-((x / (front * .17)) ** 2)) - .05 * sn) * smooth(.82, .96, z)), gape = head.gape
+  const nostril = bill ? [sn * sw * .2, top(.86) + sn * .16, .72] : [sn * Math.max(1, sw * .92) * .25, top(.9) + sn * .02 + .02, .98]
   function detail(d, x, y, z) {
     if (Math.abs(d) > H * .05) return d
     inHead(x, y, z, h3); const [hx, hy, hz] = h3
     if (hz > -.15 && Math.abs(hy) < .6 && hx < .7) {
-      const e = hy - mouthLine(hz)
+      const e = hy - mouthLine(hz, hx), tip = smooth(.8, .93, hz)
       d += L * (head.beak ? .01 : .017) * Math.exp(-((e / .011) ** 2)) * smooth(gape - .06, gape + .05, hz)      // mouth
-      if (!head.beak || hz < .8) d -= L * .007 * Math.exp(-(((Math.abs(e) - .026) / .018) ** 2)) * smooth(gape, gape + .12, hz) // lips
-      const nx = hx - nostril[0], ny = hy - nostril[1] + .02, nz = hz - nostril[2] + .03, q = (nx * nx + ny * ny * 2.2 + nz * nz * .8) / .0011
-      d += L * .034 * Math.exp(-q) - L * .012 * Math.exp(-(((Math.sqrt(q) - 1.7) / .7) ** 2))                    // nostril and its rim
+      if (!head.beak || hz < .8) d -= L * lerp(.007, .0035, tip) * Math.exp(-(((Math.abs(e) - .026) / .018) ** 2)) * smooth(gape, gape + .12, hz) // lips
+      if (!head.beak && !bill && e > 0) d += L * .011 * Math.exp(-((hx / .007) ** 2)) * smooth(.88, .96, hz) * smooth(sn * .5, sn * .3, e) // the cleft from nose to lip
+      const hole = bill ? 1 : clamp(Math.sqrt(sn * sn * 26 * Math.max(1, sw * .8)), 1, 1.7), nx = hx - nostril[0], ny = hy - nostril[1] + .02, nz = hz - nostril[2] + .03, nu = nx * .86 + ny * .5, nv = ny * .86 - nx * .5, q = (bill ? nx * nx + ny * ny * 2.2 + nz * nz * .8 : (nu * nu * .75 + nv * nv * 2.6) / (hole * hole) + nz * nz * .55) / .0011
+      d += L * .036 * hole * Math.exp(-q * q * .6 - q * .4) - L * .012 * Math.exp(-(((Math.sqrt(q) - 1.7) / .7) ** 2))                    // nostril and its rim
       for (const o of eyes) {
         const ex = x - o.p.x, ey = y - o.p.y, ez = z - o.p.z, s = Math.sqrt(ex * ex + ey * ey + ez * ez)
         if (s > o.r * 2.6) continue
@@ -236,6 +238,12 @@ export function sculpt(plan, walker, rig) {
       d = (e < d ? e : d) - (g > 0 ? g * g / k * .25 : 0)
     }
     return d
+  }
+  // The nostrils lie in the skin: from in front of the nose (or above a bill) the way goes in until it is met.
+  if (!head.beak) {
+    const p = at(0, 0, 0), s = bill ? up.clone().negate() : dir.clone().negate(); p.copy(P(nostril[0], nostril[1] - .02, nostril[2] - .03)).addScaledVector(s, -L * .4); let t = 0
+    for (let i = 0; i < 60; i++) { const d = field(p.x + s.x * t, p.y + s.y * t, p.z + s.z * t, all, count); if (d < L * .0015) break; t += Math.max(d * .7, L * .001); if (t > L * .9) break }
+    if (t < L * .9) { const o = [0, 0, 0]; inHead(nostril[0] * L, p.y + s.y * t, p.z + s.z * t, o); nostril[1] = o[1] + .02; nostril[2] = o[2] + .03 }
   }
   const flatFeet = []; info.forEach((o, i) => { if (o.floor) flatFeet.push(i) })
   const full = (x, y, z, list = all, m = count) => { let d = detail(field(x, y, z, list, m), Math.abs(x), y, z); if (y < H * .02) d = Math.max(d, -y) * 1; return d } // soles are flat

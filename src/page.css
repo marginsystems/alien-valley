@@ -10,7 +10,6 @@ html, body { height: 100%; overflow: hidden; background: #2b2824; color: var(--i
 #aim { position: absolute; left: 50%; top: calc(50% + 30px); translate: -50% 0; width: 260px; display: grid; gap: 7px; justify-items: center; text-align: center }
 #tag, #hint, #news, #count { display: grid } #tag > *, #hint > *, #news > *, #count > * { grid-area: 1 / 1 }
 #tag b { font-weight: 600; font-size: 16px } #tag p { color: var(--dim); font-size: 14px }
-#line { width: 132px; height: 3px; background: #f6f0e63d; border-radius: 2px; overflow: hidden } #line i { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: 0 50% }
 #pod { position: absolute; translate: -50% -50%; display: grid; justify-items: center; gap: 5px; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap }
 #pod i { width: 0; height: 0; border: 5px solid transparent; border-top: 7px solid var(--ink); border-bottom: 0; order: 2 }
 #news { position: absolute; top: 9%; left: 50%; translate: -50% 0; width: min(560px, calc(100vw - 40px)); text-align: center; font-size: 19px; font-weight: 600; line-height: 1.3 }
@@ -36,3 +35,6 @@ button:hover { background: #fff5e63d } button:focus-visible, button.on, button[a
 @media (max-width: 900px) { #pages { grid-template-columns: repeat(2, 1fr) } #found { width: 216px } #found .mood { display: none } #news { font-size: 17px } #hint > div { white-space: normal } }
 @media (max-width: 700px) { #guide { width: calc(100vw - 20px); padding: 12px } #title, #pause, #end { padding-inline: 18px } button { height: 40px } #low { grid-template-columns: 1fr; gap: 8px; padding-inline: 16px; padding-bottom: 134px } #hint { text-align: left } #hint > div { justify-self: start } #found { right: 12px; top: 26% } }
 body.film #veil, body.film #title { display: none }
+#line { position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; rotate: -90deg; overflow: visible }
+#line circle { fill: none; stroke: rgba(20, 14, 8, .34); stroke-width: 2.5 }
+#line circle:last-child { stroke: rgb(255, 244, 226); stroke-dasharray: 100; stroke-dashoffset: 100 }

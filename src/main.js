@@ -10,9 +10,11 @@ import {Bot} from './game/bot.js'
 import {Voices} from './game/voice.js'
 import {Sound} from './sound.js'
 import {clamp} from './animal/random.js'
+import {plate} from './game/plate.js'
 
 const ask = new URLSearchParams(location.search), $ = s => document.querySelector(s), film = ask.has('play') // a script plays: the clock only moves when it says so
 const canvas = $('#view'), bar = $('#bar'), touch = matchMedia('(pointer: coarse)').matches, quality = +(ask.get('quality') ?? (touch ? 0 : 1))
+const marks = window.marks = [], mark = name => marks.push(name + ' ' + (performance.now() / 1000).toFixed(1)); mark('page')
 const HOME = {x: 3, z: 32, heading: 1.15}
 if (film) document.body.classList.add('film')
 const renderer = new T.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: film, powerPreference: 'high-performance'})
@@ -27,16 +29,25 @@ const nursery = new Nursery(), grow = (seed, wish) => nursery.grow(seed, wish), 
 // The first animals grow while the valley loads.
 const first = new Map(); for (const k of here.species) if (k.wave === 0) for (const young of k.young ? [false, true] : [false]) first.set(k.form + young, grow(k.seed, {form: k.form, ...(young ? {young: .48} : {})}))
 const world = await createWorld({renderer, scene, camera, quality, onProgress(p) { bar.style.transform = `scaleX(${p * .8})` }})
-const [storm, pod, tool] = await Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})])
+mark('world'); const [storm, pod, tool] = await Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})])
 const make = {skin: o => createSkin({light: world.light, renderer, ...o}), grow(seed, wish) { const k = wish.form + !!wish.young, f = first.get(k); if (f) { first.delete(k); return f } return grow(seed, wish) }}
 const hud = new Hud(touch), input = new Input(canvas); let game = null
-bar.style.transform = 'scaleX(.88)'
+bar.style.transform = 'scaleX(.88)'; mark('storm, pod, tool')
 
 async function arrive(v) {
-  const g = new Game({renderer, scene, camera, world, storm, pod, tool, valley: v, place: HOME, make, hud}); await g.prepare(0); g.populate(0)
+  const g = new Game({renderer, scene, camera, world, storm, pod, tool, valley: v, place: HOME, make, hud}); await g.prepare(0); mark('bodies'); g.populate(0)
   while (g.queue.length) g.queue.shift()()
   for (let i = 0; i < 90; i++) { for (const h of g.herds) h.update(1 / 30); for (const m of g.minds) { m.update(1 / 30, null, null, g.minds); m.a.update(1 / 30, null) } }
-  await renderer.compileAsync(scene, camera); hud.forget(); return g
+  mark('herds'); await renderer.compileAsync(scene, camera); mark('shaders'); await rehearse(g); mark('rehearsal'); hud.forget(); return g
+}
+// Everything is drawn once behind the veil: a graphics card prepares a thing when it sees it for the first time, and
+// that must not happen while somebody plays.
+async function rehearse(g) {
+  const at = camera.position.clone(), turn = camera.quaternion.clone(), breath = () => new Promise(r => setTimeout(r)), look = a => { camera.position.set(a.focus.x + a.size + 2, a.focus.y + 1, a.focus.z + 1); camera.lookAt(a.focus); camera.updateMatrixWorld(); a.detail(camera.position); a.mesh.visible = a.shade.visible = true; for (const e of a.eyes) e.visible = true; world.update(1 / 60, camera, a.focus, 24); renderer.render(scene, camera) }
+  for (const h of g.herds) for (const m of h.members) { look(m.a); await breath() }
+  const a = g.minds[0]?.a; if (a) { plate(a, {renderer, scene, sun: world.sun.direction, draw: c => renderer.render(scene, c)}); await breath() }
+  if (!rehearse.storm) { rehearse.storm = true; storm.start({from: 4.75, warn: 2, hold: 6}); for (let i = 0; i < 6; i++) { storm.update(1, camera.position); g.draw(1 / 60); await breath() } storm.flash?.(.01, 0, 0); storm.update(.1, camera.position); g.draw(1 / 60); storm.clear(); await breath() }
+  camera.position.copy(at); camera.quaternion.copy(turn); camera.updateMatrixWorld()
 }
 game = await arrive(here); bar.style.transform = 'scaleX(1)'
 
@@ -74,7 +85,7 @@ const nothing = {x: 0, z: 0, turnX: 0, turnY: 0, hits: []}
 function step(dt, want) { game.advance(dt, want); game.draw(dt) }
 window.game = () => game; window.parts = {T, Bot, Voices, Sound, renderer, scene, camera, world, storm, pod, tool, hud, input, valley, listen}
 if (film) { window.step = step; window.ready = true } else {
-  game.ready = true; step(1 / 60, nothing); $('#veil').classList.add('gone'); window.ready = true
+  game.ready = true; step(1 / 60, nothing); mark('first picture'); $('#veil').classList.add('gone'); window.ready = true
   let last = performance.now(), slow = 0, count = 0
   renderer.setAnimationLoop(t => {
     const raw = (t - last) / 1000; last = t; if (elsewhere.busy) return; const dt = clamp(raw, 0, .05)
