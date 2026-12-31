@@ -164,6 +164,8 @@ export class Shop {
     // Different parts look at different places of the grain.
     for (const [i, c] of list.entries()) { const o = bins[c.bin.name], a = (i * .7548777) % 1 * 4, b = (i * .5698403) % 1 * 4; for (let k = c.from; k < c.to; k++) { o.uv[k * 2] += a; o.uv[k * 2 + 1] += b } }
     const dots = order.filter(c => c.dot).map(c => { const o = bins[c.bin.name]; let y = -1, x = [0, 0, 0], n = [0, 0, 0]; const a = c.from * 3, z = (c.to - 1) * 3; x = [...o.position.subarray(z, z + 3)]; n = [...o.normal.subarray(z, z + 3)]; return {bin: c.bin.name, x: c.px, y: c.py, at: x, normal: n, from: c.from, to: c.to, inside: o.tag[c.from * 4 + 3] / 255} })
+    // Fasteners go last, as triangles of their own: from afar nobody misses them.
+    for (const b of this.bins.values()) { const is = new Uint8Array(b.pos.length / 3), o = bins[b.name], big = [], small = []; for (const c of order) if (c.dot && c.bin === b) is.fill(1, c.from, c.to); for (let i = 0; i < b.idx.length; i += 3) (is[b.idx[i]] ? small : big).push(b.idx[i], b.idx[i + 1], b.idx[i + 2]); o.index = new Uint32Array(big); o.small = new Uint32Array(small) }
     // A mark of the shape: baked light that does not carry the same one is out of date.
     let mark = lo; for (const b of Object.values(bins)) mark = (mark * 31 + b.position.length + b.index.length) | 0; for (const c of order) mark = (mark * 31 + c.px * 2 + c.py * 4099 + Math.round(c.w * 1e3)) | 0
     return {bins, dots, size, dense: lo, mark}

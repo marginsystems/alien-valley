@@ -7,7 +7,7 @@ import {M} from '../pod/model.js'
 import {looks, splitShadow} from '../pod/paint.js'
 
 const pars = /* glsl */`
-uniform sampler2D uGrain, uBake, uSheet; uniform vec3 uSunIn; uniform float uGlow; uniform highp sampler2DShadow uOwn; uniform mat4 uOwnMatrix, uHand; uniform float uOwnTexel, uReach, uDust, uLit, uLampK; uniform vec4 uLook[16]; uniform float uWear[16];
+uniform sampler2D uGrain, uBake, uSheet; uniform vec3 uSunIn; uniform float uGlow; uniform highp sampler2DShadow uOwn; uniform mat4 uOwnMatrix, uHand; uniform float uOwnTexel, uReach, uDust, uLit, uLampK; uniform vec4 uLook[18]; uniform float uWear[18];
 uniform vec3 sunDirection, sunColor, skyColor, groundColor, uWin, uWinAt, uRoom; varying vec3 vPod, vPodN, vLand; varying vec2 vGrainUv, vBakeUv; varying vec4 vTag;
 #ifndef GLOVE
   flat varying float vMat;
@@ -46,7 +46,7 @@ const surface = /* glsl */`
 {
   vec3 c; float d, thin;
   #ifdef GLOVE
-    tlStrap = smoothstep(.35, .65, vTag.y); tlRubber = smoothstep(.35, .65, vTag.x) * (1. - tlStrap); tlOpen = vTag.zw * vTag.zw; vec2 q = tlFlat(vPod);
+    tlStrap = smoothstep(.35, .65, vTag.y); tlRubber = smoothstep(.35, .65, vTag.x) * (1. - tlStrap); tlOpen = vTag.zw * vTag.zw * vTag.zw; vec2 q = tlFlat(vPod);
     vec4 g1 = texture(uGrain, q * 5.), g2 = texture(uGrain, q * 23.); float ao = clamp(tlOpen.x + tlOpen.y, 0., 1.), w = tlWeave(q * 1150.), near = 1. - smoothstep(.0004, .0016, length(fwidth(q)) * 2.);
     vec3 cloth = vec3(.255, .235, .195) * (.80 + .36 * g1.r) * (.92 + .16 * g2.g); cloth *= mix(1., .72 + .34 * w, near);
     // Worn where it bends and rubs: paler threads; soiled where hands touch things.
@@ -57,14 +57,14 @@ const surface = /* glsl */`
     // Liquid crystal under a scratched window, with a weak lamp behind.
     vec4 g1 = texture(uGrain, vBakeUv * vec2(.33, .22)), g2 = texture(uGrain, vBakeUv * vec2(1.4, .93) + .3); vec3 sheet = texture(uSheet, vBakeUv).rgb; tlOpen = vec2(.40, .26); float ao = .66; c = sheet * .62; tlGlow = sheet * uGlow; pdRough = .16 + .20 * smoothstep(.3, .8, g1.r) + .3 * g2.b; pdMetal = 0.; thin = .5 * g1.r + .5 * g2.r; vec2 e = min(vBakeUv, 1. - vBakeUv); d = .10 + .35 * (1. - smoothstep(0., .07, min(e.x * 1.5, e.y))) + .12 * g2.b;
   #else
-    int m = int(vMat + .5); vec4 look = uLook[m]; float wear = uWear[m], edge = vTag.x; tlOpen = texture(uBake, vBakeUv).rg; tlOpen *= tlOpen; float ao = clamp(tlOpen.x + tlOpen.y, 0., 1.); vec2 u = vGrainUv;
+    int m = int(vMat + .5); vec4 look = uLook[m]; float wear = uWear[m], edge = vTag.x; tlOpen = texture(uBake, vBakeUv).rg; tlOpen *= tlOpen * tlOpen; float ao = clamp(tlOpen.x + tlOpen.y, 0., 1.); vec2 u = vGrainUv;
     vec4 g1 = texture(uGrain, u * 5.), g2 = texture(uGrain, u * 21. + .3), g3 = texture(uGrain, u * 70.); c = look.rgb * (.86 + .28 * vTag.y); pdRough = look.a; pdMetal = 0.; thin = .5 * g1.r + .5 * g2.r;
     if (tlIs(${M.metal})) { pdMetal = 1.; pdRough = .34 + .2 * g1.r + .2 * g2.g; c *= .8 + .3 * g2.r; float dull = smoothstep(.4, .8, g2.r); c = mix(c, c * vec3(.55, .48, .40), dull * .5); pdMetal -= .4 * dull; }
     else if (tlIs(${M.olive}) || tlIs(${M.signal})) {
       c *= .92 + .16 * g1.r; pdRough += .12 * (g2.g - .5) + .10 * (g1.r - .5);
-      float hard = edge * 1.15 + .55 * (g2.r - .5) + .30 * (g3.g - .5) + .40 * (g1.r - .5) + .06, chip = 1. - smoothstep(.17, .22, hard), prime = 1. - smoothstep(.22, .36, hard), line = smoothstep(.45, .85, texture(uGrain, u * 7. + .4).b) * smoothstep(.35, .7, g1.r);
-      float knock = smoothstep(.5, .9, g2.a) * smoothstep(.62, .72, g1.r); chip = max(chip, knock); c = mix(c, c * 1.25 + .012, (1. - smoothstep(0., .9, edge)) * .5); pdRough -= .10 * (1. - smoothstep(0., .8, edge)); // rubbed smooth by the glove
-      c = mix(c, c * 1.5 + .02, line * .6); c = mix(c, vec3(.27, .24, .19), prime * .7); c = mix(c, vec3(.52, .51, .49) * (.7 + .4 * g3.g), chip); pdMetal = chip * .9; pdRough = mix(pdRough, .36 + .25 * g3.g, chip);
+      float hard = edge * 1.15 + .55 * (g2.r - .5) + .30 * (g3.g - .5) + .40 * (g1.r - .5) + .06, chip = 1. - smoothstep(-.02, .03, hard), prime = 1. - smoothstep(.03, .12, hard), line = smoothstep(.45, .85, texture(uGrain, u * 7. + .4).b) * smoothstep(.35, .7, g1.r);
+      float knock = smoothstep(.5, .9, g2.a) * smoothstep(.62, .72, g1.r); chip = max(chip, knock); c = mix(c, c * 1.18 + .006, (1. - smoothstep(0., .7, edge)) * .4); pdRough -= .10 * (1. - smoothstep(0., .8, edge)); // rubbed smooth by the glove
+      c = mix(c, c * 1.5 + .02, line * .6); c = mix(c, vec3(.27, .24, .19), prime * .7); c = mix(c, vec3(.34, .325, .30) * (.7 + .4 * g3.g), chip); pdMetal = chip * .75; pdRough = mix(pdRough, .46 + .25 * g3.g, chip);
     }
     else if (tlIs(${M.plastic})) { c *= .8 + .5 * g1.r; c = mix(c, c * 2.3 + .012, (1. - smoothstep(.0, .7, edge + .5 * (g2.r - .5))) * .55); pdRough = .46 + .22 * g2.g - .14 * (1. - edge) + .1 * g1.r; float line = smoothstep(.4, .8, texture(uGrain, u * 8.).b); c = mix(c, vec3(.075), line * .5); }
     else if (tlIs(${M.rubber}) || tlIs(${M.cable})) { c *= .8 + .5 * g1.r; pdRough = .72 + .2 * g2.g; c = mix(c, vec3(.13, .095, .066), smoothstep(.4, .85, g2.r) * .5); }
@@ -87,7 +87,7 @@ const lights = /* glsl */`
 `
 export function createToolPaint({world, bake, own, sheet, anisotropy = 8}) {
   const light = world.light, given = (n, v) => light[n] ?? {value: v}
-  const uniforms = {sunDirection: given('sunDirection', new T.Vector3(0, 1, 0)), sunColor: given('sunColor', new T.Color(3, 3, 3)), skyColor: given('skyColor', new T.Color(.4, .5, .6)), groundColor: given('groundColor', new T.Color(.3, .2, .1)), uGrain: {value: grain(anisotropy)}, uBake: {value: bake}, uOwn: own.map, uOwnMatrix: own.matrix, uOwnTexel: own.texel, uHand: {value: new T.Matrix4()}, uReach: {value: 0}, uSheet: {value: sheet}, uSunIn: {value: new T.Vector3(0, 1, 0)}, uGlow: {value: .3}, uDust: {value: 0}, uLit: {value: 1}, uLampK: {value: .3}, uWin: {value: new T.Color(0, 0, 0)}, uWinAt: {value: new T.Vector3(0, 0, 1)}, uRoom: {value: new T.Color(0, 0, 0)}, ...looks()}
+  const uniforms = {sunDirection: given('sunDirection', new T.Vector3(0, 1, 0)), sunColor: given('sunColor', new T.Color(3, 3, 3)), skyColor: given('skyColor', new T.Color(.4, .5, .6)), groundColor: given('groundColor', new T.Color(.3, .2, .1)), uGrain: {value: grain(anisotropy)}, uBake: {value: bake}, uOwn: own.map, uOwnMatrix: own.matrix, uOwnTexel: own.texel, uHand: {value: new T.Matrix4()}, uReach: {value: 0}, uSheet: {value: sheet}, uSunIn: {value: new T.Vector3(0, 1, 0)}, uGlow: {value: .3}, uDust: {value: 0}, uLit: {value: 1}, uLampK: {value: .3}, uWin: {value: new T.Color(0, 0, 0)}, uWinAt: {value: new T.Vector3(0, 0, 1)}, uRoom: {value: new T.Color(0, 0, 0)}, ...looks()}; uniforms.uLook.value[M.olive].set(.235, .225, .155, .5); uniforms.uLook.value[M.plastic].set(.034, .035, .037, .5)
   const squeeze = 'gl_Position.z = mix(-gl_Position.w, gl_Position.z, .08);' // in front of every wall it might poke into
   function dress(material, glove, extra = {}) {
     material.onBeforeCompile = s => {

@@ -13,7 +13,7 @@ export function createOwnShadow({renderer, world, size = 2048, reach = 3.9}) {
       at.copy(middle).addScaledVector(sun, reach * 2); camera.position.copy(at); camera.up.set(0, 1, 0); camera.lookAt(middle); camera.updateMatrixWorld(); matrix.value.multiplyMatrices(half, camera.projectionMatrix).multiply(camera.matrixWorldInverse)
       const before = renderer.getRenderTarget(), auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate, parent = group.parent, reset = renderer.info.autoReset, tone = renderer.toneMapping
       group.updateWorldMatrix(true, true); renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false; renderer.autoClear = true
-      scene.children = [group]; const hidden = []; group.traverse(o => { if (o.isMesh && !o.castShadow && o.visible) { o.visible = false; hidden.push(o) } })
+      scene.children = [group]; const hidden = []; group.traverse(o => { if ((o.isMesh || o.isPoints) && !o.castShadow && !o.userData.own && o.visible) { o.visible = false; hidden.push(o) } })
       renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(before)
       for (const o of hidden) o.visible = true; scene.children = []; group.parent = parent
       renderer.autoClear = auto; renderer.shadowMap.autoUpdate = shadows; renderer.info.autoReset = reset; renderer.toneMapping = tone

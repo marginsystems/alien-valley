@@ -4,8 +4,10 @@ import {Shop, hullSheet, rect, rounded, disc} from './shape.js'
 import {HULL, FLOOR, CEILING, ROOM, DOOR, PANE, RAMP, RAIL, LEG, strut} from './plan.js'
 
 // What parts are made of; paint.js gives each its look.
-export const M = {hull: 0, dark: 1, signal: 2, metal: 3, rod: 4, rubber: 5, liner: 6, cloth: 7, plastic: 8, tread: 9, nozzle: 10, lamp: 11, strap: 12, olive: 13, gas: 14, cable: 15}
+export const M = {hull: 0, dark: 1, signal: 2, metal: 3, rod: 4, rubber: 5, liner: 6, cloth: 7, plastic: 8, tread: 9, nozzle: 10, lamp: 11, strap: 12, olive: 13, gas: 14, cable: 15, pad: 16, paper: 17}
 export const DESK = {screen: {x: .30, y: FLOOR + .86, z: -1.075, w: .54, h: .3375, lean: -.62}}
+// What hangs loose in the cabin, by the point it hangs from.
+export const LOOSE = {bulb: {x: 1.02, y: CEILING - .012, z: .62, long: .34}, tag: {x: -.56, y: PANE.high - .008, z: -1.185, long: .17}, strap: [{x: -.62, y: CEILING - .085, z: .30, long: .20}, {x: .42, y: CEILING - .085, z: .52, long: .20}]}
 export const LAMPS = {ceiling: {x: 0, y: CEILING - .045, z: .12, w: .66, d: .20}, door: {x: 0, y: 3.150, z: 1.262}, mast: {x: -.98, y: 4.05, z: -.72}}
 
 const {half: A, deep: B, low: LOW, wall: WALL, shoulder: SH, roof: ROOF, thick: TH} = HULL, D = DOOR, P = PANE, PI = Math.PI
@@ -144,7 +146,7 @@ export function buildModel(size = SHEET) {
   }
   // Struts: sleeve from the hull upwards, rod from the door downwards.
   S.into('sleeve').use(M.dark, {tone: .55}).lathe([[0, -.022], [.022, -.02], [.026, .0], [.026, .035], [.030, .06], [.034, .065], [.034, .90], [.038, .905], [.038, .955], [.022, .96], [.021, .94]], {seg: 24, bevel: .002}); S.use(M.metal, {tone: .4}).lathe([[.0392, .915], [.0392, .945]], {seg: 24, bevel: 0}); S.at(0, .10, .034, PI / 2).lathe([[.012, -.01], [.012, .02], [.016, .021], [.016, .032], [0, .032]], {seg: 12}).done()
-  S.into('rod').use(M.rod, {tone: .5}).lathe([[.0175, -.94], [.0175, -.06]], {seg: 20, bevel: 0}); S.use(M.metal, {tone: .45}).lathe([[.0175, -.075], [.026, -.065], [.026, -.02], [.024, .0], [.018, .02], [0, .026]], {seg: 20, bevel: .002})
+  S.into('rod').use(M.rod, {tone: .5}).lathe([[.0175, -1.08], [.0175, -.06]], {seg: 20, bevel: 0}); S.use(M.metal, {tone: .45}).lathe([[.0175, -.075], [.026, -.065], [.026, -.02], [.024, .0], [.018, .02], [0, .026]], {seg: 20, bevel: .002})
 
   // ---- the door, about its hinge: it hangs down along -y, z points out ----
   S.into('door'); { const l = D.leaf, w = l.half, H = l.drop, face = .07
@@ -172,7 +174,7 @@ export function buildModel(size = SHEET) {
   }
 
   // ---- inside ----
-  S.into('hull'); cabin(S, inn)
+  S.into('cabin'); cabin(S, inn)
 
   // ---- what is written on it, a tenth of a millimetre above the paint (marks.js draws the words) ----
   S.into('marks')
@@ -184,6 +186,7 @@ export function buildModel(size = SHEET) {
   S.at(0, DOOR.hinge.y, DOOR.hinge.z); S.done(); S.into('doorMarks'); S.at(.02, -1.05, D.leaf.half > 0 ? .0793 : 0); write(5, .34, .085, flat); S.done(); S.at(0, -1.86, .0793); write(4, .74, .055, flat); S.done(); S.at(-.18, -1.32, .0793); write(12, .20, .05, flat); S.done()
   S.into('marks'); S.at(-.80, 0, 1.216 - .0941, 0, PI); S.at(0, 1.845, 0); write(8, .12, .03, flat, 1); S.done(2)
   { const s = DESK.screen; S.at(0, s.y, s.z, s.lean).at(-.55, 0, .0046); S.at(-.196, -.133, 0); write(9, .44, .055, flat, 1); S.done(); S.at(-.25, .105, 0); write(10, .40, .05, flat, 1); S.done(); S.done(2) }
+  { S.at(1.338, 0, -.02, 0, -PI / 2).at(.69, 0, .3435); S.at(-.07, FLOOR + 1.02, 0, 0, 0, -.03); write(16, .24, .17, flat, 1); S.done(); S.at(.02, FLOOR + .22, 0); write(17, .30, .075, flat, 1); S.done(3) }
   S.at(1.318, 2.40, -.02 , 0, -PI / 2).at(0, 0, .1848); write(15, .30, .075, flat, 1); S.done(2)
   S.at(0, 0, 1.23, 0, PI).at(0, 2.79, .0205); write(3, .34, .034, flat, 1); S.done(2)
   return S.pack(size)
@@ -196,8 +199,8 @@ function cabin(S, inn) {
   { const door = rect(-D.half - .02, .72, D.half + .02, D.high + .02, .12), pane = rect(back - P.half - .02, P.low - .02, back + P.half + .02, P.high + .02, .15), seam = back / 2; use(M.dark, .3, .5); S.slab(rect(-seam, .70, seam, inn.top, 0), {holes: [door], thick: .02, base: -.022, bevel: .001, sheet: inn, sides: false}); S.slab(rect(seam, .70, inn.around - seam, inn.top, 0), {holes: [pane], thick: .02, base: -.022, bevel: .001, sheet: inn, sides: false}) }
   const panel = (s0, v0, s1, v1, {m = M.liner, tone = .5, t = .012, screws = true, bevel = .003} = {}) => { use(m, tone).slab(rect(s0 + .003, v0 + .003, s1 - .003, v1 - .003, .012, 3), {thick: t, bevel, sheet: inn}); if (screws) { use(M.metal, .4); const f = .022; for (const s of [s0 + f, (s0 + s1) / 2, s1 - f]) for (const v of [v0 + f, v1 - f]) on(s, v, t, () => S.screw(0, 0, 0, .0058)) } }
   const rows = [[.80, 1.16, M.dark, .55], [1.16, 1.98, M.liner, .5], [1.98, 2.72, M.liner, .55], [2.72, inn.top, M.liner, .47]]
-  const stops = [.60, 1.45, 2.15, 2.85, 3.62]
-  for (const i of [1, -1]) for (const [k, [v0, v1, m, tone]] of rows.entries()) for (let j = 0; j + 1 < stops.length; j++) { const a = stops[j], b = stops[j + 1]; i > 0 ? panel(a, v0, b, v1, {m, tone: tone + .03 * ((j + k) % 3 - 1)}) : panel(-b, v0, -a, v1, {m, tone: tone + .03 * ((j + k + 1) % 3 - 1)}) }
+  const stops = [.60, 1.45, 2.15, 2.85, 3.62], soft = (i, k, j) => k === 2 && (i > 0 || j === 0)
+  for (const i of [1, -1]) for (const [k, [v0, v1, m, tone]] of rows.entries()) for (let j = 0; j + 1 < stops.length; j++) { const a = stops[j], b = stops[j + 1]; if (soft(i, k, j)) { use(M.pad, .5 + .04 * j, 1); quilt(S, inn, i > 0 ? a : -b, v0, i > 0 ? b : -a, v1); continue } i > 0 ? panel(a, v0, b, v1, {m, tone: tone + .03 * ((j + k) % 3 - 1)}) : panel(-b, v0, -a, v1, {m, tone: tone + .03 * ((j + k + 1) % 3 - 1)}) }
   panel(-.60, 2.80, .60, inn.top, {}); panel(3.62, 2.86, inn.around - 3.62, inn.top, {}); panel(3.62, .80, inn.around - 3.62, 1.68, {m: M.dark})
   // Trim around door and window, soft where a head might meet it.
   S.at(0, 0, 1.23, 0, PI); use(M.dark, .6).slab(rect(-.60, .80, .60, 2.80, .05, 4), {holes: [rect(-D.half, D.low - .1, D.half, D.high, D.corner, 7)], thick: .022, base: -.002, bevel: .006, seg: 3}); use(M.metal, .45); for (const y of [.95, 1.35, 1.75, 2.15, 2.55]) for (const x of [-.56, .56]) S.bolt(x, y, .02, .0075, {turn: y * 9}); S.done()
@@ -222,6 +225,17 @@ function cabin(S, inn) {
   use(M.metal, .4).at(0, 1.303, .19, -PI / 2).box(0, 0, .008, .075, .06, .02, {bevel: .005, r: .01}).done(); use(M.signal, .5).at(0, 1.303, .19, -PI / 2).box(0, 0, .021, .03, .03, .008, {bevel: .003}).done()
   use(M.liner, .6).box(0, 2.40, .10, .62, .30, .19, {bevel: .012, r: .03}); use(M.dark, .5).slab(rect(-.27, 2.28, .27, 2.52, .02, 4), {thick: .01, base: .194, bevel: .003}); use(M.metal, .45); for (const x of [-.19, .19]) S.box(x, 2.29, .212, .05, .05, .016, {bevel: .003})
   S.done()
+  // Beside the seat a locker with two doors, behind it on the wall the supply box with its fuses and leads.
+  S.at(1.338, 0, -.02, 0, -PI / 2); { const x = .69, w = .50, y0 = FLOOR, h = 1.52, d = .325
+    use(M.liner, .38).box(x, y0 + h / 2, d / 2 + .005, w, h, d, {bevel: .006, r: .014}); for (const [a, b, t] of [[y0 + .05, y0 + .74, .46], [y0 + .77, y0 + 1.47, .52]]) { use(M.liner, t).slab(rect(x - w / 2 + .022, a, x + w / 2 - .022, b, .018, 4), {thick: .016, base: d + .002, bevel: .004, seg: 3}); use(M.dark, .5); for (let k = 0; k < 6; k++) S.at(x + .02, b - .10 - k * .026, d + .018, .5).box(0, 0, .001, .22, .020, .003, {bevel: .001, seg: 1}).done()
+      use(M.plastic, .5).box(x + w / 2 - .062, (a + b) / 2 - .06, d + .022, .038, .10, .012, {bevel: .003}); use(M.metal, .5).tube([[x + w / 2 - .062, (a + b) / 2 - .10, d + .026], [x + w / 2 - .062, (a + b) / 2 - .10, d + .05], [x + w / 2 - .062, (a + b) / 2 - .02, d + .05], [x + w / 2 - .062, (a + b) / 2 - .02, d + .026]], .0055, {bend: .012, seg: 8}); use(M.metal, .4); for (const y of [a + .09, b - .09]) S.at(x - w / 2 + .016, y - .03, d + .012).lathe([[0, 0], [.0075, 0], [.0075, .06], [0, .06]], {seg: 10}).done() }
+    use(M.cloth, .4, 1); S.at(x - .02, y0 + h + .002, .16); cushion(S, 0, .045, 0, .40, .24, .09, 0); S.done(); use(M.strap, .5, 1); for (const e of [-.10, .11]) belt(S, [[x - .02 + e, y0 + h + .004, .288], [x - .02 + e, y0 + h + .06, .284], [x - .02 + e, y0 + h + .092, .24]], .026)
+    const X = -.74; use(M.dark, .6).box(X, 2.36, .065, .33, .50, .13, {bevel: .006, r: .014}); use(M.liner, .3).slab(rect(X - .145, 2.13, X + .145, 2.59, .01, 3), {thick: .004, base: .13, bevel: .0012}); for (let r2 = 0; r2 < 3; r2++) for (let k = 0; k < 6; k++) { use(M.plastic, .5).box(X - .105 + k * .042, 2.50 - r2 * .10, .140, .030, .062, .014, {bevel: .002}); use((k * 5 + r2) % 7 ? M.plastic : M.signal, .8).at(X - .105 + k * .042, 2.50 - r2 * .10 + ((k + r2 * 2) % 5 ? .010 : -.010), .150, (k + r2 * 2) % 5 ? -.5 : .5).box(0, 0, 0, .012, .018, .016, {bevel: .002}).done() }
+    use(M.gas, .3).at(X - .09, 2.18, .134, PI / 2).lathe([[.016, 0], [.016, .006], [.012, .009], [0, .010]], {seg: 16}).done(); use(M.metal, .5); for (const k of [0, 1, 2]) S.at(X - .10 + k * .10, 2.11, .07, 0, 0, PI).lathe([[.018, 0], [.018, .012], [.014, .014], [.014, .030], [0, .030]], {seg: 18}).done()
+    use(M.cable, .5); for (const [k, r2, sag] of [[0, .010, .30], [1, .008, .42], [2, .012, .24]]) S.tube([[X - .10 + k * .10, 2.085, .07], [X - .10 + k * .10, 2.085 - sag * .55, .075], [X - .20 - .03 * k, 1.78 - .05 * k, .06 + .02 * k], [X - .235, 1.68, .07 + .03 * k]], r2, {bend: .08, seg: 8}); for (const [k, r2] of [[-.10, .011], [-.06, .008], [-.02, .009], [.05, .013]]) S.tube([[X + k, 2.60, .06], [X + k, 2.74, .035], [X + k * .8 + .02, 2.90, .10], [X + k * .6 + .10, 2.965, .34], [X + k + .5, 2.968, .50 + k]], r2, {bend: .09, seg: 8}); use(M.metal, .4); S.box(X - .02, 2.70, .034, .20, .018, .05, {bevel: .003})
+  } S.done()
+  // A coil of rope on a hook at the store, a fold of net over the upper shelf.
+  use(M.metal, .5).tube([[-1.0, 2.50, 1.16], [-.985, 2.50, 1.10], [-.985, 2.53, 1.075]], .006, {bend: .02, seg: 8}); use(M.signal, .6, 1); for (let k = 0; k < 6; k++) { const a = .075 + .006 * (k % 3), b = .15 + .012 * ((k * 5) % 4), z = 1.092 + .0115 * (k - 2.5), l = []; for (let q = 0; q < 26; q++) { const t = q / 26 * PI * 2; l.push([-.985 + Math.sin(t) * a * (1 + .12 * Math.sin(k * 2 + t)), 2.355 + Math.cos(t) * b - .01 * (k % 2), z + .008 * Math.sin(t * 2 + k)]) } S.tube(l, .0058, {closed: true, seg: 7}) }
   // Front corners: extinguisher left of the door, a control box and first aid right of it.
   use(M.signal, .25).at(1.02, FLOOR + .32, 1.10).lathe([[0, 0], [.05, .003], [.064, .02], [.066, .05], [.066, .36], [.055, .41], [.026, .435], [.02, .45], [0, .45]], {seg: 24, bevel: .001, smooth: .8}).done(); use(M.plastic, .4).box(1.02, FLOOR + .80, 1.10, .035, .06, .035, {bevel: .005}); S.at(1.02, FLOOR + .84, 1.09, .25).box(0, 0, -.03, .022, .014, .12, {bevel: .004}).done(); use(M.rubber, .4).tube([[1.02, FLOOR + .79, 1.08], [.95, FLOOR + .74, 1.05], [.935, FLOOR + .56, 1.07], [.95, FLOOR + .45, 1.09]], .009, {bend: .06}); use(M.metal, .45); for (const y of [.42, .66]) S.at(1.02, FLOOR + y, 1.10).lathe([[.0675, -.012], [.069, -.012], [.069, .012], [.0675, .012]], {seg: 24, bevel: 0}).done()
   S.at(-.80, 0, 1.216, 0, PI); use(M.dark, .6).box(0, 1.92, .045, .20, .34, .09, {bevel: .008, r: .015}); use(M.metal, .5).slab(rect(-.08, 1.78, .08, 2.06, .01, 3), {thick: .003, base: .09, bevel: .001}); use(M.signal, .3).at(0, 1.99, .093, PI / 2).lathe([[.022, 0], [.022, .012], [.032, .014], [.034, .026], [.026, .034], [0, .036]], {seg: 24, bevel: .001, smooth: .7}).done(); use(M.gas, .8).at(0, 1.89, .093, PI / 2).lathe([[.026, 0], [.026, .014], [.02, .018], [0, .018]], {seg: 24}).done(); use(M.metal, .45); for (const x of [-.066, .066]) for (const y of [1.795, 2.045]) S.screw(x, y, .093, .005); use(M.cable, .5).tube([[0, 2.09, .04], [0, 2.4, .02], [.05, 2.7, .02]], .012, {bend: .1}); S.done()
@@ -254,6 +268,10 @@ function cabin(S, inn) {
     S.done()
     use(M.signal, .5).tube([[-1.0, FLOOR + .70, -.945], [-1.0, FLOOR + .725, -.90], [1.0, FLOOR + .725, -.90], [1.0, FLOOR + .70, -.945]], .0145, {bend: .03, seg: 12}); use(M.metal, .45); for (const x of [-.5, .0, .5]) S.tube([[x, FLOOR + .725, -.902], [x, FLOOR + .69, -.95]], .008, {seg: 8})
   }
+  { // Loose things, each about the point it hangs from.
+    const keep = S.bin.name; S.into('bulb'); const l = LOOSE.bulb.long; use(M.cable, .4).tube([[0, .004, 0], [0, -l + .10, 0]], .0042, {seg: 8}); use(M.metal, .5).at(0, -.012, 0).lathe([[0, 0], [.012, 0], [.024, .008], [.026, .016], [0, .016]], {seg: 20}).done(); use(M.dark, .55).at(0, -l + .05, 0).lathe([[.052, -.004], [.054, .0], [.046, .020], [.020, .036], [.012, .050], [.007, .062], [0, .062]], {seg: 28, bevel: .001, smooth: .7}).done(); use(M.lamp, .1).at(0, -l + .05, 0).lathe([[0, -.056], [.016, -.053], [.027, -.042], [.031, -.028], [.028, -.010], [.022, .0]], {seg: 22, bevel: 0, smooth: 1.2}).done(); use(M.metal, .5); for (let k = 0; k < 4; k++) { const a = k * PI / 4 + .2, c = Math.cos(a) * .042, n = Math.sin(a) * .042; S.tube([[c, -l + .048, n], [c, -l - .004, n], [0, -l - .020, 0], [-c, -l - .004, -n], [-c, -l + .048, -n]], .0018, {bend: .018, seg: 6}) } S.tube(disc(0, 0, .0425, 26).map(p => [p[0], -l + .022, p[1]]), .0018, {closed: true, seg: 6})
+    S.into('tag'); use(M.strap, .5, 1); belt(S, [[0, 0, .004], [.001, -.03, .005], [0, -.062, .004]], .014); use(M.metal, .6).tube([[0, -.058, .004], [.010, -.064, .004], [.011, -.092, .004], [0, -.100, .004], [-.011, -.092, .004], [-.010, -.064, .004]], .0021, {closed: true, seg: 7}); use(M.metal, .45).at(.001, -.128, .005, 0, 0, .08).slab(rounded([[-.016, -.026], [.016, -.026], [.016, .026], [-.016, .026]], .012, 6), {holes: [disc(0, .019, .0035, 12)], thick: .0022, base: -.0011, bevel: .0006, back: true}).done(); use(M.signal, .5).at(-.006, -.122, .0085, 0, 0, -.16).slab(rounded([[-.012, -.021], [.012, -.021], [.012, .021], [-.012, .021]], .006, 5), {thick: .003, base: -.0015, bevel: .0008, back: true}).done()
+    S.into('strap'); use(M.strap, .55, 1); belt(S, [[0, .016, 0], [.0, 0, .016], [0, -.05, .010], [0, -.115, .004]], .026); belt(S, [[0, .016, -.001], [.0, 0, -.017], [0, -.05, -.008], [0, -.115, .001]], .026); use(M.metal, .5).box(0, -.052, .002, .036, .024, .022, {bevel: .002}); use(M.rubber, .5).tube([[0, -.112, .002], [.018, -.120, .002], [.056, -.186, .002], [-.056, -.186, .002], [-.018, -.120, .002]].slice(0), .0082, {closed: true, seg: 9}); S.into(keep) }
   // Pipes in the back corners.
   use(M.metal, .5); for (const [x, r] of [[1.20, .016], [1.245, .011], [-1.22, .014]]) S.tube([[x, FLOOR + .70, -1.12], [x, 2.62, -1.12], [x * .93, 2.86, -1.02]], r, {bend: .09, seg: 10}); use(M.plastic, .5); for (const y of [1.75, 2.25]) { S.box(1.222, y, -1.135, .12, .022, .05, {bevel: .003}); S.box(-1.22, y, -1.135, .06, .022, .05, {bevel: .003}) }
 }
@@ -266,6 +284,14 @@ function cushion(S, x, y, z, w, d, h) {
   for (const side of [1, -1]) { const g = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= n * 2; j++) { const u = spread(i), t = j / (n * 2) * 2 - 1, v = Math.sign(t) * (1 - Math.pow(1 - Math.abs(t), 1.35)), e = .004, p = f(u, v), a = f(Math.min(1, u + e), v), a2 = f(Math.max(-1, u - e), v), b = f(u, Math.min(1, v + e)), b2 = f(u, Math.max(-1, v - e)); const tx = [a[0] - a2[0], a[1] - a2[1], a[2] - a2[2]], tz = [b[0] - b2[0], b[1] - b2[1], b[2] - b2[2]], N = [tz[1] * tx[2] - tz[2] * tx[1], tz[2] * tx[0] - tz[0] * tx[2], tz[0] * tx[1] - tz[1] * tx[0]], q = side * (N[1] < 0 ? -1 : 1), edge = Math.min(1, (1 - Math.max(Math.abs(u), Math.abs(v))) * 12); const l = Math.hypot(...N) || 1, m = Math.max(Math.abs(u), Math.abs(v)) > .999 ? [Math.abs(u) > Math.abs(v) ? Math.sign(u) : 0, .3 * side, Math.abs(u) > Math.abs(v) ? 0 : Math.sign(v)] : [N[0] / l * q, side * Math.abs(N[1]) / l, N[2] / l * q]; if (side < 0) { m[0] = Math.abs(m[0]) * Math.sign(p[0]); m[2] = Math.abs(m[2]) * Math.sign(p[2]) } g.push(S.vert([p[0], p[1] * side, p[2]], m, p[0] + (side < 0 ? w + .02 : 0), p[2], edge)) }
     const W = n * 2 + 1; for (let i = 0; i < n; i++) for (let j = 0; j < n * 2; j++) { const a = g[i * W + j], b = g[(i + 1) * W + j], c = g[(i + 1) * W + j + 1], d2 = g[i * W + j + 1]; S.tri(a, b, c); S.tri(a, c, d2) } }
   S.tube(rect(-w / 2, -d / 2, w / 2, d / 2, .02, 4).map(p => [p[0], 0, p[1]]), .0055, {closed: true, seg: 6}); S.done()
+}
+// Padding: a sheet sewn down in squares, soft in between.
+function quilt(S, sheet, s0, v0, s1, v1) {
+  const nx = Math.max(1, Math.round((s1 - s0) / .15)), ny = Math.max(1, Math.round((v1 - v0) / .15)), k = 7, g = .006, o = [0, 0, 0, 0, 0, 0], a = s0 + g, b = v0 + g, w = s1 - s0 - 2 * g, h = v1 - v0 - 2 * g, wave = t => Math.pow(Math.abs(Math.sin(t * Math.PI)), .55)
+  const high = (x, y) => { const e = Math.min(x * w, (1 - x) * w, y * h, (1 - y) * h) / .02; return .008 * Math.min(1, Math.max(0, e)) ** .5 + .021 * wave(x * nx) * wave(y * ny) * (1 + .10 * Math.sin(x * 23 + y * 17 + s0 * 5)) }
+  S.chart(.8); const spread = i => { const c = Math.floor(i / k), t = (i - c * k) / k; return c + (t - Math.sin(t * Math.PI * 2) * .085) }, rows = []
+  for (let j = 0; j <= ny * k; j++) { const row = []; for (let i = 0; i <= nx * k; i++) { const x = spread(i) / nx, y = spread(j) / ny, e = .0025, d = high(x, y), dx = (high(Math.min(1, x + e), y) - high(Math.max(0, x - e), y)) / (2 * e * w), dy = (high(x, Math.min(1, y + e)) - high(x, Math.max(0, y - e))) / (2 * e * h), l = Math.hypot(dx, dy, 1); sheet.map(a + x * w, b + y * h, d, -dx / l, -dy / l, 1 / l, o); row.push(S.vert(o, [o[3], o[4], o[5]], a + x * w, b + y * h, Math.min(1, wave(x * nx) * wave(y * ny) * 1.6))) } rows.push(row) }
+  for (let j = 0; j + 1 < rows.length; j++) S.strip(rows[j], rows[j + 1], false)
 }
 // Webbing along points, flat side to +z.
 function belt(S, P, w) {

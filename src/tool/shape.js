@@ -13,13 +13,13 @@ export function buildTool(size = SHEET) {
   // Back shell (towards the animal) and front shell (towards the reader), rubber between them.
   S.slab(rect(-W, -H, W, H, .015, 6), {thick: .034, base: -.0365, bevel: .0045, seg: 3, back: true, rim: .008})
   S.use(M.rubber, {tone: .45}).slab(rect(-W + .0006, -H + .0006, W - .0006, H - .0006, .0145, 6), {thick: .003, base: -.003, bevel: .0004, seg: 1, front: false})
-  const hole = rect(-LCD.w / 2 - .003, LCD.y - LCD.h / 2 - .003, LCD.w / 2 + .003, LCD.y + LCD.h / 2 + .003, .005, 5)
+  const hole = rect(-LCD.w / 2 - .005, LCD.y - LCD.h / 2 - .005, LCD.w / 2 + .005, LCD.y + LCD.h / 2 + .005, .006, 5)
   S.use(M.olive, {tone: .5}).slab(rect(-W, -H, W, H, .015, 6), {holes: [hole], thick: .029, base: 0, bevel: .0042, seg: 3, rim: .007})
   // Display: a dark frame set into the shell, slightly below its face.
-  S.use(M.plastic, {tone: .4}).slab(rect(-LCD.w / 2 - .0032, LCD.y - LCD.h / 2 - .0032, LCD.w / 2 + .0032, LCD.y + LCD.h / 2 + .0032, .005, 5), {holes: [rect(-LCD.w / 2, LCD.y - LCD.h / 2, LCD.w / 2, LCD.y + LCD.h / 2, .002, 3)], thick: .012, base: .0155, bevel: .0009, sides: false})
+  S.use(M.plastic, {tone: .4}).slab(rect(-LCD.w / 2 - .0053, LCD.y - LCD.h / 2 - .0053, LCD.w / 2 + .0053, LCD.y + LCD.h / 2 + .0053, .006, 5), {holes: [rect(-LCD.w / 2, LCD.y - LCD.h / 2, LCD.w / 2, LCD.y + LCD.h / 2, .002, 3)], thick: .012, base: .0155, bevel: .0009, sides: false, rim: .0008})
   // Hood against the sun: a bent plate over the top and halfway down the sides, on small screws.
   { const y1 = LCD.y + LCD.h / 2 + .0085, x1 = LCD.w / 2 + .0085, t = .0022, U = [[-x1, LCD.y - .006], [-x1, y1 - .007], [-x1 + .007, y1], [x1 - .007, y1], [x1, y1 - .007], [x1, LCD.y - .006], [x1 - t, LCD.y - .006], [x1 - t, y1 - .007], [x1 - .007, y1 - t], [-x1 + .007, y1 - t], [-x1 + t, y1 - .007], [-x1 + t, LCD.y - .006]]
-    S.use(M.plastic, {tone: .6}).slab(U, {thick: .020, base: .0285, bevel: .0008, seg: 2, rim: .003}); const f = .0042; S.slab([[-x1 - f, LCD.y - .006], [-x1 - f, y1 - .005], [-x1 + .005, y1 + f], [x1 - .005, y1 + f], [x1 + f, y1 - .005], [x1 + f, LCD.y - .006], [x1 - t, LCD.y - .006], [x1 - t, y1 - .007], [x1 - .007, y1 - t], [-x1 + .007, y1 - t], [-x1 + t, y1 - .007], [-x1 + t, LCD.y - .006]], {thick: .0024, base: .0286, bevel: .0008})
+    S.use(M.plastic, {tone: .6}).slab(U, {thick: .020, base: .0285, bevel: .0006, seg: 2, rim: .0002}); const f = .0042; S.slab([[-x1 - f, LCD.y - .006], [-x1 - f, y1 - .005], [-x1 + .005, y1 + f], [x1 - .005, y1 + f], [x1 + f, y1 - .005], [x1 + f, LCD.y - .006], [x1 - t, LCD.y - .006], [x1 - t, y1 - .007], [x1 - .007, y1 - t], [-x1 + .007, y1 - t], [-x1 + t, y1 - .007], [-x1 + t, LCD.y - .006]], {thick: .0024, base: .0286, bevel: .0006, rim: .0010})
   }
   S.use(M.metal, {tone: .4}); for (const i of [1, -1]) { S.screw(i * (W - .0075), H - .0075, .029, .0026); S.screw(i * (W - .0075), -H + .0075, .029, .0026) }
   // Keys: three of rubber, one of them worn pale, and a wheel at the right.
@@ -33,7 +33,7 @@ export function buildTool(size = SHEET) {
   S.at(-.034, .018, -.0365, -PI / 2).use(M.plastic, {tone: .45}).lathe([[.0165, 0], [.0165, .010], [.0140, .012], [.0140, .026], [.0118, .026], [.011, .018], [0, .019]], {seg: 32, bevel: .0006}).done(); S.use(M.metal, {tone: .5}); for (const [x, y] of [[-.056, -.012], [-.010, -.040], [.060, -.030]]) S.at(x, y, -.0365, PI).screw(0, 0, 0, .0032).done()
   // On top: a rail with a level, a stub aerial, a lug for the lanyard.
   S.use(M.metal, {tone: .45}).at(-.012, H, -.018, -PI / 2).slab(rect(-.030, -.0085, .030, .0085, .002, 3), {thick: .0022, bevel: .0006}).slab(rect(-.030, -.0068, .030, .0068, .001, 2), {thick: .0062, base: .0004, bevel: .0008}).done(); S.use(M.plastic, {tone: .3}); for (let k = 0; k < 7; k++) S.box(-.012 - .0255 + k * .0085, H + .0066, -.018, .0030, .0010, .0128, {bevel: .0003, seg: 1, r: .0003})
-  S.at(.052, H, -.022).use(M.plastic, {tone: .5}).lathe([[.0085, 0], [.0085, .004], [.0066, .0055], [.0062, .030], [.0052, .034], [0, .0350]], {seg: 22, bevel: .0005, smooth: .4}); S.use(M.metal, {tone: .4}).lathe([[.0098, 0], [.0098, .0024], [.0086, .0028]], {seg: 6, bevel: .0003, smooth: .1}); S.done()
+  S.at(.052, H, -.022).use(M.plastic, {tone: .5}).lathe([[.0085, 0], [.0085, .004], [.0066, .0055], [.0062, .014], [.0052, .017], [0, .0178]], {seg: 22, bevel: .0005, smooth: .4}); S.use(M.metal, {tone: .4}).lathe([[.0098, 0], [.0098, .0024], [.0086, .0028]], {seg: 6, bevel: .0003, smooth: .1}); S.done()
   // A knob at the right side, a socket with its lead at the left.
   S.at(W, .016, -.018, 0, 0, -PI / 2).use(M.plastic, {tone: .5}).lathe([[.0125, 0], [.0125, .002], [.0112, .003], [.0112, .0095], [.0098, .0112], [0, .0112]], {seg: 30, bevel: .0005}).done()
   S.at(-W, -.030, -.018, 0, 0, PI / 2).use(M.metal, {tone: .45}).lathe([[.0095, 0], [.0095, .003], [.0082, .0034], [.0082, .012], [.0062, .0135], [.0062, .018]], {seg: 26, bevel: .0005}); S.use(M.rubber, {tone: .5}).lathe([[.0064, .0165], [.0064, .021], [.0050, .032], [.0034, .038]], {seg: 18, bevel: .0004, smooth: .6}); S.done()

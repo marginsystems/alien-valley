@@ -1,7 +1,7 @@
-// The words on the pod, stencilled and printed: one sheet of sixteen fields, two across, eight down. model.js says where
+// The words on the pod, stencilled and printed: one sheet of fields, two across, sixteen down. model.js says where
 // each of them sits.
 import * as T from 'three'
-const W = 1024, H = 1024, FW = 512, FH = 128, DARK = 'rgb(38,40,42)', PALE = 'rgb(222,216,200)', RED = 'rgb(158,52,26)', YELLOW = 'rgb(214,156,40)'
+const W = 1024, H = 2048, FW = 512, FH = 128, DARK = 'rgb(38,40,42)', PALE = 'rgb(222,216,200)', RED = 'rgb(158,52,26)', YELLOW = 'rgb(214,156,40)'
 export function drawMarks(anisotropy = 8) {
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; const g = canvas.getContext('2d'); g.clearRect(0, 0, W, H)
   const field = (n, fn) => { g.save(); g.beginPath(); g.rect((n % 2) * FW + 3, (n >> 1) * FH + 3, FW - 6, FH - 6); g.clip(); g.translate((n % 2) * FW, (n >> 1) * FH); fn(); g.restore() }
@@ -24,5 +24,8 @@ export function drawMarks(anisotropy = 8) {
   field(13, () => { text('SERVICE', 256, 66, 74, {align: 'center'}) })
   field(14, () => { text('BREATHING AIR', 256, 66, 58, {align: 'center'}) })
   field(15, () => { text('FIRST AID', 256, 66, 74, {align: 'center', color: RED}) })
+  field(16, () => { // a drawn map of the valley, pinned to the locker
+    g.fillStyle = 'rgb(214,205,180)'; g.fillRect(3, 3, 506, 122); g.lineWidth = 1.6; for (let k = 0; k < 9; k++) { g.strokeStyle = k % 4 ? 'rgba(120,84,52,.75)' : 'rgba(92,58,34,.95)'; for (const [cx, cy, s, q] of [[150, 40, 1, 0], [390, 86, .8, 2]]) { g.beginPath(); for (let i = 0; i <= 60; i++) { const a = i / 60 * 6.2832, r = (10 + k * 12) * s * (1 + .22 * Math.sin(a * 3 + q + k * .2) + .1 * Math.sin(a * 5 + k * .35)); const x = cx + Math.cos(a) * r * 1.9, y = cy + Math.sin(a) * r * .55; i ? g.lineTo(x, y) : g.moveTo(x, y) } g.stroke() } } g.strokeStyle = RED; g.lineWidth = 3; g.setLineDash([9, 6]); g.beginPath(); g.moveTo(262, 66); g.bezierCurveTo(300, 30, 340, 110, 402, 70); g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(396, 64); g.lineTo(410, 76); g.moveTo(410, 64); g.lineTo(396, 76); g.stroke(); g.fillStyle = DARK; g.fillRect(256, 62, 12, 5) })
+  field(17, () => { text('SUIT  FILTERS  ROPE', 256, 66, 42, {align: 'center'}) })
   const t = new T.CanvasTexture(canvas); t.anisotropy = anisotropy; t.premultiplyAlpha = false; t.colorSpace = T.NoColorSpace; return t
 }

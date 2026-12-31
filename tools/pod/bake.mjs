@@ -8,18 +8,18 @@ import {availableParallelism} from 'node:os'
 import {writeFileSync, mkdirSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {Matrix4, Vector3} from 'three'
-import {buildModel, SHEET, M, LAMPS} from '../../src/pod/model.js'
+import {buildModel, SHEET, M, LAMPS, LOOSE} from '../../src/pod/model.js'
 import {buildTool} from '../../src/tool/shape.js'
 import {buildGlove} from './glove.mjs'
 import {DOOR, FLOOR, HULL, LEG, LEGS, PANE, RAMP, strut} from '../../src/pod/plan.js'
 
-const ALBEDO = {hull: .48, dark: .06, signal: .2, metal: .35, rod: .55, rubber: .03, liner: .36, cloth: .06, plastic: .03, tread: .22, nozzle: .15, lamp: .7, strap: .08, olive: .09, gas: .15, cable: .03}
+const ALBEDO = {hull: .48, dark: .06, signal: .2, metal: .35, rod: .55, rubber: .03, liner: .36, cloth: .06, plastic: .03, tread: .22, nozzle: .15, lamp: .7, strap: .08, olive: .09, gas: .15, cable: .03, pad: .20, paper: .6}
 const albedo = Object.fromEntries(Object.entries(M).map(([k, v]) => [v, ALBEDO[k]]))
 
 // Everything as triangles in the pod's frame, with the door where it is asked for. Bolts throw no shadow worth a ray.
 function scene(model, angle) {
   const parts = [], id = new Matrix4(), put = (name, m = id) => parts.push([name, m]), T = (x, y, z) => new Matrix4().makeTranslation(x, y, z), R = a => new Matrix4().makeRotationX(a)
-  put('hull'); put('ramp', T(0, RAMP.sill.y, RAMP.sill.z).multiply(R(.375))); for (const n of ['door', 'doorMarks']) put(n, T(0, DOOR.hinge.y, DOOR.hinge.z).multiply(R(-angle))); put('marks')
+  put('hull'); put('cabin'); put('ramp', T(0, RAMP.sill.y, RAMP.sill.z).multiply(R(.375))); for (const n of ['door', 'doorMarks']) put(n, T(0, DOOR.hinge.y, DOOR.hinge.z).multiply(R(-angle))); put('marks'); put('bulb', T(LOOSE.bulb.x, LOOSE.bulb.y, LOOSE.bulb.z)); put('tag', T(LOOSE.tag.x, LOOSE.tag.y, LOOSE.tag.z)); const h = LOOSE.strap[0]; put('strap', T(h.x, h.y, h.z))
   const s = strut(angle); for (const i of [1, -1]) { put('sleeve', T(i * DOOR.strut.x, DOOR.strut.foot.y, DOOR.strut.foot.z).multiply(R(s.lean))); put('rod', T(i * DOOR.strut.x, s.y, s.z).multiply(R(s.lean))) }
   for (const [i, k] of LEGS) { put('foot', T(i * LEG.foot.x, LEG.foot.y, k * LEG.foot.z).multiply(new Matrix4().makeScale(i, 1, k))); put('pad', T(i * LEG.foot.x, LEG.foot.y, k * LEG.foot.z)) }
   return parts.map(([name, m]) => ({name, m, bin: model.bins[name]}))
@@ -27,7 +27,7 @@ function scene(model, angle) {
 function triangles(parts, dots) {
   const P = [], A = [], v = new Vector3()
   for (const {name, m, bin} of parts) {
-    if (/marks/i.test(name)) continue // words throw no shadow
+    if (/marks|bulb|tag|strap/i.test(name)) continue // words throw no shadow, loose things move
     const n = bin.position.length / 3, w = new Float32Array(n * 3); for (let i = 0; i < n; i++) { v.fromArray(bin.position, i * 3).applyMatrix4(m); v.toArray(w, i * 3) }
     const skip = dots.get(name)
     for (let i = 0; i < bin.index.length; i += 3) { const a = bin.index[i]; if (skip[a]) continue; for (let k = 0; k < 3; k++) { const j = bin.index[i + k] * 3; P.push(w[j], w[j + 1], w[j + 2]) } const mat = bin.tag[a * 4], tone = bin.tag[a * 4 + 2] / 255; A.push(mat === M.lamp ? (tone < .15 ? 10 : tone < .5 ? 11 : 12) : albedo[mat] * (.86 + .28 * tone) + (bin.tag[a * 4 + 3] > 127 ? 0 : 20)) }
@@ -107,7 +107,7 @@ if (!isMainThread) {
     parentPort.postMessage(0)
   }); parentPort.postMessage(0)
 } else {
-  const rays = +(process.argv[2] ?? 24), hand = process.argv[3] === 'tool', name0 = hand ? 'scanner' : 'light', t0 = Date.now(), model = hand ? buildTool() : buildModel(SHEET), size = model.size, held = hand ? buildGlove(+(process.argv[4] ?? .0017)) : null, dots = new Map(Object.entries(model.bins).map(([n, b]) => [n, new Uint8Array(b.position.length / 3)])); for (const d of model.dots) dots.get(d.bin).fill(1, d.from, d.to)
+  const rays = +(process.argv[2] ?? 24), hand = process.argv[3] === 'tool', name0 = hand ? 'scanner' : 'light', t0 = Date.now(), model = hand ? buildTool() : buildModel(SHEET), size = model.size, held = hand ? buildGlove(+(process.argv[4] ?? .0019)) : null, dots = new Map(Object.entries(model.bins).map(([n, b]) => [n, new Uint8Array(b.position.length / 3)])); for (const d of model.dots) dots.get(d.bin).fill(1, d.from, d.to)
   const id = new Matrix4(), cloth = held && {position: held.position, normal: held.normal, index: held.index, tag: new Uint8Array(held.position.length / 3 * 4).map((_, i) => i % 4 ? 0 : M.cloth)}; if (held) dots.set('glove', new Uint8Array(held.position.length / 3))
   const open = hand ? [{name: 'tool', m: id, bin: model.bins.tool}] : scene(model, DOOR.angle), shut = hand ? [] : scene(model, 0), trees = [tree(triangles(hand ? [...open, {name: 'glove', m: id, bin: cloth}] : open, dots))]; if (!hand) trees.push(tree(triangles(shut, dots))); console.log('scene', trees[0].alb.length, 'triangles,', Date.now() - t0, 'ms')
   // Which point of the pod each point of the sheet is.
@@ -133,8 +133,9 @@ if (!isMainThread) {
   let img = new Float32Array(size * size * 4); const ok = new Uint8Array(size * size); ids.forEach((k, i) => { ok[k] = 1; img.set(out.subarray(i * 4, i * 4 + 4), k * 4) }); const far = 2.6 / model.dense
   for (const hop of rays < 200 ? [1, 2] : [1]) { const to = img.slice(); for (const k of ids) { const x = k % size, y = (k - x) / size, o = k * 8, s = [0, 0, 0, 0]; let sum = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i * hop, Y = y + j * hop, q = Y * size + X; if (X < 0 || Y < 0 || X >= size || Y >= size || !ok[q]) continue; const p = q * 8, e = Math.hypot(texel[o] - texel[p], texel[o + 1] - texel[p + 1], texel[o + 2] - texel[p + 2]), c = texel[o + 3] * texel[p + 3] + texel[o + 4] * texel[p + 4] + texel[o + 5] * texel[p + 5]; if (e > far * hop * 1.6 || c < .9 || texel[o + 6] !== texel[p + 6]) continue; const w = (2 - Math.abs(i)) * (2 - Math.abs(j)); sum += w; for (let c2 = 0; c2 < 4; c2++) s[c2] += img[q * 4 + c2] * w } for (let c = 0; c < 4; c++) to[k * 4 + c] = s[c] / sum } img = to }
   for (let r = 0; r < 4; r++) { const was = ok.slice(), src = img.slice(); for (let k = 0; k < was.length; k++) { if (was[k]) continue; const x = k % size, y = (k - x) / size; let n = 0; const s = [0, 0, 0, 0]; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + i, Y = y + j, q = Y * size + X; if (X < 0 || Y < 0 || X >= size || Y >= size || !was[q]) continue; n++; for (let c = 0; c < 4; c++) s[c] += src[q * 4 + c] } if (n) { ok[k] = 1; for (let c = 0; c < 4; c++) img[k * 4 + c] = s[c] / n } } }
-  const deep = hand ? 1 : 2, rgb = Buffer.alloc(size * size * deep * 3), code = x => Math.round(Math.min(1, Math.sqrt(Math.max(0, x))) * 255), high = [0, 0, 0, 0]; for (let k = 0; k < size * size; k++) { for (let c = 0; c < 3; c++) { rgb[k * 3 + c] = code(img[k * 4 + c]); high[c] = Math.max(high[c], img[k * 4 + c]) } if (hand) continue; const q = (k + size * size) * 3; rgb[q] = rgb[q + 1] = rgb[q + 2] = code(img[k * 4 + 3]); high[3] = Math.max(high[3], img[k * 4 + 3]) }
-  const sharp = createRequire('/tmp/sharp/')('sharp'); mkdirSync('public/pod', {recursive: true}); const file = await sharp(rgb, {raw: {width: size, height: size * deep, channels: 3}}).webp({quality: 88, smartSubsample: true, effort: 5}).toBuffer(); writeFileSync(`public/pod/${name0}.webp`, file); writeFileSync(`public/pod/${name0}.json`, JSON.stringify({size, rays, mark: model.mark})); console.log('highest', high.map(x => x.toFixed(2)).join(' '), (file.length / 1e6).toFixed(2), 'MB', ((Date.now() - t0) / 1000).toFixed(0), 's')
+  // One grey picture for each way light comes in, side by side: pod 2 x 2, scanner 2 x 1.
+  const deep = hand ? 1 : 2, grey = Buffer.alloc(size * size * deep * 2), code = x => Math.round(Math.min(1, Math.cbrt(Math.max(0, x))) * 255), high = [0, 0, 0, 0]; for (let k = 0; k < size * size; k++) for (let c = 0; c < deep * 2; c++) { const x = k % size, y = (k - x) / size; grey[(y + (c >> 1) * size) * size * 2 + x + c % 2 * size] = code(img[k * 4 + c]); high[c] = Math.max(high[c], img[k * 4 + c]) }
+  const sharp = createRequire('/tmp/sharp/')('sharp'); mkdirSync('public/pod', {recursive: true}); const file = await sharp(grey, {raw: {width: size * 2, height: size * deep, channels: 1}}).webp({quality: 90, effort: 5}).toBuffer(); writeFileSync(`public/pod/${name0}.webp`, file); writeFileSync(`public/pod/${name0}.json`, JSON.stringify({size, rays, mark: model.mark})); console.log('highest', high.map(x => x.toFixed(2)).join(' '), (file.length / 1e6).toFixed(2), 'MB', ((Date.now() - t0) / 1000).toFixed(0), 's')
   if (held) { // count of points and triangles, places in 1/60 mm, normals, rubber strap sky ground, triangles
     const n = skin, f = held.index.length, b = new ArrayBuffer(8 + n * 16 + f * 4), head = new Uint32Array(b, 0, 2); head[0] = n; head[1] = f; const p = new Int16Array(b, 8, n * 4), N = new Int8Array(b, 8 + n * 8, n * 4)
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { p[i * 4 + k] = Math.round(held.position[i * 3 + k] * 60000); N[i * 4 + k] = Math.round(held.normal[i * 3 + k] * 127) }

@@ -12,17 +12,17 @@ import {HULL, PANE, DOOR} from './plan.js'
 
 // Colour (as on a chart), roughness, metalness | how easily the edge wears, how it looks when bare
 const LOOKS = {
-  hull: ['#a29b8a', .52, 0, 1], dark: ['#33363a', .56, 0, .85], signal: ['#9e4c22', .5, 0, .9], metal: ['#a8a6a2', .42, 1, 0], rod: ['#c9c9c8', .13, 1, 0], rubber: ['#17181a', .82, 0, 0], liner: ['#8f948b', .55, 0, .5], cloth: ['#3c4038', .95, 0, 0],
-  plastic: ['#1c1e20', .5, 0, .25], tread: ['#6a6864', .44, 1, 0], nozzle: ['#7c6a5a', .36, 1, 0], lamp: ['#d9d6cc', .35, 0, 0], strap: ['#7a2d1c', .9, 0, 0], olive: ['#4d5138', .58, 0, .5], gas: ['#5d7468', .45, 0, .8], cable: ['#202224', .6, 0, 0]
+  hull: ['#a29b8a', .52, 0, 1], dark: ['#33363a', .56, 0, .85], signal: ['#9e4c22', .5, 0, .9], metal: ['#a8a6a2', .42, 1, 0], rod: ['#c9c9c8', .13, 1, 0], rubber: ['#212224', .82, 0, 0], liner: ['#8f948b', .55, 0, .5], cloth: ['#3c4038', .95, 0, 0],
+  plastic: ['#2a2c2f', .5, 0, .25], tread: ['#6a6864', .44, 1, 0], nozzle: ['#7c6a5a', .36, 1, 0], lamp: ['#d9d6cc', .35, 0, 0], strap: ['#7a2d1c', .9, 0, 0], olive: ['#4d5138', .58, 0, .5], gas: ['#5d7468', .45, 0, .8], cable: ['#28292b', .6, 0, 0], pad: ['#857a64', .95, 0, 0], paper: ['#cfc6ae', .9, 0, 0]
 }
 const names = Object.keys(M).sort((a, b) => M[a] - M[b])
 const v2 = (x, y) => `vec2(${x.toFixed(4)}, ${y.toFixed(4)})`
 
 const pars = /* glsl */`
 uniform sampler2D uGrain, uBake; uniform highp sampler2DShadow uOwn; uniform mat4 uOwnMatrix, uPod; uniform float uOwnTexel;
-uniform vec4 uLook[16]; uniform float uWear[16];
+uniform vec4 uLook[18]; uniform float uWear[18];
 uniform vec3 sunDirection, sunColor, skyColor, groundColor, hazeColor; uniform float hazeDensity;
-uniform vec3 uLampIn, uLampOut, uLampMast; uniform float uDoor, uDust, uReach, uAdapt;
+uniform vec3 uLampIn, uLampOut, uLampMast; uniform vec3 uBulb; uniform float uDoor, uDust, uReach, uAdapt;
 varying vec3 vPod, vPodN, vLand; varying vec2 vGrainUv, vBakeUv; varying vec4 vTag; flat varying float vMat;
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
   uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
@@ -44,7 +44,7 @@ float pdBox(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(ma
 float pdHeight(vec2 u) {
   vec4 a = texture(uGrain, u * 3.1), b = texture(uGrain, u * 11.); float h = 0.;
   if (pdIs(${M.tread})) { vec2 q = u * 22., k = vec2(q.x + q.y, q.x - q.y) * .7071; vec2 c = floor(k), f = fract(k) - .5; if (mod(c.x + c.y, 2.) > .5) f = f.yx; h = .0011 * smoothstep(.0, .35, 1. - length(f * vec2(2.3, 7.5))); h -= a.b * .00006; }
-  else if (pdIs(${M.cloth}) || pdIs(${M.strap})) { vec2 q = u * (pdIs(${M.strap}) ? vec2(520., 420.) : vec2(640., 640.)); float over = step(.5, fract((floor(q.x) + floor(q.y)) * .5)); vec2 f = fract(q) - .5; h = .00022 * mix(1. - 3.2 * f.x * f.x, 1. - 3.2 * f.y * f.y, over) + a.r * .004; }
+  else if (pdIs(${M.cloth}) || pdIs(${M.strap}) || pdIs(${M.pad})) { vec2 q = u * (pdIs(${M.strap}) ? vec2(520., 420.) : vec2(640., 640.)); float over = step(.5, fract((floor(q.x) + floor(q.y)) * .5)); vec2 f = fract(q) - .5; h = .00022 * mix(1. - 3.2 * f.x * f.x, 1. - 3.2 * f.y * f.y, over) + a.r * .004; }
   else if (pdIs(${M.rubber})) h = b.g * .00010 + a.a * .0001;
   else if (pdIs(${M.metal}) || pdIs(${M.nozzle})) h = b.g * .00004 - a.b * .00007;
   else if (pdIs(${M.rod})) h = -a.b * .00002;
@@ -56,11 +56,11 @@ float pdHeight(vec2 u) {
 const surface = /* glsl */`
 {
   vec4 look = uLook[int(vMat + .5)]; float wear = uWear[int(vMat + .5)], edge = vTag.x, inside = step(.5, vTag.z), px = length(fwidth(vGrainUv));
-  { vec2 q = vBakeUv * float(textureSize(uBake, 0).x), a = dFdx(q), b = dFdy(q); pdBake = textureLod(uBake, vBakeUv, clamp(.5 * log2(max(dot(a, a), dot(b, b))), 0., 1.5)); } pdBake *= pdBake; if (pdIs(${M.rod}) && inside < .5) pdBake.rg = max(pdBake.rg, vec2(.34, .30)); // rods slide out of their sleeves
+  { vec2 q = vBakeUv * float(textureSize(uBake, 0).x), a = dFdx(q), b = dFdy(q); pdBake = textureLod(uBake, vBakeUv, clamp(.5 * log2(max(dot(a, a), dot(b, b))), 0., 1.5)); } pdBake *= pdBake * pdBake; if (pdIs(${M.rod}) && inside < .5) pdBake.rg = max(pdBake.rg, vec2(.34, .30)); // rods slide out of their sleeves
   vec4 g1 = texture(uGrain, vGrainUv * 1.3), g2 = texture(uGrain, vGrainUv * 5.7 + .31), g3 = texture(uGrain, vGrainUv * 19.); vec3 up = vPodN;
   vec3 c = look.rgb * (.86 + .28 * vTag.y); pdRough = look.a; pdMetal = 0.; float ao = inside > .5 ? clamp((pdBake.r + pdBake.g + pdBake.b) * 2.2, 0., 1.) : clamp(pdBake.r + pdBake.g, 0., 1.);
   #ifdef MARKS
-  { float cell = floor(vMat + .5); vec2 at = vec2(clamp(vTag.x, .004, .996) * .5 + .5 * mod(cell, 2.), 1. - (floor(cell * .5) + 1. - clamp(vTag.y, .02, .98)) / 8.); vec4 ink = texture(uMarks, at); vec2 q = vPod.xy * 1.3 + vPod.zy;
+  { float cell = floor(vMat + .5); vec2 at = vec2(clamp(vTag.x, .004, .996) * .5 + .5 * mod(cell, 2.), 1. - (floor(cell * .5) + 1. - clamp(vTag.y, .02, .98)) / 16.); vec4 ink = texture(uMarks, at); vec2 q = vPod.xy * 1.3 + vPod.zy;
     vec4 w1 = texture(uGrain, q * 1.7), w2 = texture(uGrain, q * 7.); float gone = smoothstep(.36, .30, .55 * w1.r + .45 * w2.g) + .8 * smoothstep(.5, .9, w1.b); c = ink.rgb / max(ink.a, .01); c *= c; pdRough = .6; diffuseColor.a = ink.a * (1. - clamp(gone, 0., 1.) * .85) * .93; if (diffuseColor.a < .01) discard; }
   #else
   if (pdIs(${M.metal}) || pdIs(${M.rod}) || pdIs(${M.tread}) || pdIs(${M.nozzle})) {
@@ -72,10 +72,12 @@ const surface = /* glsl */`
     // Paint: slightly uneven, chalked by the sun, streaked by what ran down.
     c *= .93 + .14 * g1.r; float chalk = smoothstep(.35, .9, g1.r) * (1. - inside); c = mix(c, c * 1.05 + .012, chalk * .5); pdRough += .14 * (g1.r - .4) + .10 * (g2.g - .5);
     float run = texture(uGrain, vec2(dot(vPod.xz, vec2(1.9, 1.7)) + .2, vPod.y * .13)).g * smoothstep(.35, .8, texture(uGrain, vPod.xz * .9 + vPod.y * .15).r); c *= 1. - .20 * run * (1. - abs(up.y)) * (1. - .7 * inside);
+    // A band of signal paint, bleached by the sun: seen from afar it is not a rock.
+    if (inside < .5 && pdIs(${M.hull})) { float band = smoothstep(.004, .0, abs(vPod.y - 2.575) - .075); c = mix(c, mix(vec3(.42, .115, .035), vec3(.50, .24, .13), .35 + .5 * g1.r) * (.85 + .3 * g2.g), band * .94); }
     // Below each joint the rain and the dust of years have left a stain.
     if (inside < .5 && pdIs(${M.hull})) { float s1 = vPod.y < 1.72 ? 1.72 : vPod.y < 2.4 ? 2.4 : 2.9, below = s1 - vPod.y, stain = smoothstep(.55, .0, below + .30 * (texture(uGrain, vec2(dot(vPod.xz, vec2(1.1, 1.3)), .37)).g)) * (1. - abs(up.y)); c = mix(c, c * vec3(.66, .58, .48), stain * (.25 + .75 * run) * .85); }
     // Bare places: along the edges, in deep scratches, where something knocked.
-    float hard = edge * 1.12 + .07 + .20 * inside + .62 * (g2.r - .5) + .34 * (g3.g - .5) + .45 * (g1.r - .5), much = wear * (inside > .5 ? .24 : .40);
+    float hard = edge * 1.12 + .07 + .20 * inside + .62 * (g2.r - .5) + .34 * (g3.g - .5) + .45 * (g1.r - .5), much = wear * (inside > .5 ? (pdIs(${M.dark}) ? .06 : .20) : .40);
     float chip = 1. - smoothstep(much - .05, much + .03, hard), prime = 1. - smoothstep(much + .04, much + .13, hard);
     float knock = smoothstep(.55, .9, g1.a) * smoothstep(.70, .78, g2.r) * wear * (1. - .8 * inside), line = smoothstep(.42, .8, texture(uGrain, vGrainUv * 1.9 + .6).b) * smoothstep(.38, .75, g1.r) * wear; chip = max(chip, max(knock, line * .8)); prime = max(prime, max(smoothstep(.2, .6, g1.a) * smoothstep(.68, .76, g2.r) * (1. - .8 * inside), line * (1. - .6 * inside)));
     // Rubbed: paler and smoother before it goes.
@@ -83,12 +85,16 @@ const surface = /* glsl */`
     c = mix(c, vec3(.33, .30, .24), prime * .75); vec3 bare = vec3(.50, .48, .45) * (.75 + .4 * g3.g); c = mix(c, bare, chip); pdMetal = chip * .9; pdRough = mix(pdRough, .42 + .2 * g3.g, chip);
     c *= 1. - .35 * line * (1. - chip);
   } else if (pdIs(${M.rubber}) || pdIs(${M.cable})) { c *= .8 + .5 * g1.r; pdRough += .1 * (g2.g - .5); c = mix(c, vec3(.13, .115, .10), smoothstep(.4, .9, g2.r) * .35); }
-  else if (pdIs(${M.cloth}) || pdIs(${M.strap})) { c *= .72 + .5 * g1.r; c = mix(c, c * 1.5 + .02, smoothstep(.5, .0, edge) * .5); }
+  else if (pdIs(${M.cloth}) || pdIs(${M.strap}) || pdIs(${M.pad})) { c *= .72 + .5 * g1.r; c = mix(c, pdIs(${M.pad}) ? c * .55 : c * 1.5 + .02, smoothstep(.5, .0, edge) * .5); if (pdIs(${M.pad})) { c = mix(c, vec3(.13, .085, .05), .55 * smoothstep(.45, .85, g1.r * .6 + g2.r * .5) * smoothstep(2.9, 1.6, vPod.y)); c *= .93 + .12 * g3.g; } }
   #endif
+  // A grating for a floor: bars over a dark hollow, seen from any side. Outside the ramp is chequered plate.
+  if (pdIs(${M.tread}) && inside > .5 && up.y > .8) { vec3 v = normalize((uPod * vec4(cameraPosition, 1.)).xyz - vPod); vec2 q = vPod.xz / vec2(.036, .112); float soft = length(fwidth(q)) * .7 + .02; vec2 e = abs(fract(q) - .5) - .5 + vec2(.15, .055), below = abs(fract((vPod.xz - v.xz / max(v.y, .15) * .024) / vec2(.036, .112)) - .5) - .5 + vec2(.15, .055); float bar = max(smoothstep(-soft, soft, e.x), smoothstep(-soft * .4, soft * .4, e.y)), wall = max(smoothstep(-.02, .03, below.x), smoothstep(-.01, .015, below.y)); float far = smoothstep(.25, 1.1, soft); vec3 hollow = mix(vec3(.045, .030, .020), c * .30, wall); float open = 1. - bar; open = mix(open, .62, far); c = mix(c * .9, hollow, open); pdMetal *= 1. - open; pdRough = mix(pdRough, 1., open); }
+  // Soot over the engines and around the little nozzles on the roof; the sun has bleached what faces the sky.
+  if (inside < .5) { vec2 n = abs(vPod.xz) - vec2(.98, .56); float soot = smoothstep(.62, .12, length(n) + .25 * (g1.r - .5)) * smoothstep(1.02, .55, vPod.y + .22 * (g2.r - .5)); vec2 r = abs(vPod.xz) - vec2(1.10, 1.0); soot = max(soot, .75 * smoothstep(.34, .06, length(vec3(r, vPod.y - 3.08)) + .12 * (g2.r - .5))); c = mix(c, vec3(.020, .018, .017) * (.7 + .6 * g2.g), soot * .82); pdRough = mix(pdRough, .92, soot); pdMetal *= 1. - soot * .8; c = mix(c, vec3(dot(c, vec3(.3, .55, .15))) * 1.18 + .03, .38 * smoothstep(.2, 1., up.y) * (1. - pdMetal) * (.6 + .6 * g1.r) * (pdIs(${M.lamp}) ? 0. : 1.)); }
   // Dust: on whatever looks up, in corners, thrown up from the ground, blown in at the door.
-  float low = 1. - smoothstep(.1, 1.5, vPod.y + .5 * (g1.r - .5)), lies = smoothstep(.35, .95, up.y), corner = 1. - smoothstep(.12, .62, ao), thin = .55 * g2.r + .45 * g1.r;
-  float d = inside > .5 ? lies * (.24 + .5 * smoothstep(1.7, .9, vPod.y) * smoothstep(-.6, 1.3, vPod.z)) + .30 * corner * smoothstep(1.5, .8, vPod.y) : lies * .62 + .75 * low * (.45 + .55 * thin) + .42 * corner + .10;
-  d = clamp((d + uDust * .25 * (1. - inside)) * (.35 + 1.25 * thin) - .06, 0., .93); if (pdIs(${M.rod})) d *= .15; if (pdIs(${M.tread})) { float walked = smoothstep(.62, .08, abs(vPod.x) + .35 * (g1.r - .5)) * smoothstep(-.9, -.2, vPod.z); d *= 1. - .72 * walked; pdRough -= .10 * walked * (1. - d); } if (pdIs(${M.lamp})) d *= .5;
+  float low = 1. - smoothstep(.1, 1.5, vPod.y + .5 * (g1.r - .5)), lies = smoothstep(.35, .95, up.y), corner = 1. - smoothstep(.12, .62, ao), thin = .55 * g2.r + .45 * g1.r; if (pdIs(${M.tread}) && inside < .5) thin = mix(.5, thin, .45); // a plate full of steps is dusty all over
+  float d = inside > .5 ? lies * (.24 + .5 * smoothstep(1.7, .9, vPod.y) * smoothstep(-.6, 1.3, vPod.z)) + .30 * corner * smoothstep(1.5, .8, vPod.y) : lies * .62 + .75 * low * (.45 + .55 * thin) + .42 * corner + .10 + (pdIs(${M.hull}) ? .26 * smoothstep(.30, .04, edge) * thin : 0.);
+  d = clamp((d + uDust * .25 * (1. - inside)) * (.35 + 1.25 * thin) - .06, 0., .93); if (pdIs(${M.rod})) d *= .15; if (pdIs(${M.tread}) && inside > .5) d *= .45; if (pdIs(${M.tread})) { float walked = smoothstep(.62, .08, abs(vPod.x) + .35 * (g1.r - .5)) * smoothstep(-.9, -.2, vPod.z); d *= 1. - .72 * walked; pdRough -= .10 * walked * (1. - d); } if (pdIs(${M.lamp})) d *= .5;
   vec3 soil = mix(vec3(.27, .155, .083), vec3(.38, .245, .145), g2.r); c = mix(c, soil, d * .82); pdRough = mix(pdRough, .96, d); pdMetal *= 1. - d;
   if (pdIs(${M.lamp})) { pdGlow = (vTag.y < .15 ? uLampIn : vTag.y < .5 ? uLampOut : uLampMast); }
   diffuseColor.rgb = c;
@@ -107,6 +113,8 @@ const lights = /* glsl */`
     vec3 s = (uPod * vec4(sunDirection, 0.)).xyz; float falls = max(s.z, 0.) * gap * ${(2 * DOOR.half * (DOOR.high - DOOR.low)).toFixed(3)} + max(-s.z, 0.) * ${(2 * PANE.half * (PANE.high - PANE.low)).toFixed(3)} * .8; vec3 floorGlow = sunColor * falls * .30 / PI / 5.;
     vec3 E = uAdapt * through * (pdBake.r * .88 + pdBake.g * gap) + uLampIn * pdBake.b + uAdapt * .6 * floorGlow * pdBake.a;
     float ajar = vTag.z < .9 ? gap : 0.; E = mix(E, getIBLIrradiance(geometryNormal) / PI * .8, ajar); iblIrradiance += PI * E; // the door's own inner side turns outdoors
+    // The bulb on its cord: a small light that moves when it swings.
+    { vec3 b = uBulb - p; float l = dot(b, b), a = saturate(dot(n, b) / sqrt(l) * .8 + .2); E += uLampIn * .0042 * a / (l + .02) * min(1., 5. * (pdBake.r + pdBake.b + pdBake.g) + .25); }
     // Mirrors: window, doorway and lamp where the reflected ray meets them, the dim room elsewhere.
     vec3 seen = E * .55 + .15 * uLampIn * pdBake.b; float far;
     #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_PMREM)
@@ -115,9 +123,9 @@ const lights = /* glsl */`
       vec3 out1 = through;
     #endif
     float spread = rough * rough * 1.1 + .01;
-    if (r.z < -.02) { far = (-${HULL.deep.toFixed(3)} - p.z) / r.z; vec2 h = p.xy + r.xy * far - ${v2(0, (PANE.low + PANE.high) / 2)}; float w = spread * far + .008; seen = mix(seen, out1, smoothstep(w, -w, pdBox(h, ${v2(PANE.half, (PANE.high - PANE.low) / 2)}, .16)) * min(1., .5 / w)); }
-    if (r.z > .02) { far = (${HULL.deep.toFixed(3)} - p.z) / r.z; vec2 h = p.xy + r.xy * far - ${v2(0, (DOOR.low + DOOR.high) / 2)}; float w = spread * far + .008; seen = mix(seen, out1, gap * smoothstep(w, -w, pdBox(h, ${v2(DOOR.half, (DOOR.high - DOOR.low) / 2)}, .13)) * min(1., .5 / w)); }
-    if (r.y > .02) { far = (${LAMPS.ceiling.y.toFixed(3)} - p.y) / r.y; vec2 h = p.xz + r.xz * far - ${v2(LAMPS.ceiling.x, LAMPS.ceiling.z)}; float w = spread * far + .006; seen += uLampIn * smoothstep(w, -w, pdBox(h, ${v2(LAMPS.ceiling.w / 2, LAMPS.ceiling.d / 2)}, .02)) * min(1., .06 / w); }
+    if (r.z < -.02) { far = max(0., (-${HULL.deep.toFixed(3)} - p.z) / r.z); vec2 h = p.xy + r.xy * far - ${v2(0, (PANE.low + PANE.high) / 2)}; float w = spread * far + .008; seen = mix(seen, out1, smoothstep(w, -w, pdBox(h, ${v2(PANE.half, (PANE.high - PANE.low) / 2)}, .16)) * min(1., .5 / w)); }
+    if (r.z > .02) { far = max(0., (${HULL.deep.toFixed(3)} - p.z) / r.z); vec2 h = p.xy + r.xy * far - ${v2(0, (DOOR.low + DOOR.high) / 2)}; float w = spread * far + .008; seen = mix(seen, out1, gap * smoothstep(w, -w, pdBox(h, ${v2(DOOR.half, (DOOR.high - DOOR.low) / 2)}, .13)) * min(1., .5 / w)); }
+    if (r.y > .02) { far = max(0., (${LAMPS.ceiling.y.toFixed(3)} - p.y) / r.y); vec2 h = p.xz + r.xz * far - ${v2(LAMPS.ceiling.x, LAMPS.ceiling.z)}; float w = spread * far + .006; seen += uLampIn * smoothstep(w, -w, pdBox(h, ${v2(LAMPS.ceiling.w / 2, LAMPS.ceiling.d / 2)}, .02)) * min(1., .06 / w); }
     seen = mix(seen, getIBLRadiance(geometryViewDir, geometryNormal, rough), ajar);
     radiance += seen * smoothstep(0., .06, dot(E, vec3(.4)) * 2. + pdBake.b);
   }
@@ -141,7 +149,7 @@ export function createPaint({world, anisotropy = 8, bake, own, marks}) {
   const light = world.light, given = (n, v) => light[n] ?? {value: v}
   const uniforms = {
     sunDirection: given('sunDirection', new T.Vector3(0, 1, 0)), sunColor: given('sunColor', new T.Color(3, 3, 3)), skyColor: given('skyColor', new T.Color(.4, .5, .6)), groundColor: given('groundColor', new T.Color(.3, .2, .1)), hazeColor: given('hazeColor', new T.Color(.7, .7, .7)), hazeDensity: given('hazeDensity', 0),
-    uGrain: {value: grain(anisotropy)}, uBake: {value: bake}, uMarks: {value: marks}, uAdapt: {value: 3.6}, uOwn: own.map, uOwnMatrix: own.matrix, uOwnTexel: own.texel, uPod: {value: new T.Matrix4()}, uReach: {value: 5.5},
+    uGrain: {value: grain(anisotropy)}, uBake: {value: bake}, uMarks: {value: marks}, uAdapt: {value: 7}, uBulb: {value: new T.Vector3(1, 2.6, .6)}, uOwn: own.map, uOwnMatrix: own.matrix, uOwnTexel: own.texel, uPod: {value: new T.Matrix4()}, uReach: {value: 5.5},
     ...looks(),
     uLampIn: {value: new T.Color()}, uLampOut: {value: new T.Color()}, uLampMast: {value: new T.Color()}, uDoor: {value: 0}, uDust: {value: 0}
   }

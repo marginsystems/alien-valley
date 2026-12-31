@@ -1,22 +1,39 @@
 // How the scanner is carried: springs with weight. It lags behind turns, sways with steps, comes up when it is raised.
 // All in the frame of the eye: x right, y up, z back, metres and radians.
-const LOW = {x: .205, y: -.205, z: -.47, pitch: -.42, yaw: .34, roll: -.10}, HIGH = {x: .075, y: -.115, z: -.40, pitch: -.06, yaw: .10, roll: -.02}
-const mix = (a, b, k) => a + (b - a) * k, KEYS = ['x', 'y', 'z', 'pitch', 'yaw', 'roll'], STEP = 1 / 240
+//
+// Where it is held is given in the picture: `x`, `y` are the middle of its display from the middle of the picture (1 is
+// the edge), `far` its distance. So it stays in the same place of every screen, and on a narrow one moves in and away
+// until it fits.
+import {LCD} from './shape.js'
+export const HELD = {low: {x: .43, y: -.70, far: .47, pitch: -.40, yaw: -.16, roll: -.09}, high: {x: .32, y: -.48, far: .345, pitch: -.17, yaw: -.20, roll: -.02}}
+const mix = (a, b, k) => a + (b - a) * k, KEYS = ['x', 'y', 'z', 'pitch', 'yaw', 'roll'], STEP = 1 / 240, WIDE = .094
 
+// Where its origin has to be so that the display's middle is there. `tall` is the tangent of half the view's height.
+export function held(h, tall, aspect, out = {}) {
+  const slim = Math.min(1, Math.max(0, (1.25 - aspect) / .7)), far = Math.max(h.far + .09 * slim, WIDE * 1.06 / (tall * aspect)), half = tall * aspect * far
+  const x = Math.min(h.x * tall * Math.min(aspect, 1.9) * far, half - WIDE), y = h.y * tall * far, cp = Math.cos(h.pitch), sp = Math.sin(h.pitch), cw = Math.cos(h.yaw), sw = Math.sin(h.yaw), b = LCD.y * cp - LCD.z * sp, c = LCD.y * sp + LCD.z * cp
+  out.x = x - c * sw; out.y = y - b; out.z = -far - c * cw; out.pitch = h.pitch; out.yaw = h.yaw; out.roll = h.roll; return out
+}
 export function createMotion() {
-  const at = {...LOW}, v = Object.fromEntries(KEYS.map(k => [k, 0])), turn = {x: 0, y: 0}, want = {...LOW}
-  let walk = 0, time = 0, rest = 0, pace = 0, low = 0, shake = 0
+  const low = held(HELD.low, .6249, 1.78), high = held(HELD.high, .6249, 1.78), at = {...low}, v = Object.fromEntries(KEYS.map(k => [k, 0])), turn = {x: 0, y: 0}, want = {...low}
+  let walk = 0, time = 0, rest = 0, pace = 0, down = 0, shake = 0, tall0 = .6249, wide0 = 1.78
   return {
     at,
+    // The picture has another shape now: be there at once, the picture itself has jumped too.
+    fit(tall, aspect) {
+      if (Math.abs(aspect - wide0) < 1e-3 && Math.abs(tall - tall0) < 1e-4) return; const jump = Math.abs(aspect - wide0) > 1e-3, was = KEYS.map(k => [low[k], high[k]]); held(HELD.low, tall, aspect, low); held(HELD.high, tall, aspect, high); tall0 = tall; wide0 = aspect
+      KEYS.forEach((k, i) => { const d = jump ? mix(low[k] - was[i][0], high[k] - was[i][1], this.raise ?? 0) : 0; at[k] += d })
+    },
+    raise: 0,
     update(dt, {speed = 0, crouch = 0, turn: t = turn, raise = 0, storm = 0} = {}) {
-      rest += Math.min(.1, dt)
+      rest += Math.min(.1, dt); this.raise = raise
       while (rest >= STEP) {
         rest -= STEP; time += STEP
-        pace += (Math.min(1.6, speed / 3) - pace) * STEP * 6; low += (crouch - low) * STEP * 7; shake += (storm - shake) * STEP * 3
+        pace += (Math.min(1.6, speed / 3) - pace) * STEP * 6; down += (crouch - down) * STEP * 7; shake += (storm - shake) * STEP * 3
         walk += STEP * (speed > .1 ? 3.4 + 1.55 * speed : 0) // radians, two steps in one round
-        const calm = 1 - .72 * raise, side = Math.sin(walk), step = Math.abs(Math.sin(walk)), breath = Math.sin(time * 1.45)
-        for (const k of KEYS) want[k] = mix(LOW[k], HIGH[k], raise)
-        want.x += pace * calm * .013 * side; want.y += -pace * calm * .017 * step + .0022 * breath - low * .012 * (1 - raise) + shake * .003 * Math.sin(time * 23)
+        const calm = 1 - .72 * Math.min(1, raise), side = Math.sin(walk), step = Math.abs(Math.sin(walk)), breath = Math.sin(time * 1.45)
+        for (const k of KEYS) want[k] = mix(low[k], high[k], raise)
+        want.x += pace * calm * .013 * side; want.y += -pace * calm * .017 * step + .0022 * breath - down * .012 * (1 - raise) + shake * .003 * Math.sin(time * 23)
         want.z += pace * calm * .008 * Math.cos(walk * 2); want.roll += pace * calm * .035 * side; want.pitch += pace * calm * .03 * Math.cos(walk * 2 + .6) + .006 * breath + shake * .008 * Math.sin(time * 19.3); want.yaw += .004 * Math.sin(time * .9) + shake * .007 * Math.sin(time * 16.1)
         // Turning leaves it behind: the hand comes after.
         const tx = Math.max(-6, Math.min(6, t.x || 0)), ty = Math.max(-5, Math.min(5, t.y || 0))

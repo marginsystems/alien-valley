@@ -8,7 +8,9 @@ import {M} from '../pod/model.js'
 
 const attribute = (g, n, a, size, even) => g.setAttribute(n, new T.BufferAttribute(a, size, even))
 async function readBake(url, mark) {
-  const about = await (await fetch(`${url}scanner.json`)).json(), t = new T.Texture(await createImageBitmap(await (await fetch(`${url}scanner.webp`)).blob(), {colorSpaceConversion: 'none'})); t.flipY = false; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.needsUpdate = true
+  const about = await (await fetch(`${url}scanner.json`)).json(), size = about.size, bitmap = await createImageBitmap(await (await fetch(`${url}scanner.webp`)).blob(), {colorSpaceConversion: 'none'}), canvas = document.createElement('canvas'); canvas.width = size * 2; canvas.height = size; const pen = canvas.getContext('2d', {willReadFrequently: true}); pen.drawImage(bitmap, 0, 0); bitmap.close()
+  const a = pen.getImageData(0, 0, size, size).data, b = pen.getImageData(size, 0, size, size).data, two = new Uint8Array(size * size * 2); for (let i = 0; i < size * size; i++) { two[i * 2] = a[i * 4]; two[i * 2 + 1] = b[i * 4] } canvas.width = canvas.height = 1 // two grey pictures: sky, ground
+  const t = new T.DataTexture(two, size, size, T.RGFormat); t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.needsUpdate = true
   if (about.mark !== mark) console.warn('The baked light of the scanner is older than its shape: run tools/pod/bake.sh'); return t
 }
 async function readGlove(url) {

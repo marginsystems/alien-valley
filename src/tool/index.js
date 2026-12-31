@@ -18,7 +18,7 @@ export async function createTool({renderer, scene, camera, world, quality = 1}) 
   const tool = {
     group, triangles: hand.triangles,
     update(dt, state = {}) {
-      now += dt; motion.update(dt, state); screen.update(dt); const a = motion.at
+      now += dt; if (camera.isPerspectiveCamera) motion.fit(Math.tan(camera.fov * Math.PI / 360) / camera.zoom, camera.aspect); motion.update(dt, state); screen.update(dt); const a = motion.at
       hold.position.set(a.x, a.y, a.z); hold.rotation.set(a.pitch, a.yaw, a.roll, 'YXZ'); hold.updateMatrix(); local.copy(hold.matrix)
       // The light where it is held: the open sky, or window and lamp of a pod.
       group.updateMatrixWorld(true); eye.setFromMatrixPosition(group.matrixWorld); U.uLit.value = 1; U.uWin.value.setRGB(0, 0, 0); U.uRoom.value.setRGB(0, 0, 0)
