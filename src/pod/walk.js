@@ -11,7 +11,7 @@ function reach(angle, r) {
 }
 // Which stretch of z the door leaves to nobody's middle, for a body as wide as `r`: {lo, hi} or null. It opens up from
 // nothing before the slab comes down to a head and grows no faster than somebody can step aside, so nobody is thrown.
-const HURRY = 5 // metres per radian of the door, about 4 m/s at its fastest
+const HURRY = 4.3 // metres per radian of the door, about 4 m/s at its fastest
 export function sweep(angle, r, feet, out = {}) {
   const {hinge: h, leaf: l} = DOOR, c = Math.cos(angle), s = Math.sin(angle)
   const inZ = h.z + l.drop * s - l.plug * c, outY = h.y - l.drop * c + l.out * s, outZ = h.z + l.drop * s + l.out * c, mid = (inZ + outZ) / 2, wide = r + Math.abs(outZ - inZ) / 2
