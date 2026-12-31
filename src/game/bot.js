@@ -33,6 +33,12 @@ export class Bot {
     this.lined = false
     if (inside) { if (g.shut) { if (!this.pressed) { w.hits.push('KeyE'); this.pressed = 1 } this.pressed += dt; if (this.pressed > 4) this.pressed = 0; this.face(heading, 0, dt, 3) } else { this.pressed = 0; if (g.pod.open > .95) this.walk(door.x, door.z, dt); else this.face(heading, 0, dt, 3) } return w }
     this.pressed = 0
+    // Something in the sand close by comes first, but nobody searches for it longer than a quarter of a minute.
+    const thing = storm.phase === 'calm' && g.finds?.list.filter(o => o.state === 'lying' && !this.passed?.has(o)).map(o => [Math.hypot(o.at.x - p.pos.x, o.at.z - p.pos.z), o]).filter(o => o[0] < 13).sort((m, n) => m[0] - n[0])[0]?.[1]
+    if (thing) {
+      if (this.thing !== thing) { this.thing = thing; this.spent = 0 } if ((this.spent += dt) > 15) (this.passed ??= new Set()).add(thing)
+      const q = thing.middle, dx = q.x - p.eye.x, dz = q.z - p.eye.z, d = Math.hypot(dx, dz); this.walk(thing.at.x, thing.at.z, dt, {look: d < 4 ? {yaw: Math.atan2(dx, dz), pitch: Math.atan2(q.y - p.eye.y, d)} : null, near: 1}); if (g.finds.near === thing) w.hits.push('KeyE'); return w
+    }
     // The nearest animal nobody has looked at yet.
     let goal = null, best = 1e9; for (const m of g.minds) { if (g.known.has(m.kind)) continue; const d = Math.hypot(m.w.x - p.pos.x, m.w.z - p.pos.z) + (m === this.goal ? -8 : 0) + (Math.max(Math.abs(m.w.x), Math.abs(m.w.z)) > g.solid.half - 4 ? 30 : 0); if (d < best) { best = d; goal = m } }
     this.goal = goal; if (!goal) { this.walk(door.x, door.z, dt, {near: 2}); return w }

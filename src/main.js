@@ -59,7 +59,7 @@ async function rehearse(g) {
   if (!rehearse.stones) {
     rehearse.stones = true; const was = [], idle = () => {}
     scene.traverse(o => {
-      const many = o.geometry?.isInstancedBufferGeometry; if (!o.isMesh || o.isSkinnedMesh || !(many ? /rocks|pebbles/.test(o.parent?.name) : /^pod/.test(o.material.name))) return
+      const many = o.geometry?.isInstancedBufferGeometry; if (!o.isMesh || o.isSkinnedMesh || !(many ? /rocks|pebbles/.test(o.parent?.name) : /^(pod|relic)/.test(o.material.name))) return
       was.push([o, o.visible, o.frustumCulled, o.geometry.instanceCount, o.onBeforeShadow]); o.visible = true; o.frustumCulled = false; if (many && !o.geometry.instanceCount) { o.geometry.instanceCount = 1; o.onBeforeShadow = idle }
     })
     renderer.render(scene, camera); for (const [o, visible, culled, count, before] of was) { o.visible = visible; o.frustumCulled = culled; o.onBeforeShadow = before; if (count !== undefined) o.geometry.instanceCount = count } await breath()
