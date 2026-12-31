@@ -1,6 +1,6 @@
 // How the scanner is carried: springs with weight. It lags behind turns, sways with steps, comes up when it is raised.
 // All in the frame of the eye: x right, y up, z back, metres and radians.
-const LOW = {x: .20, y: -.235, z: -.47, pitch: -.42, yaw: .34, roll: -.10}, HIGH = {x: .075, y: -.115, z: -.40, pitch: -.06, yaw: .10, roll: -.02}
+const LOW = {x: .205, y: -.205, z: -.47, pitch: -.42, yaw: .34, roll: -.10}, HIGH = {x: .075, y: -.115, z: -.40, pitch: -.06, yaw: .10, roll: -.02}
 const mix = (a, b, k) => a + (b - a) * k, KEYS = ['x', 'y', 'z', 'pitch', 'yaw', 'roll'], STEP = 1 / 240
 
 export function createMotion() {
