@@ -37,10 +37,10 @@ export function createGrains({ light, count, room }) {
         float far = length(p), wide = .0008 + .0022 * seed.z * seed.z, seen = max(wide, uPixel * far * .55);
         c += across * seen * position.y;
         vShow = step(seed.y, uMuch) * wide / seen * smoothstep(.35, 1.1, far) * (1. - smoothstep(3.4, 4.9, far)) ;
-        if (uShelter > .01) { // none in the room
-          if (uRoomSize.x > 0.) { vec2 d = cameraPosition.xz + p.xz - uRoom.xy, e = abs(vec2(d.x * uRoom.w - d.y * uRoom.z, dot(d, uRoom.zw))) - uRoomSize; vShow *= mix(1., step(0., max(e.x, e.y)), step(.01, uShelter)); }
-          else vShow *= smoothstep(3., 3.6, far);
-        }
+        // None in the room, its door open or closed. Both ends of a streak have to be outside.
+        if (uRoomSize.x > 0.) {
+          for (int i = 0; i < 2; i++) { vec2 d = cameraPosition.xz + (i == 0 ? a.xz : b.xz) - uRoom.xy, e = abs(vec2(d.x * uRoom.w - d.y * uRoom.z, dot(d, uRoom.zw))) - uRoomSize; vShow *= step(0., max(e.x, e.y)); }
+        } else if (uShelter > .01) vShow *= smoothstep(3., 3.6, far);
         vAlong = position.x; vTone = seed.x; vWorld = c;
         gl_Position = vShow > .002 ? projectionMatrix * viewMatrix * vec4(cameraPosition + c, 1.) : vec4(2., 2., 2., 1.);
       }`,
