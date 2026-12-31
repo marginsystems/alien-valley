@@ -14,18 +14,19 @@ export async function createTool({renderer, scene, camera, world, quality = 1}) 
   const own = group.updateMatrixWorld
   group.updateMatrixWorld = function (force) { if (camera.parent === null) camera.updateMatrixWorld(); group.matrix.multiplyMatrices(camera.matrixWorld, local); group.matrixWorldNeedsUpdate = true; own.call(group, force) }
   scene.add(group)
-  let sound = null, now = 0, lamp = .3
+  let sound = null, now = 0, lamp = .3, away = false, low = 0, vLow = 0
   const tool = {
     group, triangles: hand.triangles,
     update(dt, state = {}) {
       now += dt; if (camera.isPerspectiveCamera) motion.fit(Math.tan(camera.fov * Math.PI / 360) / camera.zoom, camera.aspect); motion.update(dt, state); screen.update(dt, U.uLit.value < .1 ? 2 : U.uLit.value < .7 ? 1 : 0); const a = motion.at
-      hold.position.set(a.x, a.y, a.z); hold.rotation.set(a.pitch, a.yaw, a.roll, 'YXZ'); hold.updateMatrix(); local.copy(hold.matrix)
+      const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps; for (let i = 0; i < steps; i++) { vLow += (120 * ((away ? 1 : 0) - low) - 20 * vLow) * h; low += vLow * h } group.visible = low < .97; hold.position.set(a.x, a.y - .34 * low, a.z); hold.rotation.set(a.pitch, a.yaw, a.roll, 'YXZ'); hold.updateMatrix(); local.copy(hold.matrix)
       // The light where it is held: the open sky, or window and lamp of a pod.
       group.updateMatrixWorld(true); eye.setFromMatrixPosition(group.matrixWorld); U.uLit.value = 1; U.uWin.value.setRGB(0, 0, 0); U.uRoom.value.setRGB(0, 0, 0); U.uBulbIn.value.setRGB(0, 0, 0)
       for (const pod of pods) { if (!pod.glow(eye, win, toWin, room, U.uBulbIn.value, U.uBulbAt.value)) continue; U.uLit.value = pod.lit(eye); U.uWin.value.copy(win); U.uWinAt.value.copy(toWin); U.uRoom.value.copy(room) }
       const beat = {warn: Math.sin(now * 12.6) > 0 ? 3.2 : .15, scan: .6 + .5 * Math.sin(now * 9), done: 1.6}[screen.mode] ?? .12; lamp += (beat - lamp) * (1 - Math.exp(-dt * 22)); U.uLampK.value = lamp
       U.uDust.value += ((state.storm ?? 0) - U.uDust.value) * (1 - Math.exp(-dt * .15)); hand.shade(world.light.sunDirection.value)
     },
+    stow(v) { away = v }, // both hands are needed: it goes down out of the picture
     show(d) { screen.show(d) },
     sound(ctx, out) { sound?.dispose(); sound = createToolSound(ctx, out) },
     click() { sound?.click() }, tick(share) { sound?.tick(share) }, done() { sound?.done() }, warn() { sound?.warn() },

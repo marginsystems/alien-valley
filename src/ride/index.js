@@ -6,7 +6,7 @@ import * as T from 'three'
 import {surface} from '../world/load.js'
 import {Drive, S} from './drive.js'
 import {Follow, pack} from './follow.js'
-import {createLamps} from './lamps.js'
+import {createLamps, lampsAhead} from './lamps.js'
 import {loadModel} from './model.js'
 import {createPaint} from './paint.js'
 import {BELT, DOOR, HULL, K, REST, SEATS, TYRE, UNITS, WHEEL} from './plan.js'
@@ -92,4 +92,5 @@ export async function createRides({renderer, scene, world, quality = 1, at = './
   }
   return rides
 }
+createRides.ahead = lampsAhead
 export {REST, S}

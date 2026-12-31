@@ -26,7 +26,7 @@ button { all: unset; box-sizing: border-box; cursor: pointer; display: inline-fl
 button:hover { background: #fff5e63d } button:focus-visible, button.on, button[aria-pressed=true] { background: #fff5e65c } button.main { background: #f6f0e6; color: #2a241c; font-weight: 600 } button.main:hover, button.main:focus-visible { background: #fff }
 #title, #pause, #end { position: fixed; left: 0; right: 0; bottom: 0; padding: 120px max(32px, env(safe-area-inset-right)) max(36px, env(safe-area-inset-bottom)) max(32px, env(safe-area-inset-left)); background: linear-gradient(#120c0700, #120c0799 45%, #120c07d9); visibility: hidden }
 #title h1 { font-size: clamp(38px, 6vw, 68px); font-weight: 600; letter-spacing: -.02em; line-height: 1 } #title p, #end p { max-width: 34em; margin-top: 12px; color: var(--dim) } #pause h2, #end h2 { font-size: 30px; font-weight: 600; letter-spacing: -.01em; line-height: 1.15 }
-.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px } #title #keysline { margin-top: 16px; font-size: 14px }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px } #title #keysline { margin-top: 16px; font-size: 14px } #keysline span { white-space: nowrap }
 #guide { position: fixed; inset: 0; margin: auto; width: min(80rem, calc(100vw - 48px)); height: fit-content; max-height: calc(100dvh - 32px); overflow: auto; scrollbar-width: none; padding: 16px; border-radius: 10px; background: #1c1815e0; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); visibility: hidden }
 #guide header { display: flex; align-items: center; gap: 14px; margin-bottom: 12px } #guide h2 { font-size: 20px; font-weight: 600 } #guide header p { color: var(--dim); font-size: 14px } #closeBook { margin-left: auto }
 #pages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px } #pages article { background: #f6f0e612; border-radius: 7px; overflow: hidden; display: flex; flex-direction: column } #pages figure { aspect-ratio: 720 / 450; background: #cfc7b614 } #pages canvas { display: block; width: 100%; height: 100% }
@@ -40,7 +40,7 @@ button:hover { background: #fff5e63d } button:focus-visible, button.on, button[a
 }
 @media (max-width: 900px) and (orientation: portrait) {
   #pages { grid-template-columns: repeat(2, 1fr) } #title, #pause, #end { padding-inline: 18px } button { height: 40px } #hint > div { white-space: normal } #found { right: 12px; top: 26% }
-  #pads { left: 16px; right: 16px; grid-template-columns: 1.5fr 1fr 1fr 1fr } #pads button { min-width: 0; padding: 0 6px } body.touch #low { grid-template-columns: 1fr; gap: 10px; padding-inline: 16px; padding-bottom: 82px } body.touch #hint { text-align: left } body.touch #hint > div { justify-self: start }
+  #pads { left: 16px; right: 16px; grid-template-columns: 1.5fr 1fr 1fr 1fr } #pads button { min-width: 0; padding: 0 6px } body.touch #low { grid-template-columns: 1fr; gap: 10px; padding-inline: 16px; padding-bottom: 136px } body.touch #hint { text-align: left } body.touch #hint > div { justify-self: start }
 }
 @media (max-height: 500px) { #found { top: 12px; right: 12px; translate: 0 0; width: 190px } #found > div { padding: 7px 11px 9px } #found h2 { font-size: 16px } #found p { font-size: 12px; margin-top: 2px } #pages { gap: 8px } #pages article > div { padding: 6px 9px 8px } #pages h3 { font-size: 14px } #pages p { font-size: 11.5px; margin-top: 1px } }
 body.film #veil, body.film #title { display: none }
@@ -48,3 +48,20 @@ body.film #veil, body.film #title { display: none }
 #line circle { fill: none; stroke: rgba(20, 14, 8, .34); stroke-width: 2.5 }
 #line circle:last-child { stroke: rgb(255, 244, 226); stroke-dasharray: 100; stroke-dashoffset: 100 }
 #tag, #low, #news, #found, #pod, .row, #title #keysline { zoom: var(--zoom, 1) }
+
+/* ---- others ---- */
+#names { position: absolute; inset: 0 } #names > div { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 4px; font-size: 14px; font-weight: 600; white-space: nowrap; will-change: transform } #names small { font-size: 12.5px; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums } #names i { width: 0; height: 0; border: 5px solid transparent; border-top: 7px solid var(--ink); border-bottom: 0 }
+#title #here { margin-top: 6px; color: var(--ink) }
+/* ---- your explorer ---- */
+#self { position: fixed; inset: 0; margin: auto; width: min(46rem, calc(100vw - 32px)); height: fit-content; max-height: calc(100dvh - 32px); overflow: auto; scrollbar-width: none; padding: 16px; border-radius: 10px; background: #1c1815e0; backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); z-index: 2 }
+#self header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px } #self h2 { font-size: 20px; font-weight: 600 }
+#card { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: stretch } #figure { width: 220px; height: 100%; min-height: 300px; object-fit: cover; border-radius: 7px; background: #cfc7b6 } #card > div { display: grid; gap: 12px; align-content: start }
+#who { display: flex; align-items: center; justify-content: space-between; gap: 12px } #who h3 { font-size: 17px; font-weight: 600 } #who p { font-size: 13.5px; color: var(--dim) } #who button { flex: none }
+#self fieldset { border: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 7px } #self legend { font-size: 13.5px; color: var(--dim); margin-bottom: 6px; padding: 0 }
+#self fieldset button { width: 30px; height: 30px; padding: 0; border-radius: 6px; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--c); position: relative; transition: scale .35s cubic-bezier(.3, 1.5, .5, 1) }
+#self fieldset button::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #fff8ec; box-shadow: 0 0 0 2px #1c1815b0; opacity: 0; scale: .2; transition: opacity .2s, scale .4s cubic-bezier(.3, 1.6, .5, 1) }
+#self fieldset button[aria-checked=true]::after { opacity: 1; scale: 1 } #self fieldset button:hover, #self fieldset button:focus-visible { background: var(--c); scale: 1.12 }
+#patches button { width: 38px; height: 38px; overflow: hidden } #patches canvas { width: 100%; height: 100%; display: block } #patches button::after { left: auto; top: auto; right: 4px; bottom: 4px; margin: 0 }
+#log { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px 16px } #log dt { font-size: 13px; color: var(--dim) } #log dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums }
+@media (max-width: 640px) { #card { grid-template-columns: 1fr } #figure { width: 100%; height: 220px; min-height: 0; object-fit: contain } #log { grid-template-columns: repeat(2, 1fr) } #self { padding: 12px } }
+@media (max-height: 500px) { #figure { min-height: 0 } #self { padding: 12px } }

@@ -39,14 +39,14 @@ const key = k => `<kbd>${k}</kbd>`
 export class Hud {
   constructor(touch) {
     this.touch = touch; this.root = $('#hud'); this.all = new Show(this.root, {y: 0}); this.tag = new Words($('#tag'), {y: 6}); this.hint = new Words($('#hint'), {y: 10}); this.news = new Words($('#news'), {y: -10}); this.count = new Words($('#count'), {y: 8})
-    this.dot = $('#dot'); this.ring = 0; this.vRing = 0; this.line = new Show($('#line'), {y: 0}); this.bar = $('#line circle:last-child'); this.pod = new Show($('#pod'), {y: 0}); this.podText = $('#pod span'); this.podArrow = $('#pod i'); this.found = new Show($('#found'), {y: 0, x: 40, k: 110}); this.guide = new Show($('#guide'), {y: 18}); this.title = new Show($('#title'), {y: 16}); this.end = new Show($('#end'), {y: 18}); this.pause = new Show($('#pause'), {y: 10}); this.pads = new Show($('#pads'), {y: 12})
-    this.dark = $('#dark'); this.black = $('#black'); this.shows = [this.all, this.line, this.pod, this.found, this.guide, this.title, this.end, this.pause, this.pads]; this.words = [this.tag, this.hint, this.news, this.count]; this.cell = []; this.foundFor = 0; this.newsFor = 0
+    this.dot = $('#dot'); this.ring = 0; this.vRing = 0; this.line = new Show($('#line'), {y: 0}); this.bar = $('#line circle:last-child'); this.pod = new Show($('#pod'), {y: 0}); this.podText = $('#pod span'); this.podArrow = $('#pod i'); this.found = new Show($('#found'), {y: 0, x: 40, k: 110}); this.guide = new Show($('#guide'), {y: 18}); this.title = new Show($('#title'), {y: 16}); this.end = new Show($('#end'), {y: 18}); this.pause = new Show($('#pause'), {y: 10}); this.pads = new Show($('#pads'), {y: 12}); this.self = new Show($('#self'), {y: 18}); this.tags = new Map(); this.nameBox = $('#names')
+    this.dark = $('#dark'); this.black = $('#black'); this.shows = [this.all, this.line, this.pod, this.found, this.guide, this.title, this.end, this.pause, this.pads, this.self]; this.words = [this.tag, this.hint, this.news, this.count]; this.cell = []; this.foundFor = 0; this.newsFor = 0
   }
   key(name, touch) { return this.touch ? `<b>${touch}</b>` : key(name) }
   // `aim`: {name, line, share, close} or null
   aim(aim) { const words = aim && !aim.quiet; this.tag.say(words ? `<b>${aim.name}</b><p>${aim.line}</p>` : '', words ? aim.key : ''); this.wantRing = aim ? aim.close ? 1 : .55 : 0; this.line.set(aim && aim.share > 0); if (aim?.share > 0) this.bar.style.strokeDashoffset = (100 - aim.share * 100).toFixed(2) }
   tell(html, secs = 5) { this.news.say(html); this.newsFor = secs }
-  marker(show, x, y, text, angle) { this.pod.set(show); if (!show) return; const s = $('#pod').style; s.left = (x * 100).toFixed(2) + '%'; s.top = (y * 100).toFixed(2) + '%'; if (this.podText.textContent !== text) this.podText.textContent = text; this.podArrow.style.transform = `rotate(${angle.toFixed(3)}rad)`; }
+  marker(show, x, y, text, angle) { this.pod.set(show); if (!show) return; const s = $('#pod').style; s.left = `clamp(100px, ${(x * 100).toFixed(2)}%, calc(100% - 100px))`; s.top = (y * 100).toFixed(2) + '%'; if (this.podText.textContent !== text) this.podText.textContent = text; this.podArrow.style.transform = `rotate(${angle.toFixed(3)}rad)`; }
   card(kind, page, facts) { const f = $('#found'); f.replaceChildren(page, Object.assign(document.createElement('div'), {innerHTML: `<h2>${kind.name}</h2><p>${facts}</p><p class="mood">${kind.mood}</p>`})); this.found.a = 0; this.found.v = 0; this.found.last = -1; this.foundFor = 8 }
   // The eight pages of the guide.
   // On a page with an animal the picture shows what was found; a line of words more would not fit on a small screen.
@@ -57,6 +57,17 @@ export class Hud {
       if (state === 'missing') { fig.replaceChildren(...own && thing.page ? [leaf(null, thing.page)] : []); text.innerHTML = `<h3>Not met yet</h3><p>${['Feeds near the pod', 'Comes after the first storm', 'Only seen when a storm drives it here'][s.wave]}</p>${line}` } else { const page = found.get(s).page; if (page) fig.replaceChildren(leaf(page, own ? thing.page : null)); text.innerHTML = `<h3>${s.name}</h3><p>${words(s)}</p><p class="mood">${state === 'stored' ? s.mood : 'Bring it to the pod to keep it.'}</p>${line}` }
     })
     $('#pagesof').textContent = `${found.size} of ${species.length} kinds, ${stored.size} stored in the pod${finds?.carried + finds?.kept ? `, ${finds.carried + finds.kept} thing${finds.carried + finds.kept > 1 ? 's' : ''} from the sand` : ''}`
+  }
+  // Names above the others, and the places they point at. `list`: {id, name, line, x, y (0..1 of the picture), on, faint}
+  names(list, dt) {
+    for (const n of list) {
+      let t = this.tags.get(n.id); if (!t) { const el = document.createElement('div'), b = document.createElement('span'), s = document.createElement('small'), i = document.createElement('i'); b.textContent = n.name; el.append(b, s); if (n.arrow) el.append(i); this.nameBox.append(el); t = {el, s, b, a: 0, line: ''}; this.tags.set(n.id, t) } t.seen = true; t.on = n.on; t.faint = n.faint ?? 1
+      if (n.on) { t.x = n.x; t.y = n.y } if (t.line !== n.line) t.s.textContent = t.line = n.line; if (t.b.textContent !== n.name) t.b.textContent = n.name
+    }
+    for (const [id, t] of this.tags) {
+      const goal = t.seen && t.on ? t.faint : 0; t.a += (goal - t.a) * (1 - Math.exp(-dt * 7)); if (!t.seen && t.a < .01) { t.el.remove(); this.tags.delete(id); continue } t.seen = false
+      const s = t.el.style; s.opacity = t.a < .01 ? 0 : t.a.toFixed(2); if (t.x !== undefined) s.transform = `translate(${(t.x * innerWidth).toFixed(1)}px, ${(t.y * innerHeight).toFixed(1)}px) translate(-50%, -100%)`
+    }
   }
   forget() { this.cell = []; $('#pages').replaceChildren() }
   update(dt) {

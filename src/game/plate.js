@@ -25,9 +25,10 @@ export function plate(a, {renderer, scene, sun, draw}) {
     foot = .5 - q.set(at.x, floor, at.z).project(camera).y / 2
   }
   const old = {geometry: a.mesh.geometry, scan: a.skin.scan?.y, seen: a.mesh.visible, eyes: a.eyes.map(e => e.visible)}
+  const worn = a.mesh.material, eyes = a.eyes.map(e => e.material); if (a.veiled) { a.mesh.material = a.skin.material; for (const e of a.eyes) e.material = a.skin.eye } // on paper a see-through animal is as plain as the others
   a.mesh.visible = true; a.mesh.geometry = looks[0]; for (const e of a.eyes) e.visible = true; if (a.skin.scan) a.skin.scan.y = 0
   const page = onPaper({renderer, scene, only: a.group, camera, draw, W, H, foot})
-  a.mesh.geometry = old.geometry; a.mesh.visible = old.seen; a.eyes.forEach((e, i) => { e.visible = old.eyes[i] }); if (a.skin.scan) a.skin.scan.y = old.scan
+  a.mesh.material = worn; a.eyes.forEach((e, i) => { e.material = eyes[i] }); a.mesh.geometry = old.geometry; a.mesh.visible = old.seen; a.eyes.forEach((e, i) => { e.visible = old.eyes[i] }); if (a.skin.scan) a.skin.scan.y = old.scan
   return page
 }
 

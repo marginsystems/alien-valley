@@ -1,6 +1,7 @@
 // Which eight kinds live in a valley, and how each of them takes a visitor. All of it follows from the valley's number.
 import {seeded} from '../animal/random.js'
 import {grow, coats} from '../animal/genome.js'
+import {VEILED} from '../heat/kinds.js'
 
 // wave: 0 is there from the start, 1 comes with the first storm, 2 with the second.
 // calm, slow, fast: metres at which it minds somebody who stands or crouches, walks, runs.
@@ -25,7 +26,7 @@ export function valley(number = 1) {
     const seed = number === 1 ? FIRST[form] : r.int(1, 1e6), coat = worn[species.length], plan = grow(seed, {form, coat})
     species.push({form, seed, coat, plan, name: plan.name, index: species.length, ...temper})
   }
-  return {number, species}
+  return {number, species, kinds: [...species, ...VEILED]} // kinds: all that live here, also those the guide does not ask for
 }
 export const words = n => ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][n] ?? String(n)
 export const weight = kg => kg > 1500 ? (kg / 1000).toFixed(kg > 9950 ? 0 : 1) + ' t' : Math.round(kg / (kg > 200 ? 10 : 1)) * (kg > 200 ? 10 : 1) + ' kg'

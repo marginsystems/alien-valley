@@ -61,7 +61,7 @@ const FRAGMENT = /* glsl */`${SHARED}
 varying vec3 vView, vNormal_, vRest; varying vec4 vTone, vPart;
 void main() {
   float far = length(vView); vec3 v = -vView / far, n = normalize(vNormal_); if (dot(n, v) < 0.) n = -n;
-  vec3 q = vRest / uTall, world = (uCam * vec4(vView, 1.)).xyz; float near = 1. - smoothstep(uNear.x, uNear.y, far), faint = (1. - near) * (1. - smoothstep(9., 34., far)) * uStill * (.75 + 1.1 * uStir);
+  vec3 q = vRest / uTall, world = (uCam * vec4(vView, 1.)).xyz; float near = 1. - smoothstep(uNear.x, uNear.y, far), faint = (1. - near) * (1. - smoothstep(9., 34., far)) * uStill * (.75 + 1.1 * uStir) * mix(1.5, 1., smoothstep(.5, 1.8, uTall));
   // The skin is never smooth. Up close its grain, further off only slow swells that run along the body.
   vec3 flow = vec3(0., -.05, .34) * uTime, slow = texture(uHum, q * .55 + flow * .5).rga - .5, quick = texture(uHum, q * 1.5 + flow * 1.3 + slow * .12).gba - .5;
   vec3 fine = texture(uHum, q * 9.).bab - .5; float dot_ = fwidth(q.x) + fwidth(q.y) + fwidth(q.z);
@@ -74,10 +74,10 @@ void main() {
   float bend = uTall * (uBend + uStirred * uStir) * uStrong, thin = mix(1., .45, vPart.z);
   vec2 lens = -m.xy * (.30 + 1.05 * flat_ * flat_) * thin * mix(.45, 1., room), swirl = (slow.xy * 1.1 + quick.xy * .9) * 2.4 * smoothstep(.0, .45, nv) * (.10 + 1.5 * uStir);
   // It never bends less than two dots or so while one could still find it, however far it is.
-  float dots = max(bend * uFocal / far, uDots.y * (.0035 + .008 * uStir) * smoothstep(55., 25., far) * uStrong); vec2 shift = (lens + swirl * (.35 + uStir)) * dots; float most = .055 * uDots.y; shift *= most / (most + length(shift));
+  float dots = max(bend * uFocal / far, uDots.y * (.005 + .010 * uStir) * smoothstep(55., 25., far) * uStrong); vec2 shift = (lens + swirl * (.35 + uStir)) * dots; float most = .055 * uDots.y; shift *= most / (most + length(shift));
   vec2 at = gl_FragCoord.xy + shift, size = 1. / uDots;
-  // Jelly is not window glass: the picture behind it loses its finest grain.
-  float r = clamp(uTall * .0065 * (1. + 2. * uStir) * uFocal / far, .0, 7.) * uStrong; vec2 e = vec2(r, r * .4);
+  // Jelly is not window glass: the picture behind it loses its finest grain. On stones and sand that is what gives a small one away.
+  float r = clamp(max(uTall * .0065 * (1. + 2. * uStir) * uFocal / far, uDots.y * .0018 * smoothstep(40., 18., far)), .0, 7.) * uStrong; vec2 e = vec2(r, r * .4);
   vec3 c = behind(at * size) * .28 + (behind((at + e.xy) * size) + behind((at - e.xy) * size) + behind((at + vec2(-e.y, e.x)) * size) + behind((at - vec2(-e.y, e.x)) * size)) * .18;
 
   // Dust between the body and what lies behind it is not in that picture yet: the storm only fills the way up to the body.
@@ -97,7 +97,7 @@ void main() {
   vec3 L = normalize((viewMatrix * vec4(sunDirection, 0.)).xyz), H = normalize(L + v); float a = .30 + 1.5 * dot_, a2 = a * a * a * a, nh = clamp(dot(normalize(n + bumps * 1.8), H), 0., 1.), nl = clamp(dot(m, L), 0., 1.), D = a2 / (3.14159 * pow(nh * nh * (a2 - 1.) + 1., 2.));
   add += sunColor * day * nl * min(D, 4.) * .022 * uWet * (.35 + .65 * near) * room * room;
   // Something is there after all: a trace of milk in the thick parts, light that comes through from the far side, darker folds.
-  float body = uMilk * (near + .55 * faint) * (.45 + .55 * vTone.w);
+  float body = uMilk * (near + .85 * faint) * (.45 + .55 * vTone.w);
   vec3 lit = (sunColor * day * (.20 + .80 * max(dot(N, sunDirection) * .6 + .4, 0.)) * .32 + skyColor * open * (.55 + .45 * N.y)) * vec3(.33, .30, .26) * (1. - .45 * vTone.z);
   c = mix(c, seen(lit), body * uStrong); c *= 1. - near * uStrong * .22 * vTone.z;
   c += seen(add) * uStrong;
@@ -127,14 +127,14 @@ export function createVeil({renderer, scene, camera, world, uniforms, quality}) 
   const gl = renderer.getContext(), light = world.light, U = world.uniforms, worn = new Map(), size = new T.Vector2(), sphere = new T.Sphere(), frustum = new T.Frustum(), matrix = new T.Matrix4()
   const shared = {
     ...uniforms, uBehind: {value: null}, uDots: {value: new T.Vector2(1, 1)}, uTime: {value: 0}, uFocal: {value: 1000}, uStrong: {value: 1}, uDusty: {value: 0}, uNear: {value: new T.Vector2(...LOOK.near)},
-    sunDirection: light.sunDirection, sunColor: light.sunColor, skyColor: light.skyColor, groundColor: light.groundColor, uLandNear: U.uLandNear, uLandFar: U.uLandFar, uCover: U.uCover,
+    sunDirection: light.sunDirection, sunColor: light.sunColor, skyColor: light.skyColor, groundColor: light.groundColor, uLandNear: U.uLandNear, uLandFar: U.uLandFar, uCover: U.uCover, uLandFine: U.uLandFine, uFineIn: U.uFineIn, uFineAt: U.uFineAt,
     uBend: {value: LOOK.bend}, uStirred: {value: LOOK.stir}, uRim: {value: LOOK.rim}, uSky: {value: LOOK.sky}, uWet: {value: LOOK.wet}, uMilk: {value: LOOK.milk}, uStill: {value: LOOK.still}
   }
-  let copy = null, own = null, done = -1, copies = 0
+  let copy = null, own = null, done = -1, copies = 0, idle = 0, spare = null // the materials of the first that leaves stay, and with them the shader
 
   // The picture so far, once for each picture and only while such an animal is in it.
   function take(r) {
-    const frame = r.info.render.frame; if (frame === done) return; done = frame; copies++
+    const frame = r.info.render.frame; if (frame === done) return; done = frame; copies++; idle = 0
     const target = r.getRenderTarget(); if (target) size.set(target.width, target.height); else r.getDrawingBufferSize(size)
     if (!copy || copy.image.width !== size.x || copy.image.height !== size.y) {
       copy?.dispose(); copy = new T.FramebufferTexture(size.x, size.y); copy.minFilter = copy.magFilter = T.LinearFilter; copy.generateMipmaps = false; copy.name = 'behind the veil'
@@ -176,11 +176,11 @@ export function createVeil({renderer, scene, camera, world, uniforms, quality}) 
     // Nothing of it darkens the ground from above, and its shadow is weak.
     shade.onBeforeRender = (r, s, c, g) => g.setDrawRange(0, 0); shade.customDepthMaterial = depth
     // Back to the animal as it was before: its own materials, shadows and callbacks, and no veil.
-    const o = {skin, ball, mine, stir: .1, dispose() {
+    const o = {skin, ball, mine, stir: .1, dispose(keep = false) {
       mesh.material = mats[0]; mesh.receiveShadow = shadows[0]; mesh.onBeforeRender = before
       a.eyes.forEach((e, i) => { e.material = mats[i + 1]; e.receiveShadow = shadows[i + 1] })
       shade.onBeforeRender = shadeBefore; shade.customDepthMaterial = depthBefore; a.veiled = null
-      skin.dispose(); ball.dispose()
+      if (!keep) { skin.dispose(); ball.dispose() }
     }}
     worn.set(a, o); a.veiled = o; return o
   }
@@ -190,12 +190,13 @@ export function createVeil({renderer, scene, camera, world, uniforms, quality}) 
     update(dt, storm, eye) {
       shared.uTime.value = (shared.uTime.value + dt) % 5000; shared.uDusty.value = storm > .02 ? smooth(.1, .8, storm) : 0
       for (const [a, o] of worn) {
-        if (!a.group.parent) { o.dispose(); worn.delete(a); continue }
+        if (!a.group.parent) { o.dispose(!spare); spare ??= [o.skin, o.ball]; worn.delete(a); continue }
         const w = a.walker, want = stirred(Math.abs(w.v), w.w, a.plan, w.lungs ?? 0), k = 1 - Math.exp(-dt / (want > o.stir ? .28 : 1.5)); o.stir += (want - o.stir) * k; o.mine.uStir.value = o.stir; o.mine.uFoot.value = a.focus.y - a.plan.height * .55
         o.ball.visible = !eye || a.focus.distanceTo(eye) < LOOK.near[1] + 2 + a.size
       }
-      if (!worn.size && copy) { copy.dispose(); copy = null; if (own) { gl.deleteFramebuffer(own); own = null } }
+      if (copy && (idle += dt) > 12) { // none in sight for a while
+        copy.dispose(); copy = null; if (own) { gl.deleteFramebuffer(own); own = null } }
     },
-    dispose() { for (const o of worn.values()) o.dispose(); worn.clear(); depth.dispose(); copy?.dispose(); if (own) gl.deleteFramebuffer(own); copy = own = null }
+    dispose() { for (const o of worn.values()) o.dispose(); spare?.forEach(m => m.dispose()); worn.clear(); depth.dispose(); copy?.dispose(); if (own) gl.deleteFramebuffer(own); copy = own = null }
   }
 }

@@ -2,7 +2,7 @@
 import {grow} from '../animal/genome.js'
 import {Stalker} from './stalker.js'
 
-// The seeds were chosen from pictures, see tools/heat, and checked to give smooth skin (plan.skin.kind): light goes through skin, not through scales.
+// The seeds were chosen from pictures, see tools/heat. Both give smooth skin, which test/heat checks: light goes through skin, not through scales.
 const KINDS = [
   {form: 'skink', seed: 16, height: .52, many: 2, mood: 'Hardly there. Follows you, and stands still when you turn round.'},
   {form: 'strider', seed: 21, height: 2.1, many: 1, mood: 'A bend in the light, taller than you. Comes near when you stand still and look for its warmth.'}

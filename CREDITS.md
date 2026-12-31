@@ -1,6 +1,6 @@
 # Credits
 
-Everything here is CC0 or MIT. Made in code, or from another game of ours (MIT). Third-party sources are CC0 and named below; no code by others is MIT.
+Everything here is CC0, made in code, or from our other projects (MIT). The recorded movement named below is in the published game only.
 
 | What | Where | Source |
 | --- | --- | --- |
@@ -8,13 +8,14 @@ Everything here is CC0 or MIT. Made in code, or from another game of ours (MIT).
 | Skin, scales, warts, horn and eyes | `src/skin/` | made in code, no pictures |
 | Landing pod: shape, paint, words, dials, map, baked light | `src/pod/`, `public/pod/light.*` | made in code (`tools/pod/bake.mjs`), no pictures |
 | Scanner, glove and sleeve | `src/tool/`, `public/pod/scanner.*`, `public/pod/glove.bin` | made in code (`tools/pod/glove.mjs`), no pictures, no body model |
-| Crawler: shape of hull, wheels, axles, belts and struts, baked shade | `public/ride/crawler.*`, `public/ride/shade*.webp` | CR-07 of [Caldera Run](https://github.com/marginsystems/caldera-run), our own, MIT, packed by `tools/ride/pack.mjs` |
-| Crawler: cabin, lamps, springs, paint, driving, ruts, dust | `src/ride/` | made in code, no pictures |
-| Crawler: sounds | `public/ride/*.wav` | our own from Caldera Run (MIT), generated there with ElevenLabs; the hum of the motors and the sand are made in code |
 | Heat view, see-through animals and their sound | `src/heat/` | made in code, no pictures, no recordings |
 | Space suit of the other explorers, its paint and emblems | `src/people/`, `tools/people/shape.mjs`, `public/people/suit.bin` | made in code (`tools/people/bake.mjs`), no pictures, no body model. `suit.bin` holds only the shape, its paint marks and which bone carries each point |
 | Rest pose and names of the skeleton under the suit | `src/people/bones.js` | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0, Quaternius. Only lengths, directions and names, no animation |
 | Walk and run of the other explorers without recordings | `src/people/walk/` | [marginsystems/threejs-game-rendering](https://github.com/marginsystems/threejs-game-rendering), our own, MIT (licence in the folder) |
+| Recorded walk and run of the other explorers, only in the published game (`assets/people-*.js`) | not in this repository | our own, from [Game Dev Kits](https://gamedevkits.com). Not covered by the MIT licence of this project: all rights reserved |
+| Crawler: shape of hull, wheels, axles, belts and struts, baked shade | `public/ride/crawler.*`, `public/ride/shade*.webp` | CR-07 of [Caldera Run](https://github.com/marginsystems/caldera-run), our own, MIT, packed by `tools/ride/pack.mjs` |
+| Crawler: cabin, lamps, springs, paint, driving, ruts, dust | `src/ride/` | made in code, no pictures |
+| Crawler: sounds | `public/ride/*.wav` | our own from Caldera Run (MIT), generated there with ElevenLabs; the hum of the motors and the sand are made in code |
 
 ## World
 

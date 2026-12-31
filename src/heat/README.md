@@ -22,6 +22,8 @@ heat.veil(creature)                        // this one is see-through from now o
   replaces only the last step. A new material of another team is grey and cold until `warm` says otherwise. Transparent things are not drawn.
 - **Animals** (`body.js`) read `tone` and `part` of their body: a hot trunk and head, cooler legs, cold horn, thin skin with its vessels. An
   animal smaller than some 26 dots is drawn a little fuller, and glows beyond its outline.
+- **The other explorers** are known by their paint (`people` in `src/people/paint.js`), whether they are in the list or not: the visor shines,
+  gloves, chest and joints are warm, plates and boots cool. Their boots leave warm prints through `heat.step`, as animals do.
 - **Prints** (`trail.js`) are drawn from above into one picture of the ground around the eye and cool within 20 seconds.
 - **The switch** (`between` in `glsl.js`): the old picture loses focus and light, the hot spots come first, the cold ground last. Only one of the
   two is drawn anew in any frame.

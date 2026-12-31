@@ -39,8 +39,9 @@ export function createTrail({renderer, quality}) {
       // While nobody looks nothing is sent; after many steps the whole list goes at once.
       if (!all && at.updateRanges.length > 96) { all = true; at.clearUpdateRanges(); born.clearUpdateRanges() } if (!all) { at.addUpdateRange(i * 4, 4); born.addUpdateRange(i * 4, 4) }
     },
-    draw(now, eye, yaw, zoom) {
-      if (now - last > LASTS) { if (!blank) { uniforms.uTrailAt.value.z = 0; blank = true } return }
+    // `even`: also when there is no print, so that its shader is there before the first one.
+    draw(now, eye, yaw, zoom, even = false) {
+      if (now - last > LASTS && !even) { if (!blank) { uniforms.uTrailAt.value.z = 0; blank = true } return }
       const w = windowFor(eye.x, eye.z, yaw, zoom), dot = w.wide / side * 8; own.uWindow.value.set(Math.round(w.x / dot) * dot, Math.round(w.z / dot) * dot, 1 / w.wide); own.uNow.value = now; uniforms.uTrailAt.value.copy(own.uWindow.value)
       const before = renderer.getRenderTarget(), colour = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha(); renderer.setRenderTarget(target); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(before); renderer.setClearColor(colour, alpha); blank = all = false
     },

@@ -6,20 +6,28 @@ const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), TAU = Math.PI
 export class Herd {
   // `kind`: an entry of valley().species. `at`: where it lives now.
   constructor(kind, ground, at, seed) {
-    this.kind = kind; this.ground = ground; this.r = seeded(seed ^ 0x51f1); this.members = []; this.x = at.x; this.z = at.z; this.stay = this.r.range(14, 30); this.k = 0
-    if (ground.path) { let best = 1e9; const p = {x: 0, z: 0}; for (let i = 0; i < 256; i++) { ground.path(i / 256, p); const d = Math.hypot(p.x - at.x, p.z - at.z); if (d < best) { best = d; this.k = i / 256 } } }
+    this.kind = kind; this.ground = ground; this.r = seeded(seed ^ 0x51f1); this.members = []; this.x = at.x; this.z = at.z; this.stay = this.r.range(14, 30); this.k = 0; this.round = at.round ?? null
+    if (this.round) this.k = Math.atan2(at.x - at.round.x, at.z - at.round.z) / TAU; else this.nearWay()
     this.way = this.r.chance(.5) ? 1 : -1; this.p = {x: at.x, z: at.z}
   }
-  add(creature, young = false) { const m = new Mind(creature, this, this.r.int(1, 1e9), this.members.length, young); this.members.push(m); return m }
+  add(creature, young = false) { const m = new (this.kind.mind ?? Mind)(creature, this, this.r.int(1, 1e9), this.members.length, young); this.members.push(m); return m }
   get size() { return this.members[0]?.a.size ?? 2 }
+  // These animals were somebody else's until now: the grown ones first, and home is where they stand.
+  adopt() {
+    const l = this.members; if (!l.length) return; l.sort((a, b) => a.young - b.young || a.id - b.id); l.forEach((m, i) => { m.place = i; m.do = 'look'; m.left = m.r.range(.5, 3); m.anger = m.fear = 0; m.spot.x = m.w.x; m.spot.z = m.w.z })
+    const old = l.filter(m => !m.young), n = old.length || 1; if (old.length) { this.x = old.reduce((s, m) => s + m.w.x, 0) / n; this.z = old.reduce((s, m) => s + m.w.z, 0) / n } this.stay = this.r.range(14, 30); this.nearWay()
+  }
+  // Where the way of this herd leads, k from 0 to 1. Far from the one through the middle it is a round of its own.
+  go(k, p) { const o = this.round; if (!o) return this.ground.path(k, p); const a = k * TAU; p.x = o.x + Math.sin(a) * o.r; p.z = o.z + Math.cos(a) * o.r; return p }
+  nearWay() { const {ground} = this; this.round = null; if (!ground.path) return; let best = 1e9; const p = {x: 0, z: 0}; for (let i = 0; i < 256; i++) { ground.path(i / 256, p); const d = Math.hypot(p.x - this.x, p.z - this.z); if (d < best) { best = d; this.k = i / 256 } } if (best > 48) { this.round = {x: this.x, z: this.z, r: 26}; this.k = this.r.next() } }
   // Now and then the whole herd goes to another place.
   update(dt) {
     this.stay -= dt
     if (this.kind.file) { // these are always on their way
-      this.k += this.way * dt * .0021; this.ground.path(this.k, this.p); this.x = this.p.x; this.z = this.p.z
+      this.k += this.way * dt * .0021; this.go(this.k, this.p); this.x = this.p.x; this.z = this.p.z
     } else if (this.stay < 0) {
       this.stay = this.r.range(24, 50)
-      for (let i = 0; i < 12; i++) { this.k += this.way * this.r.range(.03, .09); this.ground.path(this.k, this.p); if (Math.hypot(this.p.x, this.p.z) < this.ground.half - 14) break }
+      for (let i = 0; i < 12; i++) { this.k += this.way * this.r.range(.03, .09); this.go(this.k, this.p); if (Math.max(Math.abs(this.p.x), Math.abs(this.p.z)) < this.ground.half - 14) break }
       this.x = this.p.x + this.r.range(-5, 5); this.z = this.p.z + this.r.range(-5, 5)
     }
   }
@@ -36,6 +44,7 @@ export class Mind {
   // Makes itself heard: 'talk', 'alarm', 'warn'
   speak(what) { if (this.call > 0) return; this.said = what; this.call = what === 'alarm' ? .9 : what === 'warn' ? 1.2 : .7; this.long = this.call; this.onCall?.(this, what) }
 
+  voice(dt) { if (this.call > 0) { this.call -= dt; this.w.want.call = Math.sin(clamp(1 - this.call / this.long, 0, 1) * Math.PI) } else this.w.want.call = 0 }
   near(o) { return Math.hypot(o.x - this.w.x, o.z - this.w.z) - this.a.size * .55 }
   // How much a visitor troubles it, 0..1 and above.
   notice(you, dt) {
@@ -54,7 +63,7 @@ export class Mind {
   update(dt, you, sky, others) {
     const {w, a, kind, herd, r} = this, p = a.plan, d = this.notice(you, dt), want = w.want; this.left -= dt; this.tired = Math.max(0, this.tired - dt)
     let speed = 0, tx = this.spot.x, tz = this.spot.z, gaze = null, low = 0, hurry = 0
-    if (this.call > 0) { this.call -= dt; want.call = Math.sin(clamp(1 - this.call / this.long, 0, 1) * Math.PI) } else want.call = 0
+    this.voice(dt)
 
     if (sky?.stay) { this.do = 'stay'; low = .55; this.left = 1 } // heads down until it is over
     else if (sky) {
@@ -107,7 +116,7 @@ export class Mind {
       }
     }
     if (p.giant && !sky) { // always under way, slowly
-      const ahead = 14; for (let i = 0; i < 40; i++) { herd.ground.path(herd.k, herd.p); if (Math.hypot(herd.p.x - w.x, herd.p.z - w.z) > ahead) break; herd.k += herd.way * .002 }
+      const ahead = 14; for (let i = 0; i < 40; i++) { herd.go(herd.k, herd.p); if (Math.hypot(herd.p.x - w.x, herd.p.z - w.z) > ahead) break; herd.k += herd.way * .002 }
       tx = herd.p.x; tz = herd.p.z; speed = Math.sin(w.time * .09 + 1) > -.7 ? p.walk * .8 : 0; low = 0
     }
     if (this.do !== 'charge' && this.do !== 'warn' || !this.anger) {

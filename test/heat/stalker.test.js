@@ -43,6 +43,12 @@ test('it comes close only to somebody who stands still with the heat view on, an
   assert.ok(warm.least < 3.6 && warm.least > 1.2, `came to ${warm.least.toFixed(1)} m`); assert.ok(warm.visits >= 1 && warm.visits <= 3, `${warm.visits} visits`); assert.ok(plain.visits === 0 && plain.least > 9, `${plain.least.toFixed(1)} m without the heat view`)
 })
 
+test('only one of them dares to come at a time', () => {
+  const herd = [one(VEILED[0], {x: 0, z: 18}, 3), one(VEILED[0], {x: 14, z: -9}, 4), one(VEILED[1], {x: -16, z: 3}, 5)], y = you({heat: true, yaw: 0}); let most = 0, came = new Set()
+  for (let t = 0; t < 120; t += 1 / 30) { for (const m of herd) { m.update(1 / 30, y, null, herd); m.w.update(1 / 30); m.w.events.length = 0 } const near = herd.filter(m => m.do === 'visit'); most = Math.max(most, near.length); for (const m of near) came.add(m) }
+  assert.equal(most, 1); assert.ok(came.size >= 1)
+})
+
 test('chance comes from the seed only', () => {
   const path = seed => { const m = one(VEILED[1], {x: 3, z: 40}, seed); live(m, 40, t => you({x: Math.sin(t * .2) * 5, yaw: t * .1})); return [m.w.x, m.w.z, m.do] }
   assert.deepEqual(path(5), path(5)); assert.notDeepEqual(path(5), path(6))
@@ -57,6 +63,6 @@ test('it copes without a visitor, a gaze, a storm to run from, and never hurts a
 test('the two kinds are built like none of the eight and look like entries of the valley', () => {
   const eight = valley(1).species; for (const k of VEILED) {
     for (const key of ['form', 'seed', 'plan', 'name', 'wave', 'many', 'calm', 'slow', 'fast', 'mood', 'index']) assert.ok(k[key] !== undefined, key)
-    assert.ok(k.veiled && k.mind === Stalker); assert.equal(grow(k.seed, k.wish).name, k.name); assert.ok(!eight.some(e => e.name === k.name || e.form === k.form && Math.abs(e.plan.height - k.plan.height) < k.plan.height * .3), `${k.form} is too close to one of the eight`)
+    assert.ok(k.veiled && k.mind === Stalker); assert.equal(k.plan.skin.kind, 'smooth'); assert.equal(grow(k.seed, k.wish).name, k.name); assert.ok(!eight.some(e => e.name === k.name || e.form === k.form && Math.abs(e.plan.height - k.plan.height) < k.plan.height * .3), `${k.form} is too close to one of the eight`)
   }
 })

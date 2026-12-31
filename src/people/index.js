@@ -27,7 +27,8 @@ export async function createPeople({renderer, scene, camera, world, quality = 1,
   // The paint is ready before the first one comes.
   { const m = new T.SkinnedMesh(geometry, paint.material); m.receiveShadow = true; m.bind(new T.Skeleton([new T.Bone()], [still]), still); renderer.compileAsync?.(m, camera, scene)?.catch?.(() => {}) }
 
-  function add({name = '', look: wish = {}} = {}) {
+  // `close`: for a portrait, always in its finest shape and always there.
+  function add({name = '', look: wish = {}, close = false} = {}) {
     const bones = Array.from({length: COUNT + 1}, () => { const b = new T.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b }), mats = bones.map(b => b.matrixWorld), who = mats[COUNT].elements, skeleton = new T.Skeleton(bones, bones.map(() => still))
     const mesh = new T.SkinnedMesh(geometry, paint.material); mesh.bind(skeleton, still); mesh.name = 'explorer'; mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = paint.depth; mesh.boundingSphere = new T.Sphere(new T.Vector3(), 1.25); mesh.matrixAutoUpdate = false
     const group = new T.Group(); group.name = 'explorer'; group.add(mesh); group.visible = false; const motion = new Motion(engine, world.ground), sphere = new T.Sphere(new T.Vector3(), 1.6), color = new T.Color(); let fade = 0, goal = 1, level = 0, held = 1, first = true, last = null
@@ -47,14 +48,14 @@ export async function createPeople({renderer, scene, camera, world, quality = 1,
       }
     }
     const move = (dt, input) => {
-      look(); const {x, y, z} = input, d = Math.hypot(x - eye.x, y + 1 - eye.y, z - eye.z); sphere.center.set(x, y + .95, z); const inView = frustum.intersectsSphere(sphere)
+      look(); const {x, y, z} = input, d = Math.hypot(x - eye.x, y + 1 - eye.y, z - eye.z); sphere.center.set(x, y + .95, z); const inView = close || frustum.intersectsSphere(sphere)
       // Near ones live all the time, so that nobody wakes up when the head turns. Far ones only while they are in the picture.
-      const away = cycles && d > (motion.out === 1 ? FAR : FAR + 3), gone = !inView && (away || d > 12) && !first, body = motion.update(dt, input, {cycles: away ? cycles : null, calm: gone})
+      const away = !close && cycles && d > (motion.out === 1 ? FAR : FAR + 3), gone = !inView && (away || d > 12) && !first, body = motion.update(dt, input, {cycles: away ? cycles : null, calm: gone})
       fade = clamp(fade + (goal ? dt / .7 : -dt / .5)); who[3] = fade * fade * (3 - 2 * fade); group.visible = fade > 0 && (inView || d < 14)
       if (fade === 0 && !goal) return gone_()
       if (gone) { one.head.set(x, y + 2.02 - .6 * input.crouch, z); return }
       first = false; held = clamp(held + (input.seat ? -dt : dt) * 5); drape(body, motion.spots, mats, held); mesh.boundingSphere.center.copy(motion.body.p); const top = motion.spots[5]; one.head.set(top.x, top.y + .39, top.z)
-      const k = LODS.map(v => v * (quality ? 1 : .7)); level = d < k[0] * (level === 0 ? 1.08 : 1) ? 0 : d < k[1] * (level < 2 ? 1.06 : 1) ? 1 : 2
+      const k = LODS.map(v => v * (quality ? 1 : .7)); level = close || d < k[0] * (level === 0 ? 1.08 : 1) ? 0 : d < k[1] * (level < 2 ? 1.06 : 1) ? 1 : 2
       if (d < 40 && !input.seat && motion.out !== 1) for (const s of motion.steps) if (s.kind === 'step' && motion.stride.flat === null) world.step?.({x: s.x, y: world.ground.height(s.x, s.z), z: s.z, heading: s.heading, radius: .125, force: s.force * .7, toes: 0, toe: 0, side: s.side})
     }
     const gone_ = () => { if (!all.has(one)) return; all.delete(one); scene.remove(group); skeleton.dispose() }

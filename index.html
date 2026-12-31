@@ -17,13 +17,20 @@
   <div id="news" aria-live="polite"></div>
   <div id="low"><div id="count"></div><div id="hint" aria-live="polite"></div></div>
   <aside id="found"></aside>
+  <div id="names" aria-hidden="true"></div>
 </div>
-<div id="pads"><button type="button" id="padScan">Scan</button><button type="button" id="padLow">Crouch</button><button type="button" id="padDoor">Door</button><button type="button" id="padBook">Guide</button></div>
+<div id="pads"><button type="button" id="padScan">Scan</button><button type="button" id="padLow">Crouch</button><button type="button" id="padDoor">Use</button><button type="button" id="padBook">Guide</button><button type="button" id="padHeat">Heat</button><button type="button" id="padView">View</button></div>
 <section id="guide" aria-label="Field guide"><header><h2>Field guide</h2><p id="pagesof"></p><button type="button" id="closeBook">Close</button></header><div id="pages"></div></section>
 <section id="title"><h1>Alien Valley</h1><p id="about">Eight kinds of animals live out there. Scan them all, and be back in the pod when the storm comes. <span id="kept"></span></p>
-  <div class="row"><button type="button" id="go" class="main">Step out</button><button type="button" id="sound" aria-pressed="true">Sound on</button><button type="button" id="other">Another valley</button></div>
+  <p id="here" aria-live="polite"></p>
+  <div class="row"><button type="button" id="go" class="main">Step out</button><button type="button" id="me">Your explorer</button><button type="button" id="sound" aria-pressed="true">Sound on</button><button type="button" id="other">Another valley</button></div>
   <p id="keysline"></p></section>
-<section id="pause"><h2>Paused</h2><div class="row"><button type="button" id="on" class="main">Go on</button><button type="button" id="sound2" aria-pressed="true">Sound on</button></div></section>
+<section id="pause"><h2>Paused</h2><div class="row"><button type="button" id="on" class="main">Go on</button><button type="button" id="me2">Your explorer</button><button type="button" id="sound2" aria-pressed="true">Sound on</button></div></section>
+<section id="self" aria-label="Your explorer"><header><h2>Your explorer</h2><button type="button" id="closeSelf">Done</button></header>
+  <div id="card"><canvas id="figure" width="360" height="520" aria-hidden="true"></canvas>
+  <div><div id="who"><div><h3 id="whoName"></h3><p id="whoLine"></p></div><button type="button" id="signin">Sign in</button></div>
+  <fieldset id="suits"><legend>Suit</legend></fieldset><fieldset id="trims"><legend>Trim</legend></fieldset><fieldset id="visors"><legend>Visor</legend></fieldset><fieldset id="patches"><legend>Patch</legend></fieldset>
+  <dl id="log"></dl></div></div></section>
 <section id="end"><h2 id="endTitle"></h2><p id="endLine"></p><div class="row"><button type="button" id="again" class="main">Another valley</button><button type="button" id="stay">Stay here</button></div></section>
 <div id="black"></div>
 <div id="veil"><div><p id="waitText">Landing</p><i id="bar"></i></div></div>

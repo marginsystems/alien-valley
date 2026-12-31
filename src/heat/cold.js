@@ -102,21 +102,28 @@ void main() {
   vec4 b = texture(uBake, vBakeUv); b *= b * b; cold *= .62 + .55 * clamp(b.r + b.g, 0., 1.) + .16 * b.b; cold *= .88 + .24 * fract(floor(vMat + .5) * .618);
   #endif
   cold *= 1. + .16 * hum;
-  give(cold, uWarm * (.86 + .3 * hum), .1 * step(.5, uWarm), world);
+  // Hardly warmer than the ground is only a paler grey; colour begins with real warmth, less of it where the surface turns away.
+  float own = smoothstep(.12, .30, uWarm), nv = abs(dot(normalize(hNormal), normalize(hView)));
+  give(cold + .30 * uWarm * (1. - own), uWarm * own * (.92 + .45 * hum + .55 * (texture(uHum, hRest * 2.3).r - .5) + .14 * (texture(uHum, hRest * 9.).g - .5)) * mix(.50, 1.08, nv), .1 * step(.5, uWarm), world);
 }`
 
-// Somebody in a suit: warmth leaks out at the head and the chest, boots stay cool.
+// Another explorer. A suit lets little through: the air behind the visor most, then gloves, chest and the places that bend; plates, metal and
+// boots next to nothing. The numbers of the materials and the way somebody fades come with the bones, see src/people/paint.js.
 const PERSON = /* glsl */`${HEAD}
-uniform vec4 uStands; uniform float uFar;
+uniform float uPixel; flat varying float vStuff; flat varying mat4 vWho;
 void main() {
-  vec3 world = (uCam * vec4(hView, 1.)).xyz, n = normalize(hNormal), v = normalize(-hView); float nv = abs(dot(n, v)), up = world.y - uStands.y;
-  float t = mix(.26, .50, smoothstep(.1, 1.1, up)) + .24 * smoothstep(1.42, 1.62, up) + .10 * exp(-pow((up - 1.25) / .16, 2.));
-  t += .20 * (texture(uHum, (world - uStands.xyz) * .85).r - .5) + .10 * (texture(uHum, (world - uStands.xyz) * 3.1).g - .5);
-  give(0., max(t * mix(.6, 1., sqrt(nv)), uFar * .7), .22 + .78 * uFar, world);
+  if (vWho[0].w < .995 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) >= vWho[0].w) discard;
+  vec3 world = (uCam * vec4(hView, 1.)).xyz, p = hRest; int k = int(vStuff + .5); float nv = abs(dot(normalize(hNormal), normalize(hView))), glow = .22;
+  float leg = 1. - smoothstep(.22, .30, abs(p.x)), t = .30 + .13 * exp(-pow((p.y - 1.30) / .20, 2.)) * leg * smoothstep(-.10, .10, p.z) + .10 * exp(-pow((p.y - .54) / .07, 2.)) + .10 * exp(-pow((p.y - .98) / .09, 2.)) * leg - .06 * smoothstep(.45, .15, p.y);
+  if (k == 5) { vec2 q = (p.xy - vec2(0., 1.73)) / vec2(.085, .115); t = .56 + .34 * exp(-dot(q, q)); glow = .5; }
+  else if (k == 10) t = .50; else if (k == 7) { t = .74; glow = .6; } else if (k == 8) t = .40; else if (k == 6) t = .24; else if (k != 0) t = k == 4 ? .13 : k == 3 ? .17 : .20;
+  t += (k == 0 ? .22 : .10) * (texture(uHum, p * 1.3).r - .5) + .10 * (texture(uHum, p * 5.).g - .5);
+  float tall = 1.8 / (length(hView) * uPixel), far = clamp((34. - tall) / 28., 0., 1.);
+  give(0., max(t * mix(.62, 1.06, sqrt(nv)), far * .7), glow + (1. - glow) * far, world);
 }`
 
 // What has a picture of its own to show, like the scanner's display: it stays what it is, in grey.
-const KEEP = '\n{ float g = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722)); gl_FragColor = vec4(.05 + pow(clamp(g, 0., 1.), .4545) * .55, .16 + .12 * g, 0., 1.); }\n}'
+const KEEP = '\n{ float g = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722)); gl_FragColor = vec4(.04 + pow(clamp(g, 0., 1.), .4545) * .62, 0., 0., 1.); }\n}'
 
 const nothing = new T.ShaderMaterial({visible: false})
 const LIT = m => m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial || m.isMeshToonMaterial || m.isMeshMatcapMaterial
@@ -134,7 +141,8 @@ export function createCold({uniforms, renderer, trail}) {
     }
     const lib = T.ShaderLib.physical, key = m.customProgramCacheKey()
     if (kind === 'keep') {
-      const o = m.clone(); o.name = 'heat keep'; o.defines = {...m.defines}; o.toneMapped = false; o.customProgramCacheKey = () => `heat keep ${key}`
+      const o = m.clone(); o.name = 'heat keep'; o.defines = {...m.defines}; // a clone forgets them
+      o.toneMapped = false; o.customProgramCacheKey = () => `heat keep ${key}`
       o.onBeforeCompile = shader => { m.onBeforeCompile(shader, renderer); shader.fragmentShader = shader.fragmentShader.slice(0, shader.fragmentShader.lastIndexOf('}')) + KEEP }; return o
     }
     const o = new T.ShaderMaterial({name: `heat ${kind}`, uniforms: u, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader, side: m.side, defines: {...m.defines}}); if (m.isMeshBasicMaterial) o.defines.FLAT = ''
@@ -151,13 +159,13 @@ export function createCold({uniforms, renderer, trail}) {
     const at = vertex.lastIndexOf('}'), open = vertex.search(/void\s+main\s*\(/)
     return `${vertex.slice(0, open)}\nvarying vec3 hView, hNormal, hRest;\n${vertex.slice(open, at)}\nhView = ${view}; hNormal = ${normal}; hRest = position.xyz;\n}`
   }
-  const kindOf = m => m.name === 'valley ground' ? 'ground' : m.name === 'valley rocks' ? 'rock' : m.name === 'valley sky' ? 'sky' : m.name === 'scanner display' ? 'keep' : 'thing'
+  const kindOf = m => m.name === 'valley ground' ? 'ground' : m.name === 'valley rocks' ? 'rock' : m.name === 'valley sky' ? 'sky' : m.name === 'scanner display' ? 'keep' : m.name === 'people' ? 'person' : 'thing'
   const hides = m => !m.visible || m.colorWrite === false || m.transparent || (m.opacity ?? 1) < .5 || m.isPointsMaterial || m.isLineBasicMaterial || m.isSpriteMaterial || !(LIT(m) || m.isShaderMaterial)
-  // `who`: what this belongs to, when it has a warmth of its own or is somebody.
+  // `who`: what this belongs to, when it has a warmth of its own.
   function of(m, who) {
     if (hides(m)) return nothing
-    const kind = who?.person ? (LIT(m) ? 'person' : 'thing') : kindOf(m), key = who ? who.key : kind; let mine = made.get(m); if (!mine) { made.set(m, mine = new Map()); m.addEventListener('dispose', gone) }
-    let o = mine.get(key); if (!o) mine.set(key, o = derive(m, kind, who?.own ?? {uWarm: {value: m.name === 'glove' ? .34 : m.name === 'scanner' ? .10 : 0}})); return o
+    const kind = kindOf(m), key = who && kind === 'thing' ? who.key : kind; let mine = made.get(m); if (!mine) { made.set(m, mine = new Map()); m.addEventListener('dispose', gone) }
+    let o = mine.get(key); if (!o) mine.set(key, o = derive(m, kind, who?.own ?? {uWarm: {value: m.name === 'glove' ? .56 : m.name === 'scanner' ? .10 : 0}})); return o
   }
   function gone({target}) { target.removeEventListener('dispose', gone); for (const o of made.get(target)?.values() ?? []) o.dispose(); made.delete(target) }
   return {of, nothing, dispose() { for (const [m, mine] of made) { m.removeEventListener('dispose', gone); for (const o of mine.values()) o.dispose() } made.clear() }}

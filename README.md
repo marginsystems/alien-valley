@@ -2,12 +2,13 @@
 
 **[Play it on Open Web Arcade](https://openwebarcade.com/games/alien-valley)**, free, in the browser.
 
-A game on foot in one valley: find eight kinds of animals nobody has seen, scan them, pick up what they leave in the
-sand, and be back in the landing pod when the dust storm comes. Every animal grows from a seed in code and walks properly on
-any number of legs. `index.html` is the game, `lab.html` the animal test it began with.
+One valley, alone or with others: find eight kinds of animals nobody has seen, scan them, drive a crawler out to the far
+herds, look for warmth in the dark, and be under a roof when the dust storm comes. Every animal grows from a seed in code and
+walks properly on any number of legs. `index.html` is the game, `lab.html` the animal test it began with.
 
 [GAME.md](GAME.md) is the design, [CONTRACT.md](CONTRACT.md) says how animals, ground and skin meet, [CREDITS.md](CREDITS.md)
-lists the scans and their licences. The code is [MIT](LICENSE), the scans are CC0.
+lists the scans and their licences. The code is [MIT](LICENSE), the scans are CC0. The published game moves people
+with recordings that are not part of this repository; without them they walk in code.
 
 Run it: `npm install`, `npm run dev`, then http://localhost:5311.
 
@@ -18,6 +19,10 @@ Run it: `npm install`, `npm run dev`, then http://localhost:5311.
 | `src/game/mind.js`, `player.js`, `scan.js` | What an animal decides, how somebody walks, what the scanner can see |
 | `src/game/finds.js`, `relics.js` | Things in the sand: one from every kind, grown from its body plan, kept under the window |
 | `src/game/bot.js` | Plays a round by itself (`?bot`) |
+| `src/game/far.js` | Herds out in the land, there once somebody comes near |
+| `src/game/profile.js`, `explorer.js` | Name, suit and finds of a visitor, kept by the arcade's account; the panel to change them |
+| `src/net/` | Several people in one valley: one computer moves animals and storm, everybody moves themselves |
+| `src/ride/`, `src/heat/`, `src/people/` | Crawler, heat view with the see-through animals, the other explorers. Each has a README |
 | `src/storm/`, `src/pod/`, `src/tool/`, `src/world/` | Dust storm, landing pod, hand scanner, ground and light |
 
 | Check | Command |
@@ -27,10 +32,13 @@ Run it: `npm install`, `npm run dev`, then http://localhost:5311.
 | A visitor with keyboard, mouse or fingers | `node tools/game/real.mjs out width height [phone]` |
 | Frame times on a graphics card | `sh tools/nvidia.sh out "FREE=1 node tools/game/speed.mjs out 1920 1080 175"` |
 | The published game, from its arcade page | `node tools/game/live.mjs https://openwebarcade.com/games/alien-valley out` |
+| Two visitors in one valley, over the real relay | `node tools/game/pair.mjs out`, with marginsystems/owa-realtime in `.relay/` |
+| Title, own panel, crawler and heat view at one size | `node tools/game/panel.mjs out wide:1720:967` |
 | The things in the sand up close | `node tools/game/finds.mjs out width` |
 | The film | `FFMPEG=module node tools/game/film.mjs out "take take" fps width height`, then `tools/game/cut.mjs` |
 
-Address switches: `?valley=7` another valley, `?quality=0..2`, `?mute`, `?bot` plays itself, `?play` waits for a script.
+Address switches: `?valley=7` another valley, `?quality=0..2`, `?mute`, `?bot` plays itself, `?play` waits for a script. On localhost also
+`?relay=ws://localhost:8798&name=Ada`.
 
 ## How an animal comes about
 1. `src/animal/genome.js`: a seed becomes a plan (form, size, legs, neck, tail, horns, mass). Forms: strider (2 legs), runner, grazer, crawler, giant (4), hexer, skink (6), strand, crab (8).

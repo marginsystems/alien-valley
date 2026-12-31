@@ -1,0 +1,35 @@
+// The land far from the pod has animals too, and nobody sees them come or go close by.
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import * as T from 'three'
+import {openGround} from '../../src/world/ground.js'
+import {raise} from '../../src/animal/raise.js'
+import {Game} from '../../src/game/game.js'
+import {valley} from '../../src/game/valley.js'
+import {createStorm, createPod, createTool} from '../../src/game/standin.js'
+
+const at = p => new URL('../../public/world/' + p, import.meta.url), ground = openGround({top: readFileSync(at('top.bin')), info: JSON.parse(readFileSync(at('top.json')))})
+const bodies = new Map(), grow = async (seed, wish) => { const k = JSON.stringify([seed, wish]); if (!bodies.has(k)) bodies.set(k, raise({seed, wish, plain: true})); return {...bodies.get(k)} }
+const light = {sunDirection: {value: new T.Vector3(.6, .4, .5).normalize()}}, skin = () => ({material: new T.MeshBasicMaterial(), eye: new T.MeshBasicMaterial(), update() {}, dispose() {}})
+const still = {x: 0, z: 0, turnX: 0, turnY: 0, hits: []}, rest = () => new Promise(r => setTimeout(r, 0))
+async function visit(number) {
+  const world = {ground, light, sun: {direction: light.sunDirection.value}, step() {}, clear() {}, update() {}}, place = {x: 3, z: 32, heading: 1.15}
+  const g = new Game({scene: new T.Scene(), camera: new T.PerspectiveCamera(), world, storm: createStorm(), pod: createPod({world, place}), tool: createTool(), valley: valley(number), place, make: {skin, grow}}); await g.prepare(0); g.populate(0); g.ready = true; g.begin(); g.next = 9999; return g
+}
+const go = async (g, secs) => { for (let i = 0; i < secs * 30; i++) { g.advance(1 / 30, still); if (i % 30 === 0) await rest() } }, put = (g, x, z) => { g.player.pos.set(x, ground.height(x, z), z); g.player.y = g.player.pos.y }, around = (g, p, r) => g.minds.filter(m => Math.hypot(m.w.x - p.x, m.w.z - p.z) < r)
+
+for (const n of [1, 3]) test(`valley ${n}: a herd at every far place, gone when one has left`, async () => {
+  const g = await visit(n), home = g.minds.length, seen = new Set(); assert.ok(g.far.spots.length >= 4, 'places'); await go(g, 3); const middle = g.minds.length
+  for (const s of g.far.spots) {
+    // From 118 m away: there before one arrives.
+    const l = Math.hypot(s.x, s.z), f = 1 - 118 / l; put(g, s.x * f, s.z * f); const before = new Set(g.minds); await go(g, 4)
+    const there = around(g, s, 75); assert.ok(there.length > 0, `nobody lives at ${s.x.toFixed()}, ${s.z.toFixed()}`); for (const m of there) { seen.add(m.kind.form); assert.ok(before.has(m) || Math.hypot(m.w.x - g.player.pos.x, m.w.z - g.player.pos.z) > 60, 'nobody appears close by') }
+    assert.ok(g.minds.length <= 40, 'not too many')
+  }
+  // They stay around their own place, on the ground.
+  const s = g.far.spots[0]; put(g, s.x * .55, s.z * .55); await go(g, 5); const h = g.herds.find(h => h.members.length && Math.hypot(h.x - s.x, h.z - s.z) < 62); assert.ok(h?.round, 'a round of its own'); await go(g, 60)
+  for (const m of h.members) { assert.ok(Math.hypot(m.w.x - s.x, m.w.z - s.z) < 95, 'they stay'); assert.ok(Math.max(Math.abs(m.w.x), Math.abs(m.w.z)) < ground.half, 'inside the land') }
+  put(g, 3, 40); await go(g, 6); assert.ok(g.far.spots.every(p => Math.hypot(p.x - 3, p.z - 40) < 190 || around(g, p, 60).length === 0), 'gone when everybody has left')
+  assert.ok(g.minds.length >= middle - 1, 'the ones around the pod are still there'); assert.ok(seen.size >= 2, 'different kinds: ' + [...seen]); console.log('valley', n, 'middle', home, 'kinds out there', [...seen].join(' '), 'now', g.minds.length)
+})

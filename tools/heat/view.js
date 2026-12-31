@@ -8,6 +8,7 @@ import {Creature, Nursery} from '../../src/animal/creature.js'
 import {createSkin} from '../../src/skin/index.js'
 import {valley} from '../../src/game/valley.js'
 import {plate} from '../../src/game/plate.js'
+import {createPeople} from '../../src/people/index.js'
 
 const ask = new URLSearchParams(location.search), quality = +(ask.get('quality') ?? 1)
 const renderer = new T.WebGLRenderer({antialias: true, powerPreference: 'high-performance'}); document.body.append(renderer.domElement)
@@ -17,7 +18,7 @@ size(innerWidth, innerHeight)
 const world = await createWorld({renderer, scene, camera, quality}), nursery = new Nursery(), kinds = valley(1).species, bodies = new Map(), {ground} = world
 let storm = null, heat = createHeat({renderer, scene, camera, world, quality})
 const eye = new T.Vector3(), aim = new T.Vector3(), focus = new T.Vector3(), clock = {t: 0}
-let animals = [], things = [], yaw = 0
+let animals = [], things = [], folk = [], people = null, yaw = 0
 
 async function body(form, seed, wish) { const key = JSON.stringify([form, seed, wish]); if (!bodies.has(key)) bodies.set(key, nursery.grow(seed, wish).then(g => { g.keep = true; return g })); return bodies.get(key) }
 // {form | veiled: 0 or 1, at: metres ahead, off: metres to the right, turn: heading against the way one looks, walk: speed}
@@ -28,6 +29,14 @@ async function put(o) {
   const before = o.walk ? o.before ?? 6 : 0, a = new Creature(grown, {ground, scene, skin: createSkin({renderer, plan: grown.plan, light: world.light, laid: grown.laid}), place: {x: x - Math.sin(heading) * v * before, z: z - Math.cos(heading) * v * before, heading}})
   a.onStep = (c, e) => heat.step(e); a.wants = v; a.gazes = !!o.gaze; if (own) heat.veil(a); animals.push(a); return {a, before}
 }
+// {at, off, turn, walk, scan, look, leaves: true fades out while the pictures are taken}
+async function join(o) {
+  people ??= await createPeople({renderer, scene, camera, world, quality, recorded: false}); const heading = yaw + (o.turn ?? Math.PI), v = o.walk ?? 0, back = v * (o.before ?? 1.6), x = eye.x + Math.sin(yaw) * o.at - Math.cos(yaw) * (o.off ?? 0) - Math.sin(heading) * back, z = eye.z + Math.cos(yaw) * o.at + Math.sin(yaw) * (o.off ?? 0) - Math.cos(heading) * back
+  const one = people.add({name: 'one', look: o.look}), input = {x, y: ground.height(x, z), z, yaw: heading, pitch: 0, vx: Math.sin(heading) * v, vz: Math.cos(heading) * v, crouch: o.crouch ?? 0, air: false, scan: !!o.scan, seat: null}
+  folk.push({one, input, left: o.before ?? 1.6, move(dt) {
+    if (this.left > 0) { input.x += input.vx * dt; input.z += input.vz * dt; input.y = ground.height(input.x, input.z) } this.left -= dt; one.update(dt, input); for (const s of one.steps) if (s.kind === 'step') heat.step({x: s.x, z: s.z, heading: s.heading, radius: .125, force: s.force * .7, toes: 0, heat: .3})
+  }})
+}
 function look(o, w, h) {
   size(w, h); const [x, z] = o.eye ?? [0, 0], y = ground.height(x, z) + (o.up ?? 1.65), p = o.pitch ?? -.02; yaw = o.yaw ?? 0
   camera.position.set(x, y, z); camera.lookAt(aim.set(x + Math.sin(yaw) * Math.cos(p), y + Math.sin(p), z + Math.cos(yaw) * Math.cos(p))); camera.updateMatrixWorld(); eye.copy(camera.position)
@@ -36,18 +45,20 @@ const lists = () => ({animals, people: [], warm: things, storm: storm ? storm.at
 function tick(dt, draw = false) {
   clock.t += dt; const line = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height
   for (const a of animals) { const w = a.walker; w.want.speed = a.wants; w.want.turn = 0; w.want.gaze = a.gazes ? eye : null; a.detail(eye, line); a.update(dt, world) }
-  storm?.update(dt, eye); if (!draw) { heat.advance(dt); heat.parts.veil.update(dt, storm ? storm.at(eye.x, eye.z) : 0, eye); return }
+  if (folk.length) renderer.info.render.frame++ // they look at the camera once a frame, also while no picture is drawn
+  for (const f of folk) f.move(dt); storm?.update(dt, eye); if (!draw) { heat.advance(dt); heat.parts.veil.update(dt, storm ? storm.at(eye.x, eye.z) : 0, eye); return }
   focus.copy(animals[0]?.focus ?? eye); if (focus.distanceTo(eye) > 40) focus.copy(eye).addScaledVector(aim.clone().sub(eye), 6)
   world.update(dt, camera, focus, radius); camera.fov = heat.fov(65); camera.updateProjectionMatrix(); heat.render(dt, lists())
 }
-const clean = () => { for (const a of animals) a.dispose(); animals = []; heat.on = false; heat.zoom = 1; heat.clear(); heat.advance(9); for (let i = 0; i < 40; i++) heat.advance(.1); storm?.clear(); world.clear(); camera.fov = 65 }
+const clean = async () => { for (const f of folk) f.one.remove(); folk = []; while (people?.all.size) await new Promise(requestAnimationFrame); for (const a of animals) a.dispose(); animals = []; heat.on = false; heat.zoom = 1; heat.clear(); heat.advance(9); for (let i = 0; i < 40; i++) heat.advance(.1); storm?.clear(); world.clear(); camera.fov = 65 }
 const hour = async d => { if ((world.today ?? 0) !== d) { await world.prepareDay(d); world.day(d) } }
 const shot = () => renderer.domElement.toDataURL('image/jpeg', .93)
 // o: {eye, yaw, pitch, up, day, animals: [...], mode: 'plain' | 'heat' | 'both' | 'strip', zoom, storm: {plan, t}, strong}
 window.still = async (o, w = 1280, h = 720) => {
-  clean(); await hour(o.day ?? 0); look(o, w, h); const V = heat.parts.veil.uniforms; V.uStrong.value = o.strong ?? 1; for (const [k, v] of Object.entries(o.look ?? {})) V[k].value = v
+  await clean(); await hour(o.day ?? 0); look(o, w, h); const V = heat.parts.veil.uniforms; V.uStrong.value = o.strong ?? 1; for (const [k, v] of Object.entries(o.look ?? {})) V[k].value = v
   if (o.storm) { storm ??= await createStorm({renderer, scene, camera, world, quality}); storm.start(o.storm.plan ?? {from: 1, warn: 20, hold: 40}); while (storm.time < o.storm.t - 7) storm.update(1 / 20, eye) }
   let longest = .5; for (const one of o.animals ?? []) { const {before} = await put(one); longest = Math.max(longest, before) }
+  for (const one of o.people ?? []) { await join(one); longest = Math.max(longest, one.before ?? 1.6) }
   for (let t = 0; t < longest; t += 1 / 30) tick(1 / 30)
   const out = []; if (o.mode !== 'heat') { tick(1 / 60, true); tick(1 / 60, true); out.push(shot()) }
   if (o.mode === 'heat' || o.mode === 'both') { heat.on = true; heat.zoom = o.zoom ?? 1; for (let i = 0; i < 60; i++) { heat.advance(1 / 60); storm?.update(1 / 60, eye); for (const a of animals) a.update(1 / 60, world) } tick(1 / 60, true); out.push(shot()) }

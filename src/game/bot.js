@@ -40,7 +40,7 @@ export class Bot {
       const q = thing.middle, dx = q.x - p.eye.x, dz = q.z - p.eye.z, d = Math.hypot(dx, dz); this.walk(thing.at.x, thing.at.z, dt, {look: d < 4 ? {yaw: Math.atan2(dx, dz), pitch: Math.atan2(q.y - p.eye.y, d)} : null, near: 1}); if (g.finds.near === thing) w.hits.push('KeyE'); return w
     }
     // The nearest animal nobody has looked at yet.
-    let goal = null, best = 1e9; for (const m of g.minds) { if (g.known.has(m.kind)) continue; const d = Math.hypot(m.w.x - p.pos.x, m.w.z - p.pos.z) + (m === this.goal ? -8 : 0) + (Math.max(Math.abs(m.w.x), Math.abs(m.w.z)) > g.solid.half - 4 ? 30 : 0); if (d < best) { best = d; goal = m } }
+    let goal = null, best = 1e9; for (const m of g.minds) { if (g.known.has(m.kind) || m.kind.veiled) continue; const d = Math.hypot(m.w.x - p.pos.x, m.w.z - p.pos.z) + (m === this.goal ? -8 : 0) + (Math.max(Math.abs(m.w.x), Math.abs(m.w.z)) > g.solid.half - 4 ? 30 : 0); if (d < best) { best = d; goal = m } }
     this.goal = goal; if (!goal) { this.walk(door.x, door.z, dt, {near: 2}); return w }
     const a = goal.a, dx = a.focus.x - p.eye.x, dz = a.focus.z - p.eye.z, d = Math.hypot(dx, dz) - a.size * .4, look = {yaw: Math.atan2(dx, dz), pitch: Math.atan2(a.focus.y - p.eye.y, Math.hypot(dx, dz))}, shy = goal.kind.slow, reach = reachOf(a), stop = goal.kind.form === 'giant' ? 17 : Math.min(reach * .8, Math.max(goal.kind.calm + 2.5, 4.5, shy * (goal.kind.bold ? 1 : .55)))
     if (d < 32) { const err = this.face(look.yaw, look.pitch, dt, 5); w.scan = d < reach && err < .5 }

@@ -30,11 +30,11 @@ export class Stalker extends Mind {
   update(dt, you, sky, others = []) {
     const {w, r} = this, {want} = w; this.left -= dt; this.shy = Math.max(0, this.shy - dt); want.call = want.low = 0; w.free = false
     const dx = you ? w.x - you.x : 0, dz = you ? w.z - you.z : 0, d = you ? Math.hypot(dx, dz) : 1e3, storm = sky?.stay ? 1 : 0
-    if (!you || d > SEES && this.do === 'drift' || d > SEES * 1.3) { this.knows = this.fear = 0; this.watched = false; this.drift() } else this.stalk(dt, you, d, Math.atan2(dx, dz), storm, sky)
+    if (!you || d > SEES && this.do === 'drift' || d > SEES * 1.3) { this.knows = this.fear = 0; this.watched = false; this.drift() } else this.stalk(dt, you, d, Math.atan2(dx, dz), storm, sky, others)
     this.apart(others)
   }
   // `out`: the way from you to it.
-  stalk(dt, you, d, out, storm, sky) {
+  stalk(dt, you, d, out, storm, sky, others) {
     const {w, a, r, gaze} = this, {want} = w, p = w.plan, speed = you.speed ?? 0
     gaze.x = you.x; gaze.y = you.y; gaze.z = you.z; want.gaze = gaze; this.knows = 1; this.spot.x = you.x; this.spot.z = you.z
     if (this.looked(you, d)) { this.seen += dt; this.unseen = 0; if (this.seen > this.react) this.watched = true } else { this.unseen += dt; this.seen = 0; if (this.unseen > this.hold) this.watched = false }
@@ -49,11 +49,12 @@ export class Stalker extends Mind {
       this.go(out + this.away, lerp(p.trot, p.top, smooth(18, 6, d) * .8 + .1), true); return
     }
 
-    // Once in a while curiosity wins: you stand there, quite still, and see it anyway.
+    // Once in a while curiosity wins: you stand there, quite still, and see it anyway. One dares at a time, and after it nobody for a while.
+    if (this.do !== 'visit') for (const o of others) if (o !== this && o.do === 'visit') this.shy = Math.max(this.shy, 14)
     if (this.do !== 'visit' && this.quiet > 3.4 && this.shy <= 0 && d < FAR * 1.4 && !sky) { this.do = 'visit'; this.stay = r.range(4, 6.5) }
     if (this.do === 'visit') {
       const to = 2.3 + a.size * .55
-      if (speed > .9 || !you.heat || this.stay < 0) { this.do = 'circle'; this.shy = r.range(26, 48); this.gone = r.range(4, 7) }
+      if (speed > .9 || !you.heat || this.stay < 0) { this.do = 'circle'; this.shy = r.range(40, 75); this.gone = r.range(4, 7) }
       else if (d > to + .3 && !(this.still > 0 && d < to + .9)) { this.still = 0; this.go(out + Math.PI + this.way * .5 * smooth(4, 14, d), lerp(p.walk, this.pace, smooth(4, 9, d))) } else { this.still = 1; this.stay -= dt; this.stand(out, 1.1) }
       return
     }

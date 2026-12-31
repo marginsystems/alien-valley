@@ -51,7 +51,7 @@ export function createHeat({renderer, scene, camera, world, quality = 1}) {
     uWarmAt: {value: Array.from({length: 4}, () => new T.Vector4(0, 0, 0, 1))}, uWarmth: {value: [0, 0, 0, 0]}
   }
   const trail = createTrail({renderer, quality}), bodies = createBodies({uniforms}), cold = createCold({uniforms, renderer, trail: trail.uniforms}), veil = createVeil({renderer, scene, camera, world, uniforms, quality})
-  const own = new WeakMap(), size = new T.Vector2(), corner = new T.Vector2(), port = new T.Vector4(), eye = new T.Vector3(), way = new T.Vector3(), swapped = [], none = {animals: [], people: [], warm: [], storm: 0}
+  const own = new WeakMap(), somebody = {key: 'somebody', own: {uWarm: {value: .5}}}, size = new T.Vector2(), corner = new T.Vector2(), port = new T.Vector4(), eye = new T.Vector3(), way = new T.Vector3(), swapped = [], none = {animals: [], people: [], warm: [], storm: 0}
   let on = false, amount = 0, zoom = 1, wish = 1, time = 0, thick = 0, full = false, last = none, presence = null
   let heat = null, plain = null, held = false, idle = 0
 
@@ -72,26 +72,23 @@ export function createHeat({renderer, scene, camera, world, quality = 1}) {
   // A full picture through one material; the renderer is left as it was found.
   function pass(material, target) {
     const tidy = renderer.autoClear, reset = renderer.info.autoReset, auto = renderer.shadowMap.autoUpdate; renderer.autoClear = false; renderer.info.autoReset = false; renderer.shadowMap.autoUpdate = false
-    quad.material = material; renderer.setRenderTarget(target)
-    try { renderer.render(quad, flat) } finally { renderer.autoClear = tidy; renderer.info.autoReset = reset; renderer.shadowMap.autoUpdate = auto }
+    quad.material = material; try { renderer.setRenderTarget(target); renderer.render(quad, flat) } finally { renderer.autoClear = tidy; renderer.info.autoReset = reset; renderer.shadowMap.autoUpdate = auto }
   }
 
   // ---- every visible thing puts on its heat, and takes it off again ----
   const put = (o, m) => { swapped.push(o, o.material); o.material = m }
-  function wear({animals = [], people = [], warm = []}) {
+  function wear({animals = [], people = [], warm = []}, all = false) {
     const mine = new Set(), who = new Map(); let spots = 0
-    for (const a of animals) { const w = bodies.wear(a); if (a.mesh.visible) put(a.mesh, w.skin); if (a.shade) { put(a.shade, cold.nothing); mine.add(a.shade) } for (const e of a.eyes ?? []) { mine.add(e); if (e.visible) put(e, w.ball) } mine.add(a.mesh) }
-    for (const p of people) {
-      let w = own.get(p); if (!w) own.set(p, w = {person: true, key: p.uuid, own: {uStands: {value: new T.Vector4()}, uFar: {value: 0}, uWarm: {value: .45}}})
-      way.setFromMatrixPosition(p.matrixWorld); w.own.uStands.value.set(way.x, way.y, way.z, 1); const tall = 1.8 / (Math.max(.5, way.distanceTo(eye)) * uniforms.uPixel.value); w.own.uFar.value = clamp((34 - tall) / 28, 0, 1); who.set(p, w)
-    }
+    for (const a of animals) { const w = bodies.wear(a); if (all || a.mesh.visible) put(a.mesh, w.skin); if (a.shade) { put(a.shade, cold.nothing); mine.add(a.shade) } for (const e of a.eyes ?? []) { mine.add(e); if (all || e.visible) put(e, w.ball) } mine.add(a.mesh) }
+    // The explorers in their suits are known by their paint. Anybody else in the list is simply warm.
+    for (const p of people) who.set(p.group ?? p, somebody)
     for (const {object, heat: k = .4, at, radius = .3} of warm) {
       if (at) { if (spots < 4) { uniforms.uWarmAt.value[spots].set(at.x, at.y, at.z, Math.max(radius, .01)); uniforms.uWarmth.value[spots++] = k } continue }
       let w = own.get(object); if (!w) own.set(object, w = {key: object.uuid, own: {uWarm: {value: 0}}}); w.own.uWarm.value = k; who.set(object, w)
     }
     while (spots < 4) uniforms.uWarmth.value[spots++] = 0
     const walk = (o, w) => {
-      if (!o.visible) return; w = who.get(o) ?? w
+      if (!o.visible && !all) return; w = who.get(o) ?? w
       if (o.material && !mine.has(o)) put(o, Array.isArray(o.material) ? o.material.map(m => cold.of(m, w)) : cold.of(o.material, w))
       for (const c of o.children) walk(c, w)
     }
@@ -160,8 +157,10 @@ export function createHeat({renderer, scene, camera, world, quality = 1}) {
     // Every shader made and used once, while nobody waits for it. Call it with one animal of each sort in the scene.
     async warm(lists = none) {
       fit(); const t = renderer.getRenderTarget(); uniforms.uCam.value.copy(camera.matrixWorld); bodies.update(lists.animals ?? [], camera, heat.h); let ready
-      renderer.setRenderTarget(heat.map); try { wear(lists); ready = renderer.compileAsync(scene, camera) } finally { bare(); renderer.setRenderTarget(t) }
-      await ready; const small = make(16, 9); try { trail.draw(time, eye.setFromMatrixPosition(camera.matrixWorld), 0, 1); draw(camera, small, lists) } finally { small.dispose() }
+      try { wear(lists, true); renderer.setRenderTarget(heat.map); // hidden things too: the renderer makes shaders for them as they are dressed
+        ready = renderer.compileAsync(scene, camera) } finally { bare(); renderer.setRenderTarget(t) }
+      await ready; const small = make(16, 9); try { trail.draw(time, eye.setFromMatrixPosition(camera.matrixWorld), 0, 1, true); draw(camera, small, lists) } finally { small.dispose() }
+      quad.material = show; renderer.setRenderTarget(null); try { ready = renderer.compileAsync(quad, flat) } finally { renderer.setRenderTarget(t) } await ready
     },
     dispose() { heat?.dispose(); plain?.dispose(); trail.dispose(); bodies.dispose(); cold.dispose(); veil.dispose(); presence?.dispose(); hum.dispose(); fire.dispose(); quad.geometry.dispose(); show.dispose(); pick.dispose(); spread.dispose() },
     clear() { trail.clear() },

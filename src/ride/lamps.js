@@ -9,8 +9,12 @@ const BALLS = [[-1.12, .97, 8.0, 1.5, 1, 0], [1.12, .97, 8.0, 1.5, 1, 0], [-.72,
 const BEAMS = [[-1.12, .97, 8.1, -1.9, -1.0, 24, 2.6], [1.12, .97, 8.1, 1.9, -1.0, 24, 2.6]] // from, to, how wide in metres there
 const ONE = BALLS.length + BEAMS.length, MOST = 4              // glows of one machine, and how many machines glow: the nearest
 
+// A light more means new shaders for everything. So a page may ask for the lamps before it compiles anything; the crawler comes later.
+let early = null
+export function lampsAhead({scene, quality}) { const nose = new T.SpotLight(WARM, 0, 60, .46, .85, 1.7), roof = quality ? new T.SpotLight(WARM, 0, 40, 1.0, .9, 1.7) : null, all = roof ? [nose, roof] : [nose]; for (const l of all) { l.castShadow = false; scene.add(l, l.target) } return early = {scene, nose, roof, all} }
+
 export function createLamps({renderer, scene, world, quality}) {
-  const nose = new T.SpotLight(WARM, 0, 60, .46, .85, 1.7), roof = quality ? new T.SpotLight(WARM, 0, 40, 1.0, .9, 1.7) : null, all = roof ? [nose, roof] : [nose]; for (const l of all) { l.castShadow = false; scene.add(l, l.target) }
+  const {nose, roof, all} = early?.scene === scene ? early : lampsAhead({scene, quality}); early = null
   const g = new T.InstancedBufferGeometry(), at = new T.InstancedBufferAttribute(new Float32Array(MOST * ONE * 3), 3), shine = new T.InstancedBufferAttribute(new Float32Array(MOST * ONE * 4), 4), to = new T.InstancedBufferAttribute(new Float32Array(MOST * ONE * 4), 4); g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', at); g.setAttribute('shine', shine); g.setAttribute('to', to); g.instanceCount = 0
   const material = new T.ShaderMaterial({name: 'ride glow', toneMapped: false, transparent: true, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcColorFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
     vertexShader: 'attribute vec3 at; attribute vec4 shine, to; varying vec2 vAt; varying vec3 vShine; varying float vCore; void main() { vec4 e = viewMatrix * vec4(at, 1.); vAt = position.xy; vShine = shine.rgb; vCore = to.w < 0. ? 1e3 : shine.w / .09; if (to.w > 0.) { float t = position.y * .5 + .5; vec3 p = mix(at, to.xyz, t), side = normalize(cross(to.xyz - at, cameraPosition - p)); e = viewMatrix * vec4(p + side * position.x * mix(.22, to.w, t), 1.); vCore = -1.; } else e.xy += position.xy * shine.w; gl_Position = projectionMatrix * e; if (dot(shine.rgb, vec3(1.)) < .004 || e.z > -.3) gl_Position = vec4(2., 2., 2., 1.); }',

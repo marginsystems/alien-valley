@@ -62,7 +62,7 @@ void main() { vec3 world = (uCam * vec4(hView, 1.)).xyz, b = normalize(hBall); f
 
 const still = {x: 0, y: 0, z: .05, w: .5}
 export function createBodies({uniforms}) {
-  const worn = new Map(), eye = new T.Vector3()
+  const worn = new Map(), eye = new T.Vector3(); let spare = null // the first that leaves is kept: with the last material the browser throws the shader away
   // One material for each animal, all of them the same shader.
   function wear(a) {
     let o = worn.get(a); if (o) return o
@@ -80,8 +80,8 @@ export function createBodies({uniforms}) {
         own.uHead.value.set(head.base.x + head.dir.x * long * .45, head.base.y + head.dir.y * long * .45, head.base.z + head.dir.z * long * .45, long * .62)
         own.uGrow.value = fuller(tall, lines); own.uFar.value = beacon(tall)
       }
-      for (const [a, o] of worn) if (!a.group.parent && !animals.includes(a)) { o.dispose(); worn.delete(a) }
+      for (const [a, o] of worn) if (!a.group.parent && !animals.includes(a)) { if (spare) o.dispose(); else spare = o; worn.delete(a) }
     },
-    dispose() { for (const o of worn.values()) o.dispose(); worn.clear() }
+    dispose() { for (const o of worn.values()) o.dispose(); spare?.dispose(); worn.clear(); spare = null }
   }
 }
