@@ -61,10 +61,11 @@ const kept = new WeakMap()
 export const TILE = Object.fromEntries(Object.entries(reliefs).map(([k, r]) => [k, r.across]))
 export const STEEP = Object.fromEntries(Object.entries(reliefs).map(([k, r]) => [k, r.steep]))
 
-export function reliefMap(renderer, kind, size = 1024) {
-  if (!kept.has(renderer)) kept.set(renderer, {})
-  const own = kept.get(renderer), relief = reliefs[kind]
-  if (own[kind]) return own[kind]
+// What it takes to draw one of these pictures. `ask` has its two shaders made beside the page, long before they are needed.
+const plans = new WeakMap()
+function planOf(renderer, kind, size) {
+  if (!plans.has(renderer)) plans.set(renderer, {})
+  const own = plans.get(renderer), relief = reliefs[kind]; if (own[kind]) return own[kind]
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene = new T.Scene(), sheet = new T.Mesh(new T.PlaneGeometry(2, 2)), vertexShader = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }'
   sheet.frustumCulled = false; scene.add(sheet)
   const rough = new T.WebGLRenderTarget(size, size, {type: T.FloatType, format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, depthBuffer: false})
@@ -79,6 +80,18 @@ export function reliefMap(renderer, kind, size = 1024) {
       d = clamp(d, -1., 1.); vec2 grit = (fract(52.9829189 * fract(vec2(dot(vec2(p), vec2(.06711056, .00583715)), dot(vec2(p.yx), vec2(.06711056, .00583715))))) - .5) / 255.;
       gl_FragColor = vec4(.5 + d * (127. / 255.) + grit + .5 / 255., h(p), min(1., dot(d, d) * 4.));
     }`, depthTest: false, depthWrite: false, toneMapped: false})
+  return own[kind] = {camera, scene, sheet, rough, done, first, second}
+}
+export function askReliefs(renderer, size = 1024) {
+  const before = renderer.getRenderTarget()
+  for (const kind in reliefs) { const p = planOf(renderer, kind, size); for (const [material, target] of [[p.first, p.rough], [p.second, p.done]]) { p.sheet.material = material; renderer.setRenderTarget(target); renderer.compile(p.scene, p.camera) } }
+  renderer.setRenderTarget(before)
+}
+export function reliefMap(renderer, kind, size = 1024) {
+  if (!kept.has(renderer)) kept.set(renderer, {})
+  const own = kept.get(renderer)
+  if (own[kind]) return own[kind]
+  const {camera, scene, sheet, rough, done, first, second} = planOf(renderer, kind, size); delete plans.get(renderer)[kind]
   const before = renderer.getRenderTarget(), clear = renderer.autoClear, xr = renderer.xr.enabled
   renderer.autoClear = true; renderer.xr.enabled = false
   sheet.material = first; renderer.setRenderTarget(rough); renderer.render(scene, camera)

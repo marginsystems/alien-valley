@@ -67,20 +67,23 @@ export class Creature {
 
 // Grows animals beside the picture, so that a key press never waits.
 export class Nursery {
-  // Several at once, one processor stays free for the page.
-  constructor({plain = false, many = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1))} = {}) { this.plain = plain; this.id = 0; this.hands = Array.from({length: many}, () => this.hire()).filter(Boolean) }
+  // Several at once, one processor stays free for the page. All share one queue: whoever is done takes the next body.
+  constructor({plain = false, many = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1))} = {}) { this.plain = plain; this.id = 0; this.limit = Infinity; this.queue = []; this.hands = Array.from({length: many}, () => this.hire()).filter(Boolean) }
   hire() {
-    const hand = {jobs: new Map(), worker: null}
+    const hand = {job: null, worker: null}
     try {
-      hand.worker = new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}); hand.worker.onmessage = ({data}) => { hand.jobs.get(data.id)?.done(data); hand.jobs.delete(data.id) }
+      hand.worker = new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}); hand.worker.onmessage = ({data}) => { const j = hand.job; if (j?.id !== data.id) return; hand.job = null; this.next(); j.done(data) }
       // Where a page may not start one, the page itself does the work, also what was already asked for.
-      hand.worker.onerror = () => { this.hands = this.hands.filter(h => h !== hand); for (const j of hand.jobs.values()) this.here(j.seed, j.wish).then(j.done); hand.jobs.clear() }
+      hand.worker.onerror = () => { this.hands = this.hands.filter(h => h !== hand); if (hand.job) this.queue.unshift(hand.job); hand.job = null; this.next() }
       return hand
     } catch { return null }
   }
-  grow(seed, wish = {}) {
-    const hand = this.hands.reduce((a, b) => !a || b.jobs.size < a.jobs.size ? b : a, null); if (!hand) return this.here(seed, wish)
-    const id = ++this.id; return new Promise(done => { hand.jobs.set(id, {done, seed, wish}); hand.worker.postMessage({id, seed, wish, plain: this.plain}) })
+  // `limit`: how many may work at once, for the seconds in which the page and the graphics driver need the processors too.
+  next() {
+    if (!this.hands.length) { for (const j of this.queue.splice(0)) this.here(j.seed, j.wish).then(j.done); return }
+    let busy = this.hands.filter(h => h.job).length
+    for (const hand of this.hands) { if (hand.job || !this.queue.length || busy++ >= this.limit) continue; const {id, seed, wish} = hand.job = this.queue.shift(); hand.worker.postMessage({id, seed, wish, plain: this.plain}) }
   }
+  grow(seed, wish = {}) { return new Promise(done => { this.queue.push({id: ++this.id, seed, wish, done}); this.next() }) }
   async here(seed, wish) { const {raise} = await import('./raise.js'); return raise({seed, wish, plain: this.plain}) }
 }

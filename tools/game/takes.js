@@ -24,12 +24,14 @@ const storm = g => ({x: Math.sin(g.from ?? 4.75), z: Math.cos(g.from ?? 4.75)})
 const day = async (g, step) => { if (!g.world.day) return; await g.world.prepareDay(step); let i = 0; while (!g.world.day(step)) { if (++i === 600) throw new Error(`hour ${step} is not ready`); await new Promise(r => setTimeout(r)) } g.day = step }
 
 window.takes = {
-  out: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90 }, play(a, g, t, dt) {
+  title: {secs: 6, ready() {}, play() {}},
+  out: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; cast(g, [['grazer', ...out(g, 23, -9)], ['strider', ...out(g, 15, 5)]]) }, play(a, g, t, dt) {
     const door = out(g, 9), m = near(g, of(g, 'grazer'))[0]
     if (t < 2.2) return; a.go(...door); const k = ease(4, 6.4, t), f = m.a.focus; a.see(door[0] + (f.x - door[0]) * k + (1 - k) * Math.sin(g.home.heading) * 9, 33 * 0 + g.player.eye.y - .1 + (f.y - g.player.eye.y + .1) * k, door[1] + (f.z - door[1]) * k + (1 - k) * Math.cos(g.home.heading) * 9, dt, 3)
   }},
-  strider: {secs: 10, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'strider')[0]; const x = m.w.x - 9, z = m.w.z + 4; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 5, () => a.body(near(g, of(g, 'strider'))[0], 1 / 60, 4)) }, play(a, g, t, dt) {
-    const m = a.star ??= near(g, of(g, 'strider'))[0]; a.head(m, dt, 3, -.1 - .25 * ease(0, 6, t)); a.want.scan = t > 3.6
+  // The curious one comes over by itself, as close as it dares, and looks.
+  strider: {secs: 12, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'strider')[0], s = g.world.sun.direction, u = Math.atan2(s.x, s.z), x = m.w.x + Math.sin(u + .9) * 11, z = m.w.z + Math.cos(u + .9) * 11; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); const gap = () => Math.hypot(near(g, of(g, 'strider'))[0].w.x - x, near(g, of(g, 'strider'))[0].w.z - z); for (let i = 0; i < 60 * 30 && (i < 60 || gap() > 7); i++) run(g, a, 1 / 60, () => a.head(near(g, of(g, 'strider'))[0], 1 / 60, 4)) }, play(a, g, t, dt) {
+    const m = a.star ??= near(g, of(g, 'strider'))[0]; a.head(m, dt, 3.4, .02); a.want.scan = t > 1.2 && t < 7
   }},
   herd: {secs: 10, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; cast(g, [['grazer', ...out(g, 32, 12)], ['strider', ...out(g, 50, -16)]]); run(g, a, 1)
     // Across the sun, so that it draws the backs.
@@ -38,7 +40,7 @@ window.takes = {
     const m = a.star ??= near(g, of(g, 'grazer').filter(m => !m.young))[0]; a.want.crouch = true; a.body(m, dt, 2.6, .3); a.want.scan = t > 1.6
   }},
   crab: {secs: 7, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'crab')[0], x = m.w.x - 7, z = m.w.z - 5; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 2, () => { a.body(near(g, of(g, 'crab'))[0], 1 / 60, 4); a.want.crouch = true }) }, play(a, g, t, dt) {
-    const m = a.star ??= near(g, of(g, 'crab'))[0], w = m.w, e = g.player.pos, to = Math.atan2(e.x - w.x, e.z - w.z) - .4; a.body(m, dt, 2.4, .15); a.go(w.x + Math.sin(to) * 4.6, w.z + Math.cos(to) * 4.6, {crouch: t < 2.6, pace: .9}); a.want.scan = t > 2
+    const m = a.star ??= near(g, of(g, 'crab'))[0], w = m.w, e = g.player.pos, to = Math.atan2(e.x - w.x, e.z - w.z) - .4; a.body(m, dt, 4, .1); a.go(w.x + Math.sin(to) * 4.6, w.z + Math.cos(to) * 4.6, {crouch: t < 2.6, pace: .9}); a.want.scan = t > 2
   }},
   flight: {secs: 23, ready(g, a) { g.begin(); g.time = 90; known(g, 'grazer', 'strider'); g.next = .01; run(g, a, 22)
     // Into the way of the great herd.
@@ -63,7 +65,7 @@ window.takes = {
   }},
   window: {secs: 15, ready(g, a) { g.begin(); g.time = 90; known(g, 'grazer', 'strider', 'crab'); for (const o of g.finds.list) if (o.state === 'lying') { g.finds.set(o); o.goal.t = 9 } g.next = .01; run(g, a, 2); g.shut || g.toggleDoor(); run(g, a, 58, () => a.face(g.pod.stand.heading, 0, 1 / 60, 3)); for (let i = 0; i < 60 * 40 && !g.passers.length; i++) { a.clean(); a.face(g.pod.stand.heading, 0, 1 / 60, 3); g.advance(1 / 60, a.want) } run(g, a, 1.5, () => a.face(g.pod.stand.heading, 0, 1 / 60, 3)) }, play(a, g, t, dt) {
     const o = g.passers[0], h = g.pod.stand.heading; if (!o) { a.face(h, .02, dt, 2.4); return } const f = o.a.focus, e = g.player.eye, yaw = Math.atan2(f.x - e.x, f.z - e.z), off = wrap(yaw - h), seen = Math.abs(off) < .85
-    a.face(h + Math.max(-.5, Math.min(.5, off)), seen ? Math.max(.02, Math.min(.2, Math.atan2(f.y - e.y, Math.hypot(f.x - e.x, f.z - e.z)))) : .03, dt, 2.2); a.want.scan = seen && t > 3
+    a.face(h + Math.max(-.5, Math.min(.5, off)), t < 2.6 ? -.30 + .33 * ease(.9, 2.6, t) : seen ? Math.max(.02, Math.min(.2, Math.atan2(f.y - e.y, Math.hypot(f.x - e.x, f.z - e.z)))) : .03, dt, 2.2); a.want.scan = seen && t > 3
   }},
   charge: {secs: 10, async ready(g, a) { await day(g, 1); g.begin(); g.next = 1e4; g.time = 90; g.storms = 1; g.wave = 1; known(g, 'grazer', 'strider', 'crab', 'giant'); const [x, z] = out(g, 26, 6); cast(g, [['hexer', x, z], ['runner', ...out(g, 44, -16)]]); const m = of(g, 'hexer')[0]; a.star = m; m.w.free = true; const s = g.world.sun.direction, l = Math.hypot(s.x, s.z), u = m.w.x - s.x / l * 2 + s.z / l * 7, v = m.w.z - s.z / l * 2 - s.x / l * 7; a.stand(u, v, Math.atan2(m.w.x - u, m.w.z - v)); run(g, a, 1, () => a.body(m, 1 / 60, 4)) }, play(a, g, t, dt) {
     const m = a.star; a.head(m, dt, 3.4, -.15); a.want.scan = t > .8 && t < 6 && m.do !== 'charge'; if (m.do === 'charge') { a.want.x = 1; a.want.z = -.3; a.ran ??= t } else if (m.do !== 'warn' && !a.ran) a.want.z = .55; else if (a.ran && t < a.ran + 4) a.want.z = -.6
@@ -77,7 +79,7 @@ window.takes = {
 }
 window.film = {
   // Opens a take and returns how long it is.
-  async open(name) { const g = game(); await g.prepare(0); await g.prepare(1); await g.prepare(2); await new Promise(r => setTimeout(r, 500)); g.ready = true; for (let i = 0; i < 150; i++) g.advance(1 / 60, null); this.a = new Actor(g); this.take = takes[name]; await this.take.ready(g, this.a); return this.take.secs },
+  async open(name) { const g = game(); await g.prepare(0); await g.prepare(1); await g.prepare(2); await new Promise(r => setTimeout(r, 500)); g.ready = true; for (let i = 0; i < 150; i++) g.advance(1 / 60, null); this.a = new Actor(g); this.take = takes[name]; await this.take.ready(g, this.a); if (name !== 'find') { g.told.add('ticks'); g.hud.news.say('') } return this.take.secs },
   // One pass: the sound card waits at every picture until the picture has been taken.
   async roll(fps, lead = 1) {
     const g = game(), {a, take} = this, rate = 48000, all = take.secs + lead, c = new OfflineAudioContext(2, Math.round(rate * all), rate), gain = c.createGain(); gain.connect(c.destination); const steps = new parts.Sound(c, gain); steps.wind(0, .05); g.sounds = {c, out: gain, steps, voices: new parts.Voices(c, steps.out)}; parts.storm.sound(c, steps.out); parts.pod.sound(c, steps.out); parts.tool.sound(c, steps.out)

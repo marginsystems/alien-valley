@@ -3,7 +3,7 @@
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 export function hiss(ctx, secs, brown) {
   const b = ctx.createBuffer(1, ctx.sampleRate * secs, ctx.sampleRate), d = b.getChannelData(0); let s = 48611, y = 0
-  for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; const x = s / 0x3fffffff - 1; if (brown) { y = (y + .02 * x) / 1.02; d[i] = y * 3.2 } else d[i] = x }
+  for (let i = 0; i < d.length; i++) { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; const x = s / 0x3fffffff - 1; if (brown) { y = (y + .02 * x) / 1.02; d[i] = y * 3.2 } else d[i] = x }
   return b
 }
 export function createPodSound(ctx, out) {
