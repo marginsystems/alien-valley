@@ -26,7 +26,10 @@ export function mould(plan, walker, f) {
     }
   })
   const low = many ? Math.min(...legs.map(l => l.knee.y)) - D * .1 : 1e9
-  const horn = collar ? browHorn(plan, f) : null, h = [0, 0, 0]
+  const horn = collar ? browHorn(plan) : null, h = [0, 0, 0]
+
+  // An eye right beside the horn keeps its lids: the less room there is, the lower the cuff.
+  let room = 1; if (horn) { const p = f.P(...horn.p); for (const e of f.eyes) room *= smooth(1.4, 2.4, p.distanceTo(e.p) / e.r) }
 
   // `o` gets the way of a point and, in o[3] and o[4], how much sky a groove takes and how thin the skin is there.
   const at = (x, y, z, o) => {
@@ -76,7 +79,7 @@ export function mould(plan, walker, f) {
           // The skin climbs up the horn in a cuff with a few rings.
           const px = h[0] - horn.p[0], py = h[1] - horn.p[1], pz = h[2] - horn.p[2], s = px * horn.d[0] + py * horn.d[1] + pz * horn.d[2], far = Math.hypot(px - horn.d[0] * s, py - horn.d[1] * s, pz - horn.d[2] * s) / horn.r
           if (far < 5 && Math.abs(s) < .3) {
-            let free = 1; for (const e of f.eyes) free *= smooth(1.45, 2.1, Math.hypot(x - e.p.x, y - e.p.y, z - e.p.z) / e.r)
+            let free = room; for (const e of f.eyes) free *= smooth(1.4, 2.4, Math.hypot(x - e.p.x, y - e.p.y, z - e.p.z) / e.r)
             const out = Math.max(0, far - 1.02), lift = collar * horn.r * free * smooth(.3, .2, Math.abs(s)) * (1.35 * bell(out * 1.05) + .07 * Math.cos(out * 7) * bell(out * out * .7) * smooth(0, .4, out))
             a += horn.d[0] * lift; b += horn.d[1] * lift; c += horn.d[2] * lift; shade = Math.max(shade, .35 * collar * free * bell(out * 2))
           }
