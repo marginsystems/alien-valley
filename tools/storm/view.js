@@ -42,14 +42,18 @@ function look(o, w, h) {
 const frame = dt => { storm.update(dt, eye); world.update(dt, camera, focus, radius); };
 let last = null, radius = 24;                         // as the game does it
 // The storm runs up to `t` seconds and one picture is taken. Shots with the same storm, in order of time, go on from the last.
-window.still = (o, w = 1280, h = 720) => {
-  look(o, w, h);
+// The hour of a shot: `day` 0, 1 or 2. `moves` is the hour that comes while its storm is thickest, as in the game.
+const hour = async o => { if (world.today !== (o.day ?? 0)) { storm.clear(); last = null; world.clear(); if (o.day) { await world.prepareDay(o.day); world.day(o.day); } } if (o.moves) await world.prepareDay(o.moves); };
+let thick = 0;
+const moves = (o, dt) => { thick = storm.phase !== 'calm' && storm.at(eye.x, eye.z) > .85 ? thick + dt : 0; if (o.moves && thick > 3) world.day(o.moves); };
+window.still = async (o, w = 1280, h = 720) => {
+  await hour(o); look(o, w, h);
   if (o.calm) { storm.clear(); last = null; if (o.sown) { world.weather.fill(o.sown, ...(o.wind ?? [.8, .6])); world.weather.drift(1); } storm.shelter = 0; for (let i = 0; i < 3; i++) frame(1 / 60); renderer.render(scene, camera); return { picture: renderer.domElement.toDataURL('image/jpeg', .95), phase: 'calm', eta: 0, at: 0, wind: [], sun: [], sky: [] }; }
   const key = JSON.stringify([o.storm, o.at, o.shelter]);
   if (key !== last || storm.time > o.t || storm.phase === 'calm') { storm.clear(); storm.start(o.storm); last = key; }
   storm.shelter = o.shelter ?? 0;
   storm.room = o.room ? { x: eye.x, z: eye.z, heading: o.heading, ...o.room } : null;
-  const until = t => { while (storm.time < t - 1e-6 && storm.phase !== 'calm') storm.update(Math.min(1 / 30, t - storm.time), eye); };
+  const until = t => { while (storm.time < t - 1e-6 && storm.phase !== 'calm') { const dt = Math.min(1 / 30, t - storm.time); storm.update(dt, eye); if (o.moves) { moves(o, dt); world.update(dt, camera, focus, radius); } } };
   if (o.ease) { until(o.t - o.ease); storm.ease(6); }
   // [seconds ago, strength, metres ahead, metres to the right]
   if (o.flash) { const [ago, strong, ahead, right = 0] = o.flash, a = o.heading ?? 0; until(o.t - ago); storm.flash(strong, eye.x + Math.sin(a) * ahead - Math.cos(a) * right, eye.z + Math.cos(a) * ahead + Math.sin(a) * right); }
@@ -61,8 +65,8 @@ window.still = (o, w = 1280, h = 720) => {
   return { picture: renderer.domElement.toDataURL('image/jpeg', .93), phase: storm.phase, lull: f(storm.lull), eta: f(storm.eta), at: f(storm.at(eye.x, eye.z)), wind: storm.wind.toArray().map(f), sun: world.light.sunColor.value.toArray().map(f), sky: world.light.skyColor.value.toArray().map(f) };
 };
 // Milliseconds a picture takes on the graphics card at `t` seconds, and what is left of it without the storm.
-window.time = (o, w, h, frames = 120) => {
-  window.still(o, w, h);
+window.time = async (o, w, h, frames = 120) => {
+  await window.still(o, w, h);
   const gl = renderer.getContext(), dot = new Uint8Array(4), go = n => { for (let i = 0; i < n; i++) { if (storm.phase !== 'calm') storm.update(0, eye); world.update(0, camera, focus, radius); renderer.render(scene, camera); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); };
   const measure = () => { go(20); const t = performance.now(); go(frames); return (performance.now() - t) / frames; };
   const all = measure(); storm.clear(); const calm = measure();
@@ -83,23 +87,26 @@ window.seams = (o, w, h) => {
 // Goes through a whole storm and watches 16 x 9 fields of the picture: the largest change of a field's mean brightness, 0 to
 // 255, from one picture to the next, and when. Lightning is left out, it has a test of its own.
 // `only` [from, to] draws just those seconds and hands back the pictures.
-window.jumps = (o, w = 640, h = 360, fps = 60, only = null, calm = 0) => {
+window.jumps = async (o, w = 640, h = 360, fps = 60, only = null, calm = 0) => {
+  await hour(o);
   storm.clear(); for (let i = 0; i < calm * 10; i++) storm.update(.1, eye); // the wind goes on from where it was, so every storm is another one
   storm.shelter = 0; look(o, w, h); storm.start({ ...o.storm, lightning: 0 }); storm.shelter = o.shelter ?? 0; storm.room = o.room ? { x: eye.x, z: eye.z, heading: o.heading } : null;
-  const gl = renderer.getContext(), a = new Uint8Array(w * h * 4), steps = [], pictures = []; let before = null;
+  const gl = renderer.getContext(), a = new Uint8Array(w * h * 4), steps = [], pictures = [], took = []; let before = null, turned = null;
   while (storm.phase !== 'calm') {
-    storm.update(1 / fps, eye);
+    const began = performance.now(), day = world.today; storm.update(1 / fps, eye); moves(o, 1 / fps); if (world.today !== day) turned = storm.time;
     if (only && storm.time > only[1]) break;
     if (only && storm.time < only[0]) continue;
     world.update(1 / fps, camera, focus, radius); renderer.render(scene, camera); if (only) pictures.push(renderer.domElement.toDataURL('image/jpeg', .9));
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); took.push([performance.now() - began, storm.time]);
     const fields = new Float32Array(144); for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const i = (y * w + x) * 4; fields[(y * 9 / h | 0) * 16 + (x * 16 / w | 0)] += (a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11) / (w * h / 576); }
     if (before) { let most = 0, mean = 0; for (let i = 0; i < 144; i++) { const d = Math.abs(fields[i] - before[i]); most = Math.max(most, d); mean += (fields[i] - before[i]) / 144; } steps.push([+storm.time.toFixed(2), +most.toFixed(2), +mean.toFixed(2)]); }
     before = fields;
   }
   const top = k => [...steps].sort((p, q) => Math.abs(q[k]) - Math.abs(p[k])).slice(0, 5).map(s => `${s[k]} at ${s[0]} s`);
   if (only) return { steps, pictures };
-  return { pictures: steps.length, field: top(1), whole: top(2) };
+  const ms = l => { const v = l.map(t => t[0]).sort((p, q) => p - q); return v.length ? `middle ${v[v.length >> 1].toFixed(1)} ms, longest ${v.slice(-3).reverse().map(t => t.toFixed(1))}` : 'none'; };
+  const near = turned === null ? null : { at: +turned.toFixed(2), then: ms(took.filter(t => t[1] >= turned && t[1] < turned + .7)), before: ms(took.filter(t => t[1] < turned && t[1] > turned - 2)), steps: steps.filter(s => s[0] > turned - .02 && s[0] < turned + 5).sort((p, q) => q[1] - p[1]).slice(0, 4).map(s => `${s[1]} at ${s[0]} s`) };
+  return { pictures: steps.length, field: top(1), whole: top(2), ...(near ? { hour: near } : {}) };
 };
 // A storm for the ears, drawn into a buffer: `inside` is the second one steps into the pod. Mono, 32 bit, base64.
 window.hear = async (o, inside = 1e9, rate = 32000) => {
@@ -114,7 +121,8 @@ window.hear = async (o, inside = 1e9, rate = 32000) => {
 // Walks `metres` ahead at 1.5 m/s and 60 pictures a second. In tiles of 16 dots: how much a picture usually differs from the last,
 // and what jumps out: a change larger than those before and after it. That is a stone or an edge that pops.
 // With `pace` in metres a picture small enough, the ground itself hardly changes and only shadow edges that jump are left.
-window.walk = (o, w, h, metres = 4, pace = .025) => {
+window.walk = async (o, w, h, metres = 4, pace = .025) => {
+  await hour(o);
   storm.clear(); storm.shelter = 0; const gl = renderer.getContext(), across = Math.ceil(w / 16), down = Math.ceil(h / 16), all = [], from = o.at, a = o.heading ?? 0, n = Math.round(metres / pace); let last = null;
   for (let i = 0; i <= n; i++) {
     const s = i * pace; look({ ...o, at: [from[0] + Math.sin(a) * s, from[1] + Math.cos(a) * s] }, w, h); radius = 24; storm.update(0, eye); world.update(0, camera, focus, 24); renderer.render(scene, camera);
