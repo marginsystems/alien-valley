@@ -72,26 +72,33 @@ async function rehearse(g) {
 }
 game = await arrive(here); bar.style.transform = 'scaleX(1)'
 
-// ---- sound: off until asked for ----
-let audio = null, loud = false
-function listen(on = !loud) {
-  if (on && !audio) { const c = new AudioContext(), out = c.createGain(); out.gain.value = 0; const steps = new Sound(c, out); steps.wind(0, .05); audio = {c, out, steps, voices: new Voices(c, steps.out)}; storm.sound(c, steps.out); pod.sound(c, steps.out); tool.sound(c, steps.out) }
+// ---- sound: starts with the first step out of the door, unless it was switched off before ----
+let audio = null, loud = !film && !ask.has('bot') && !ask.has('mute')
+function listen(on = !loud, start = game.state !== 'title') {
+  if (on && start && !audio) { const c = new AudioContext(), out = c.createGain(); out.gain.value = 0; const steps = new Sound(c, out); out.connect(c.destination); steps.wind(0, .05); audio = {c, out, steps, voices: new Voices(c, steps.out)}; storm.sound(c, steps.out); pod.sound(c, steps.out); tool.sound(c, steps.out) }
   loud = on; if (audio) { audio.c.resume(); audio.out.gain.setTargetAtTime(on ? 1 : 0, audio.c.currentTime, .15) } game.sounds = audio
   for (const b of [$('#sound'), $('#sound2')]) { b.textContent = on ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', on) }
 }
+listen(loud, false)
+
+// ---- what was found in all valleys so far ----
+const kept = (() => { try { return JSON.parse(localStorage.getItem('alien valley') ?? '{}') } catch { return {} } })()
+function count() { const all = Object.values(kept), n = all.reduce((a, b) => a + b, 0); $('#kept').textContent = `Valley ${number}.` + (n ? ` Your guide holds ${n} kinds from ${all.length} valley${all.length > 1 ? 's' : ''}.` : '') }
+const keep = g => { g.onStore = n => { if (film || n <= (kept[g.valley.number] ?? 0)) return; kept[g.valley.number] = n; try { localStorage.setItem('alien valley', JSON.stringify(kept)) } catch { /* a page that may not remember */ } count() } }
+keep(game); count()
 
 // ---- the page around the game ----
 const lines = touch ? 'Left thumb walks, right thumb looks.' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> run <kbd>C</kbd> crouch <kbd>E</kbd> door <kbd>Tab</kbd> guide, left button scans'
 $('#keysline').innerHTML = lines; let paused = false
 const play = () => { paused = game.resting = false; hud.pause.set(false); input.on = true; if (!touch) input.lock() }
 const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = game.resting = true; input.on = false; input.drop(); hud.pause.set(true) }
-$('#go').onclick = () => { if (game.state === 'title') { game.begin(); play() } }
+$('#go').onclick = () => { if (game.state === 'title') { game.begin(); play(); listen(loud, true) } }
 $('#on').onclick = play; $('#sound').onclick = $('#sound2').onclick = () => listen()
 $('#stay').onclick = () => { game.state = 'play'; play() }
 async function elsewhere() {
   if (elsewhere.busy) return; elsewhere.busy = true; input.on = false; input.free(); $('#waitText').textContent = 'Flying to another valley'; bar.style.transform = 'scaleX(.1)'; $('#veil').classList.remove('gone'); await new Promise(r => setTimeout(r, 1250))
   const old = game; number++; storm.clear(); old.empty(); for (const j of old.grown.values()) if (j.ready) { j.ready.trial?.dispose(); j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
-  game = await arrive(valley(number)); game.sounds = audio; game.ready = true; hud.end.set(false); bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
+  game = await arrive(valley(number)); game.sounds = audio; keep(game); count(); game.ready = true; hud.end.set(false); bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
 }
 $('#other').onclick = $('#again').onclick = elsewhere
 $('#closeBook').onclick = () => { game.reading = false; play() }

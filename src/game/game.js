@@ -198,7 +198,7 @@ export class Game {
   copy(page) { const c = document.createElement('canvas'); c.width = page.width; c.height = page.height; c.getContext('2d').drawImage(page, 0, 0); return c }
   store() {
     const fresh = [...this.found.keys()].filter(k => !this.stored.has(k)); if (!fresh.length) return
-    for (const k of fresh) this.stored.add(k); this.tool.click?.(); if (this.stored.size < 8) this.say(`${words(fresh.length)} scan${fresh.length > 1 ? 's' : ''} stored. ${words(this.stored.size)} of eight.`, 5)
+    for (const k of fresh) this.stored.add(k); this.tool.click?.(); this.onStore?.(this.stored.size); if (this.stored.size < 8) this.say(`${words(fresh.length)} scan${fresh.length > 1 ? 's' : ''} stored. ${words(this.stored.size)} of eight.`, 5)
     if (this.stored.size === this.valley.species.length) { this.state = 'end'; this.took = this.time }
   }
   board() {
