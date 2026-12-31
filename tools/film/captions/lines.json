@@ -1,0 +1,12 @@
+{
+  "face": ["Every animal here is grown by code", "One number in, a new body out. No animal models, no recorded motion."],
+  "first": ["Two legs", ""],
+  "grazer": ["Four legs", ""],
+  "gallop": ["The gait follows from speed and leg length", ""],
+  "hexer": ["Six legs", ""],
+  "strand": ["Eight legs", ""],
+  "press10": ["One key press, one new animal", ""],
+  "rough": ["Every foot looks for its own ground", ""],
+  "giant": ["The giant", "Weight and pace come from its size."],
+  "herd": ["Alien valley: the animal test", "All of it runs live in the browser."]
+}

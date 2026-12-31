@@ -107,8 +107,8 @@ export function createDust(uniforms, light) {
           // Lit from the sun's side, glowing when the sun stands behind it.
           vec3 body = normalize(vSide * vAt.x + vTop * vAt.y - eye * sqrt(max(0., 1. - r * r)) + (n - .5) * .8);
           float day = .5 + .5 * dot(body, uSunDirection);
-          float phase = .30 + .55 * day * day + 1.5 * pow(toSun, 9.) * (1. - .5 * a);
-          vec3 c = uSoil * 1.12 * (uSunLight * RECIPROCAL_PI * phase * mix(.25, 1., vSun) + uSkyLight * (.6 + .4 * body.y) + uGroundLight * .25);
+          float phase = .30 + .55 * day * day + 2.3 * pow(toSun, 7.) * (1. - .5 * a);
+          vec3 c = mix(uSoil, vec3(dot(uSoil, vec3(.4))), .12) * 1.55 * (uSunLight * RECIPROCAL_PI * phase * mix(.25, 1., vSun) + uSkyLight * (.6 + .4 * body.y) + uGroundLight * .25);
           c = inHaze(c, vWorld);
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
@@ -141,18 +141,19 @@ export function createDust(uniforms, light) {
     // radius of the foot in metres, force 0..1, loose 0..1: how much there is to throw up.
     add(x, y, z, heading, radius, force, loose, now) {
       const r = radius, big = Math.min(1, Math.max(0, (r - .04) / .5));
-      const amount = force * loose;
+      // A foot that comes down fast throws more, higher and further back.
+      const amount = force * loose, fast = Math.max(0, (force - .55) / .45);
       if (amount < .03) return;
-      const puffs = Math.round((3 + 26 * big ** .7) * (.4 + .6 * amount));
+      const puffs = Math.round((6 + 5 * fast + 52 * big ** .7) * (.4 + .6 * amount));
       for (let i = 0; i < puffs; i++) {
         const a = random() * 6.2832, ring = r * (.75 + .5 * random());
         // Air pressed out from under the sole runs along the ground, a little more to the back.
         const out = (.35 + 1.9 * Math.sqrt(r)) * (.4 + .9 * random()) * (.5 + .5 * force);
-        const back = -.25 * out, up = (.10 + .30 * Math.sqrt(r)) * random();
-        const s1 = (.07 + r * (1.5 + 1.3 * random())) * (.75 + .5 * force);
+        const back = -(.25 + .9 * fast) * out, up = (.22 + .62 * Math.sqrt(r)) * random() * (1 + .8 * fast);
+        const s1 = (.10 + .10 * fast + r * (1.5 + 2.4 * random() ** 1.6)) * (.75 + .5 * force);
         put(x + Math.sin(a) * ring, y + s1 * .12, z + Math.cos(a) * ring, now + random() * .05,
           Math.sin(a) * out + Math.sin(heading) * back, up, Math.cos(a) * out + Math.cos(heading) * back,
-          (.8 + 4.6 * Math.sqrt(r)) * (.65 + .7 * random()), s1 * .28, s1, (.13 + .15 * big) * (.45 + .55 * amount) * (.6 + .8 * random()), random() * .98);
+          (1. + 4.4 * Math.sqrt(r)) * (.65 + .7 * random()), s1 * .28, s1, (.30 + .24 * big) * (.4 + .6 * amount) * (.6 + .8 * random()), random() * .98);
       }
       const grains = Math.round((2 + 22 * big) * amount);
       for (let i = 0; i < grains; i++) {
@@ -161,6 +162,7 @@ export function createDust(uniforms, light) {
       }
     },
     update(now) { mesh.visible = now < last; },
+    clear() { born.fill(-1e4); for (const p of parts) { p.clearUpdateRanges(); p.addUpdateRange(0, MOST * 4); p.needsUpdate = true; } last = -1; mesh.visible = false; },
     dispose() { geometry.dispose(); material.uniforms.uBillow.value.dispose(); material.dispose(); },
   };
 }

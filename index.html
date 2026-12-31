@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Alien valley: the animal test</title>
+<meta name="claude:search" content="A 3D test page made with Three.js. Each key press grows a new alien animal from code, with two, four, six or eight legs, or one giant, and it walks, runs and turns on rough red desert ground with striped cliffs. Steer it with the keyboard or the buttons, drag to look around. Also known as the animal test, creature generator, procedural animals, alien planet demo.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23a4583a'/%3E%3Cpath d='M7 24l3-9 4-3 9 0 3 4-1 8M12 24l2-7M20 24l1-7M10 15L8 8l4-1' stroke='%23f4efe6' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/src/page.css">
 </head>
 <body>
 <canvas id="view" aria-label="A valley with an animal that code has grown"></canvas>
-<main id="card" aria-live="polite"></main>
-<nav id="keys" aria-label="Controls"></nav>
-<div id="veil"><p id="wait">Growing the first animal</p></div>
+<main id="low"><section id="card" aria-live="polite"></section><nav id="keys" aria-label="Controls"></nav></main>
+<div id="veil"><div id="wait"><p>Growing the first animal</p><i id="bar"></i></div></div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

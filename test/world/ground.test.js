@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { openGround } from '../../src/world/ground.js';
+import { FILES } from '../../src/world/files.js';
 
 const at = name => new URL(`../../public/world/${name}`, import.meta.url);
 const file = readFileSync(at('top.bin'));
@@ -19,12 +20,17 @@ function* vertices(limit) {
     if (Math.max(Math.abs(x), Math.abs(z)) > limit) continue;
     const [a, b, c, w] = [16, 18, 20, 22].map(k => placed.readInt16LE(o + k) / 32767), r = meta.rocks[placed.readUInt8(o + 24)], l = r.lods[0];
     for (let v = 0; v < l.vertices; v += 7) {
-      const p = [0, 1, 2].map(k => geo.readInt16LE(l.position + v * 8 + k * 2) / 32767 * r.scale * s);
+      const p = [0, 1, 2].map(k => geo.readInt16LE(l.position + v * 8 + k * 2) / 32767 * r.scale * s), m = [0, 1, 2].map(k => geo.readInt8(l.normal + v * 4 + k) / 127);
       const tx = 2 * (b * p[2] - c * p[1]), ty = 2 * (c * p[0] - a * p[2]), tz = 2 * (a * p[1] - b * p[0]);
-      yield [x + p[0] + w * tx + b * tz - c * ty, y + p[1] + w * ty + c * tx - a * tz, z + p[2] + w * tz + a * ty - b * tx];
+      yield [x + p[0] + w * tx + b * tz - c * ty, y + p[1] + w * ty + c * tx - a * tz, z + p[2] + w * tz + a * ty - b * tx,
+        m[1] + w * 2 * (c * m[0] - a * m[2]) + c * 2 * (b * m[2] - c * m[1]) - a * 2 * (a * m[1] - b * m[0])];
     }
   }
 }
+
+test('the start screen knows the size of every file', () => {
+  for (const [name, size] of Object.entries(FILES)) assert.equal(statSync(at(name)).size, size, `${name}: run node tools/world/sizes.mjs`);
+});
 
 test('opens quickly', () => { console.log(`opened in ${took.toFixed(0)} ms`); assert.ok(took < 3000); });
 
@@ -65,17 +71,17 @@ test('the drawn triangles lie within a centimetre of the height', () => {
 });
 
 test('feet stand on the scanned rocks, not in them', () => {
-  // On the sides of a rock a hair sideways is a lot up and down, so this looks at where a foot can stand.
-  const off = [], n = { x: 0, y: 0, z: 0 };
-  for (const [x, y, z] of vertices(58)) {
-    if (y < ground.base(x, z) + .02) continue;
+  // On the sides of a rock a hair sideways is a lot up and down, so this looks at what faces up.
+  const off = [];
+  for (const [x, y, z, up] of vertices(58)) {
+    if (up < .7 || y < ground.base(x, z) + .02) continue;
     const e = y - ground.height(x, z);
-    if (e > -.03 && ground.normal(x, z, n, .06).y > .8) off.push(Math.abs(e));
+    if (e > -.03) off.push(Math.abs(e));
   }
   off.sort((a, b) => a - b);
   const q = p => off[Math.floor(off.length * p)];
   console.log(`rocks: ${off.length} points, away from the height: median ${(q(.5) * 1000).toFixed(1)} mm, 90 % ${(q(.9) * 1000).toFixed(1)} mm, 99 % ${(q(.99) * 1000).toFixed(1)} mm`);
-  assert.ok(q(.9) < .02);
+  assert.ok(q(.9) < .01);
 });
 
 test('the path is closed, stays inside and can be walked by the smallest animal', () => {

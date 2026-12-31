@@ -27,7 +27,7 @@ export function sculpt(plan, walker, rig) {
     marks = [[b, tailR * .95, tailR * 1.05, tailR * .85], [lerp(b, 0, .5), D * .2, D * .34, W * .62], [0, D * .26, D * .46, W * .92], [f * .38, D * .25, D * .6, W * 1.0], [f * .66, D * .24, D * .66, W * .92], [f * .87, D * .2, D * .46, W * .68], [f, neckR * .85, neckR * 1.05, neckR * .72]]
   } else {
     const zh = first.z, zf = last.z, d = zf - zh
-    marks = [[z0, tailR * .95, tailR * 1.1, tailR * .85], [lerp(z0, zh, .5), D * .2, D * .4, W * .66], [zh, D * .25, D * (column ? .7 : lean ? .5 : .62), W * .94]]
+    marks = [[z0, tailR * .95, tailR * 1.1, tailR * .85], [lerp(z0, zh, .5), D * .2, D * .4, W * .66], [zh, D * .25, D * (column ? .7 : lean ? .5 : sprawl ? .43 : arch ? .48 : .62), W * .94]]
     const belly = column ? .74 : lean ? .56 : sprawl ? .42 : arch ? .5 : lerp(.66, .78, plan.stout)
     for (let i = 1; i <= 3; i++) { const t = i / 4; marks.push([zh + d * t, D * lerp(.25, .27, t), D * lerp(belly, belly + (lean ? .16 : .05), t), W * (sprawl ? 1.06 : lerp(1.02, .98, t)) * (lean ? .93 : 1)]) }
     marks.push([zf, D * .29, D * (sprawl || arch ? .46 : lean ? .74 : .78), W * (sprawl || arch ? .95 : .9)], [lerp(zf, z1, .5), D * .25, D * (sprawl || arch ? .42 : .68), W * (upright || column ? .78 : .88)], [z1, neckR * 1.05, neckR * 1.5, neckR * .92])
@@ -54,7 +54,7 @@ export function sculpt(plan, walker, rig) {
       const fat = column ? 1.05 : 1, inn = hip.x * .8
       if (g.kind === 'hind') {
         const mid = plan.pairs > 2 && l.g !== walker.girdles[0], rump = at(inn * .95, Math.min(spineY - D * .02, spineY + D * .2 - T * (mid ? 1.5 : 1.3)), hip.z - D * .1), sit = at(inn * .95, hip.y + D * .02, hip.z - a * (column ? .3 : .42))
-        cone(off(hip, -hip.x * .08, D * .06, 0), knee, T * (column ? 1.42 : 1.6), S * 1.2 * fat, .8, o)            // thigh
+        cone(off(hip, -hip.x * .08, D * .06, 0), knee, T * (column ? 1.36 : 1.6), S * (column ? 1.1 : 1.2 * fat), .8, o)            // thigh
         cone(rump, mix(hip, knee, .55), T * 1.45, T * 1.1, .7, o)                                        // glutes
         cone(sit, off(mix(knee, ankle, .16), 0, 0, -S * .55), T * 1.15 * fat, S * .62, .7, o)             // hamstrings, down to the back of the shin
         cone(off(hip, 0, 0, a * .22), off(knee, 0, S * .25, S * .3), T * 1.0, S * .72, .6, o)             // front of the thigh
@@ -71,10 +71,10 @@ export function sculpt(plan, walker, rig) {
         cone(knee, ankle, S * 1.02, B * .98, .5, o)                                                       // forearm
         cone(off(mix(knee, ankle, .06), 0, 0, S * .3), off(mix(knee, ankle, .5), 0, 0, B * .25), S * .82, B * .74, .7, o)
         cone(at(hip.x * .25, hip.y - D * .1, hip.z + T * .8), off(hip, -hip.x * .1, -T * .4, T * .5), T * 1.05, T * 1.0, .8, o) // breast
-        egg(ankle, B * 1.18, B * 1.25, B * 1.2, .5, o)                                                    // wrist
+        if (!column) egg(ankle, B * 1.18, B * 1.25, B * 1.2, .5, o)                                                    // wrist
       }
-      cone(ankle, off(ball, 0, 0, -B * .1), B * (column ? 1.06 : .94), B * (column ? 1.1 : .9), .5, o)
-      egg(off(ball, 0, g.sole * .1, 0), B * 1.1, B * 1.0, B * 1.12, .5, o)
+      cone(ankle, off(ball, 0, 0, -B * .1), B * (column ? .9 : .94), B * (column ? .86 : .9), column ? .15 : .5, o)
+      if (!column) egg(off(ball, 0, g.sole * .1, 0), B * 1.1, B * 1.0, B * 1.12, .5, o)
     } else if (sprawl) {
       const root = at(hip.x * .45, hip.y + T * .1, hip.z)
       cone(root, hip, T * 1.35, T * 1.25, .8, o); cone(hip, knee, T * 1.2, S * 1.0, .6, o)
@@ -96,8 +96,10 @@ export function sculpt(plan, walker, rig) {
       cone(off(ball, 0, g.sole * .7, 0), at(ball.x + fwd.x * long * .3, g.sole * .95, ball.z + fwd.z * long * .3), B * .95, B * .92, .5, toe)
       cone(at(ball.x - fwd.x * long * .02, g.sole * .62, ball.z - fwd.z * long * .02), at(ball.x + fwd.x * long * .46, g.sole * .56, ball.z + fwd.z * long * .46), B * 1.06, B * .9, .25, {...toe, horn: true, floor: true})
     } else if (column) {
-      const R = B * 1.2; cone(at(ball.x - fwd.x * R * .25, g.sole * .95, ball.z - fwd.z * R * .25), at(ball.x + fwd.x * R * .28, g.sole * .85, ball.z + fwd.z * R * .28), R, R * .96, .4, {...toe, floor: true})
-      for (let i = 0; i < g.toes; i++) { const q = (i - (g.toes - 1) / 2) * .52, d = fwd.clone().multiplyScalar(Math.cos(q)).addScaledVector(out, Math.sin(q)); egg(at(ball.x + d.x * R * 1.14, g.sole * .42, ball.z + d.z * R * 1.14), R * .2, R * .27, R * .2, .14, {...toe, horn: true}) }
+      // A pad under a pillar, and a row of nails round its front.
+      const R = B * 1.04, cx = ball.x + fwd.x * R * .12, cz = ball.z + fwd.z * R * .12
+      cone(at(cx, g.sole * 1.6, cz), at(cx + fwd.x * R * .06, R * .8, cz + fwd.z * R * .06), R * .84, R * .98, .15, {...toe, floor: true})
+      for (let i = 0; i < g.toes; i++) { const q = (i - (g.toes - 1) / 2) * .5, d = fwd.clone().multiplyScalar(Math.cos(q)).addScaledVector(out, Math.sin(q)), w = R * (g.toes > 4 ? .19 : .23); egg(at(cx + fwd.x * R * .06 + d.x * R * 1.0, R * .34, cz + fwd.z * R * .06 + d.z * R * 1.0), w, R * .3, w, .1, {...toe, horn: true}) }
     } else {
       const n = g.toes, wide = sprawl ? .62 : n === 2 ? .3 : .42, thin = g.sole * (n > 3 ? .8 : .95)
       cone(off(ball, 0, g.sole * .25, 0), at(ball.x + fwd.x * long * .3, g.sole * .82, ball.z + fwd.z * long * .3), B * .92, B * .82, .7, toe)

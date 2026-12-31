@@ -70,7 +70,7 @@ print('detail range', np.percentile(ratio, [.01, 1, 50, 99, 99.99]))
 R = .07
 pic = np.clip((ratio - 1) / (2 * R) + .5, 0, 1)
 pic = np.clip(pic * 255, 0, 255).round().astype(np.uint8)
-Image.fromarray(pic).save(out / 'sky_detail.webp', quality=90, method=4)
+Image.fromarray(pic).save(out / 'sky_detail.webp', quality=80, method=4)
 low.astype(np.float16).tofile(out / 'sky_base.bin')
 json.dump({
     'asset': 'qwantani_late_afternoon_puresky', 'source': [W, H], 'rows': rows, 'base': [W // 8, rows // 8], 'detail': R,

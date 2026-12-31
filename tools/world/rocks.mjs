@@ -100,5 +100,5 @@ for (const [layer, scan] of scans.entries()) {
 }
 const raw = { raw: { width: S, height: S * scans.length, channels: 3 } };
 const c = await sharp(colour, raw).webp({ quality: 80, effort: 5, smartSubsample: true }).toFile(`${out}rocks_colour.webp`);
-const r = await sharp(relief, raw).avif({ quality: 62, effort: 4, chromaSubsampling: '4:4:4' }).toFile(`${out}rocks_relief.avif`);
+const r = await sharp(relief, raw).avif({ quality: 55, effort: 2, chromaSubsampling: '4:4:4' }).toFile(`${out}rocks_relief.avif`);
 console.log('bin', bytes, 'colour', c.size, 'relief', r.size);

@@ -141,7 +141,7 @@ for px, pz in zip(*scatter(x, z, w ** 1.5, 26, free * (np.hypot(x, z) > 9))):
 for px, pz in zip(*scatter(x, z, w ** 1.3, 230, free)):
     tall = .2 + .32 * rng.random() ** 1.6
     family.append((px, pz, put('block', px, pz, tall, rng.uniform(.2, .45)), tall))
-for px, pz in zip(*scatter(x, z, w, 1100, (1 - .93 * mask) * inside)):
+for px, pz in zip(*scatter(x, z, w, 1100, (1 - smooth(.04, .5, mask)) * inside)):
     put('stone', px, pz, .07 + .15 * rng.random() ** 2, rng.uniform(.18, .45))
 for px, pz in zip(*scatter(x, z, w, 3000, (1 - .55 * mask) * inside)):
     put('pebble', px, pz, .03 + .05 * rng.random() ** 2, rng.uniform(.15, .45))
@@ -169,9 +169,63 @@ placed = np.array(placed)
 log('rocks', near, 'near,', len(placed), 'in all')
 
 
+# ---------- sand that has drifted against the rocks ----------
+WIND = np.array([.871, -.491])
+
+
+@njit(cache=True)
+def drift(add, cell, x, z, r, tall, wx, wz):
+    n = add.shape[0]
+    R = r * 5.5
+    i0 = max(int((x - R) / cell) + n // 2, 0); i1 = min(int((x + R) / cell) + n // 2 + 1, n - 1)
+    j0 = max(int((z - R) / cell) + n // 2, 0); j1 = min(int((z + R) / cell) + n // 2 + 1, n - 1)
+    for j in range(j0, j1 + 1):
+        for i in range(i0, i1 + 1):
+            dx = (i - n // 2) * cell - x; dz = (j - n // 2) * cell - z
+            d = math.hypot(dx, dz) / r
+            a = (dx * wx + dz * wz) / r; p = (-dx * wz + dz * wx) / r
+            v = .17 * tall * math.exp(-(max(d - .75, 0.) / .42) ** 2) * (1 + .35 * a / max(d, .3))
+            if a > 0:
+                w = .75 + .12 * a
+                v = max(v, .30 * tall * math.exp(-(p / w) ** 2) * math.exp(-(a / 2.3) ** 1.5))
+            elif d < 2.2:
+                v -= .05 * tall * math.exp(-((d - 1.35) / .3) ** 2) * min(-a, 1.)
+            if abs(v) > abs(add[j, i]): add[j, i] = v
+
+
+for name, lo, hi in (('A', 0, near), ('B', near, len(placed))):
+    n, cell = GRIDS[name]
+    add = np.zeros((n, n), np.float32)
+    for row in placed[lo:hi]:
+        size = shapes[int(row[8])][2]; s = row[7]
+        r = (size[0] + size[2]) * s / 4; tall = row[1] + size[1] * s - gh(row[0], row[2])
+        if r > cell * 1.2: drift(add, cell, row[0], row[2], r, min(tall, .9), WIND[0], WIND[1])
+    x, z = land.coords(name)
+    m = np.maximum(np.abs(x), np.abs(z))
+    keep = (1 - smooth(61, 62.8, m)) * (1 - .8 * H['mask']) if name == 'A' else smooth(64.5, 67, m) * (1 - smooth(225, 240, m))
+    H[name] = (H[name] + np.clip(add, -.06, .22) * keep).astype(np.float32)
+
+
+# Where the finest grid ends it has to lie exactly on the next one.
+@njit(cache=True, parallel=True)
+def seam(A, B):
+    n = A.shape[0]
+    for j in prange(n):
+        z = (j - n // 2) * .0625
+        for i in range(n):
+            x = (i - n // 2) * .0625
+            e = min(max((max(abs(x), abs(z)) - 60.5) / 2.4, 0.), 1.)
+            if e > 0:
+                e = e * e * (3 - 2 * e)
+                A[j, i] = A[j, i] * (1 - e) + bilinear(B, .5, x, z) * e
+
+
+seam(H['A'], H['B'])
+
+
 # ---------- what a foot stands on ----------
-FINE = 1 / 32
-NF = 4096
+FINE = 1 / 64
+NF = 8192
 
 
 @njit(cache=True)
@@ -223,7 +277,7 @@ for k in 'ABCD':
     grids[k] = (q(H[k], lo, step), lo, step)
     H[k] = (grids[k][0] * step + lo).astype(np.float32)        # from here on, what the page will see
 delta = above(top, H['A'], FINE, NF)
-delta[:4] = 0; delta[-4:] = 0; delta[:, :4] = 0; delta[:, -4:] = 0
+delta[:8] = 0; delta[-8:] = 0; delta[:, :8] = 0; delta[:, -8:] = 0
 log('top, share under rock', float((delta > 0).mean()))
 
 
@@ -289,7 +343,7 @@ for k in 'ABCD':
     info['grids'].append({'name': k, 'n': GRIDS[k][0], 'cell': GRIDS[k][1], 'min': lo, 'step': step, 'at': len(blob), 'bytes': len(b)})
     blob += b
 # Rocks: only the half metre blocks that hold one, 16 x 16 samples each.
-BL = 16
+BL = 32
 nb = NF // BL
 dq = np.round(delta / .001).astype(np.int32)
 used = dq.reshape(nb, BL, nb, BL).max((1, 3)) > 0
@@ -364,7 +418,7 @@ def bake(n, cell, S, T, A, B, C, D, first, reach, scale, own):
 
 
 T = H['A'].copy()
-c = delta[::2, ::2]
+c = delta[::4, ::4]
 T += np.maximum(c, 0)
 light = {}
 for k, first, reach, scale in (('A', .07, 900., 1.62), ('B', .5, 2600., 1.75), ('C', 2., 5200., 1.75), ('D', 8., 6000., 1.7)):
@@ -380,7 +434,7 @@ Image.fromarray(np.vstack([gray(light['A'][0]), gray(light['A'][1])])).save(out 
 Image.fromarray(np.vstack([gray(light[k][c]) for k in 'BCD' for c in (0, 1)])).save(out / 'light_far.webp', quality=86, method=5)
 
 
-# ---------- what lies on the ground: red sand that has gathered, green bare rock, blue pale crust ----------
+# ---------- what lies on the ground: red sand that has gathered, green bare rock, blue pale crust (near) or hard blades (far) ----------
 def cover(k):
     n, cell = GRIDS[k]
     h = H[k]
@@ -398,13 +452,17 @@ def cover(k):
                       smooth(.05, .22, ridge + .04 * patch) * .9)
     u, w = land.across(x, z)
     crust = smooth(.12, .5, fbm(x, z, 75, 3, .5, 302)) * smooth(-.1, .25, hollow * 3 + .3 * fbm(x, z, 9, 3, .5, 303)) * (1 - smooth(.12, .3, slope)) * (1 - smooth(200, 480, np.abs(w)))
+    if k in 'CD':
+        crust = H['blade'] if k == 'C' else land.blades(x, z)[1]
+        bare = np.maximum(bare, crust)
     if k == 'A':
+        bare = np.maximum(bare * .8, H['block'][::2, ::2])
         sand = np.maximum(sand, .6 * H['mask'][::2, ::2] * smooth(-.3, .4, patch))
     return np.stack([gray(gaussian_filter(v, .7)) for v in (sand, bare, crust)], -1)
 
 
 covers = [cover(k) for k in 'ABCD']
-Image.fromarray(np.vstack(covers)).save(out / 'cover.webp', quality=84, method=5)
+Image.fromarray(np.vstack(covers)).save(out / 'cover.webp', quality=80, method=5)
 
 
 # ---------- the placed rocks, with the light each one stands in ----------

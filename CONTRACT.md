@@ -29,13 +29,15 @@ ground.starts                            // [{x, z, heading}] open places with r
 ground.path(k)                           // {x, z}: a closed loop of rough but passable ground, k in 0..1
 
 // src/world/index.js
-export async function createWorld({renderer, scene, camera, onProgress})
+export async function createWorld({renderer, scene, camera, onProgress, quality}) // quality: 0 phone, 1 normal, 2 film
 world.ground
 world.sun                                // {direction (towards the sun), color, intensity, light}
 world.light                              // uniforms the skin reads, see below
 world.update(dt, camera, focus, radius)  // focus Vector3 and radius: where the live shadow must be sharp
 world.step({x, y, z, normal, heading, radius, force})
     // A foot lands. radius in metres (0.02 to 0.8), force 0..1. Makes dust and leaves a print.
+    // Optional, for the shape of the print: toes (count), toe (their length in metres), side (1 left, -1 right).
+world.clear()                            // wipes all prints and dust, for the next animal on the same ground
 world.dispose()
 ```
 
