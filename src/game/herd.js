@@ -1,0 +1,147 @@
+// How animals live together: they feed, wander, look at who comes, run from what frightens them, and know the storm first.
+import {seeded, clamp, lerp} from '../animal/random.js'
+import {clear, towards} from '../animal/pilot.js'
+const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), TAU = Math.PI * 2
+
+export class Herd {
+  // `kind`: an entry of valley().species. `at`: where it lives now.
+  constructor(kind, ground, at, seed) {
+    this.kind = kind; this.ground = ground; this.r = seeded(seed ^ 0x51f1); this.members = []; this.x = at.x; this.z = at.z; this.stay = this.r.range(14, 30); this.k = 0
+    if (ground.path) { let best = 1e9; const p = {x: 0, z: 0}; for (let i = 0; i < 256; i++) { ground.path(i / 256, p); const d = Math.hypot(p.x - at.x, p.z - at.z); if (d < best) { best = d; this.k = i / 256 } } }
+    this.way = this.r.chance(.5) ? 1 : -1; this.p = {x: at.x, z: at.z}
+  }
+  add(creature, young = false) { const m = new Mind(creature, this, this.r.int(1, 1e9), this.members.length, young); this.members.push(m); return m }
+  get size() { return this.members[0]?.a.size ?? 2 }
+  // Now and then the whole herd goes to another place.
+  update(dt) {
+    this.stay -= dt
+    if (this.kind.file) { // these are always on their way
+      this.k += this.way * dt * .0021; this.ground.path(this.k, this.p); this.x = this.p.x; this.z = this.p.z
+    } else if (this.stay < 0) {
+      this.stay = this.r.range(24, 50)
+      for (let i = 0; i < 12; i++) { this.k += this.way * this.r.range(.03, .09); this.ground.path(this.k, this.p); if (Math.hypot(this.p.x, this.p.z) < this.ground.half - 14) break }
+      this.x = this.p.x + this.r.range(-5, 5); this.z = this.p.z + this.r.range(-5, 5)
+    }
+  }
+}
+
+// A visitor, as the animals notice one: {x, y, z, vx, vz, speed, crouch, hidden}
+export class Mind {
+  constructor(a, herd, seed, place, young) {
+    this.a = a; this.w = a.walker; this.herd = herd; this.r = seeded(seed); this.place = place; this.young = young
+    this.do = 'feed'; this.left = this.r.range(1, 6); this.fear = 0; this.knows = 0; this.spot = {x: this.w.x, z: this.w.z}; this.gaze = {x: 0, y: 0, z: 0}; this.anger = 0; this.call = 0; this.heads = 0; this.tired = 0
+    const t = place * 2.4 + this.r.range(0, 1); this.angle = t; this.own = this.r.range(.85, 1.1); this.late = this.r.range(.1, .9)
+  }
+  get kind() { return this.herd.kind }
+  // Makes itself heard: 'talk', 'alarm', 'warn'
+  speak(what) { if (this.call > 0) return; this.said = what; this.call = what === 'alarm' ? .9 : what === 'warn' ? 1.2 : .7; this.long = this.call; this.onCall?.(this, what) }
+
+  near(o) { return Math.hypot(o.x - this.w.x, o.z - this.w.z) - this.a.size * .55 }
+  // How much a visitor troubles it, 0..1 and above.
+  notice(you, dt) {
+    if (!you || you.hidden) { this.knows = Math.max(0, this.knows - dt * .4); this.fear = Math.max(0, this.fear - dt * .15); return 1e3 }
+    const k = this.kind, d = this.near(you), low = you.crouch, still = you.speed < .4
+    const mind = still ? lerp(k.slow * .75, k.calm, low) : you.speed > 3.6 ? k.fast : lerp(k.slow, k.calm * 1.5, low), wide = this.young ? 1.4 : 1
+    // Straight at it is worse than past it.
+    const to = you.speed > .3 ? ((this.w.x - you.x) * you.vx + (this.w.z - you.z) * you.vz) / Math.max(.1, Math.hypot(this.w.x - you.x, this.w.z - you.z) * you.speed) : 0
+    const worry = mind ? clamp((mind * wide * (1 + .25 * to) - d) / Math.max(1.5, mind * .35), 0, 1.6) : 0
+    this.knows = clamp(this.knows + (d < Math.max(12, k.fast * 1.3, this.a.size * 2) ? dt * (low ? .5 : 1.4) : -dt * .35), 0, 1)
+    this.fear = clamp(this.fear + (worry > this.fear ? (worry - this.fear) * dt * 2.6 : -dt * .12), 0, 1.6)
+    return d
+  }
+
+  // `sky`: {alarm 0..1, x, z}: the way the storm comes from, null in calm air
+  update(dt, you, sky, others) {
+    const {w, a, kind, herd, r} = this, p = a.plan, d = this.notice(you, dt), want = w.want; this.left -= dt; this.tired = Math.max(0, this.tired - dt)
+    let speed = 0, tx = this.spot.x, tz = this.spot.z, gaze = null, low = 0, hurry = 0
+    if (this.call > 0) { this.call -= dt; want.call = Math.sin(clamp(1 - this.call / this.long, 0, 1) * Math.PI) } else want.call = 0
+
+    if (sky?.stay) { this.do = 'stay'; low = .55; this.left = 1 } // heads down until it is over
+    else if (sky) {
+      // First one head comes up, then all of them. They look to where the storm is, and then they go, away from it.
+      this.heads += dt; const lift = this.late * 1.6, go = lift + 2.6 + this.late * 1.5
+      if (this.do !== 'storm') { this.do = 'storm'; this.heads = 0; if (this.place === 0) this.speak('alarm') }
+      if (this.heads > lift) { gaze = this.gaze; gaze.x = w.x + sky.x * 200; gaze.y = a.focus.y + 24; gaze.z = w.z + sky.z * 200 }
+      if (this.heads > go) {
+        gaze = null; const side = Math.sin(this.angle * 7) * 10, away = 60; tx = w.x - sky.x * away + sky.z * side; tz = w.z - sky.z * away - sky.x * side
+        // Nobody is run over: they part around whoever stands there.
+        if (you && !you.hidden) { const dx = you.x - w.x, dz = you.z - w.z, s = Math.sin(w.yaw), c = Math.cos(w.yaw), ahead = dx * s + dz * c, left = dx * c - dz * s; if (ahead > -1 && ahead < 14 && Math.abs(left) < 3.4 + p.width) { const way = left > 0 ? -1 : 1, k = 60 * (1 - Math.abs(left) / (3.4 + p.width)) * (1 - ahead / 20); tx += c * way * k; tz -= s * way * k } }
+        w.free = true; speed = p.giant ? p.trot : lerp(p.trot, p.top, clamp((this.heads - go) / 1.5, 0, 1)) * this.own * (this.young ? 1 : .9); hurry = 1
+        if (this.heads > go + 2 && r.chance(dt * .12)) this.speak('alarm')
+      }
+    } else if (kind.bold && this.anger > 0) this.charge(dt, you, d, want)
+    else if (this.fear > .55 && !p.giant) {
+      if (kind.bold && this.tired <= 0 && this.place === 0) { this.anger = 1; this.do = 'warn'; this.left = 2.2; this.speak('warn') } else {
+        // Away, a little towards the others, and it stays gone for a while.
+        if (this.do !== 'flee') { this.do = 'flee'; this.speak('alarm'); for (const m of herd.members) if (m !== this && m.fear < .9) m.fear = Math.max(m.fear, m.fear + .35) }
+        this.left = 2.5; const l = Math.max(.5, Math.hypot(w.x - you.x, w.z - you.z)); tx = w.x + (w.x - you.x) / l * 18 + (herd.x - w.x) * .12; tz = w.z + (w.z - you.z) / l * 18 + (herd.z - w.z) * .12
+        speed = lerp(p.trot, p.top, clamp(this.fear - .4, 0, 1)) * (you.speed > 3 || this.fear > .9 ? 1 : .75); hurry = 1; this.spot.x = tx; this.spot.z = tz
+      }
+    } else {
+      if (this.do === 'flee' || this.do === 'storm' || this.do === 'stay') { this.do = 'look'; this.left = r.range(1.5, 3.5) }
+      // Somebody is about: the head comes up and follows. Not for long if nothing happens.
+      if (you && this.knows > .5 && d < Math.max(14, kind.slow * 1.8) && this.do !== 'come' && (this.fear > .12 || Math.sin(w.time * .37 + this.angle * 5) > .1)) { gaze = this.gaze; gaze.x = you.x; gaze.y = you.y; gaze.z = you.z }
+      if (kind.curious && you && !you.hidden && d < 26 && d > 2.6 && you.speed < 1.2 && this.tired <= 0 && (this.place < 2 || d > 9)) {
+        // Comes closer step by step, stops, looks, comes on.
+        if (this.do !== 'come') { this.do = 'come'; this.left = r.range(1.2, 2.6); this.go = true; if (this.place === 0) this.speak('talk') }
+        if (this.left < 0) { this.go = !this.go; this.left = this.go ? r.range(1.6, 3) : r.range(.8, 2) }
+        gaze = this.gaze; gaze.x = you.x; gaze.y = you.y; gaze.z = you.z; const e = this.angle * 1.7, reach = 2.2 + this.place * 1.5 + a.size * .5; tx = you.x + Math.sin(e) * reach * .6; tz = you.z + Math.cos(e) * reach * .6
+        speed = this.go && d > reach ? p.walk * 1.1 : 0; this.tired = 0
+      } else {
+        if (this.do === 'come') { this.do = 'look'; this.left = 2; this.tired = r.range(4, 9) }
+        const far = Math.hypot(this.spot.x - w.x, this.spot.z - w.z), home = Math.hypot(herd.x - w.x, herd.z - w.z), room = 3 + herd.members.length * 1.1 * herd.size * .5
+        if (kind.file) { // one behind the other
+          this.do = 'move'
+          const lead = herd.members[this.place - 1]
+          if (lead) { const b = lead.w, back = a.size * 1.1 + lead.a.size * .8; tx = b.x - Math.sin(b.yaw) * back; tz = b.z - Math.cos(b.yaw) * back; const gap = Math.hypot(tx - w.x, tz - w.z); speed = clamp(b.v + (gap - .6) * .5, 0, p.trot); if (gap < .5) { tx = b.x; tz = b.z } } else { tx = herd.x; tz = herd.z; speed = clamp((home - 2) * .5, 0, p.walk * 1.15) }
+        } else if (home > room * 1.8 && this.do !== 'move') { this.do = 'move'; this.pickSpot(room); this.left = 30; if (r.chance(.35)) this.speak('talk') } else if (this.left < 0 || this.do === 'move' && far < 1.2) {
+          const o = r.next(); this.do = o < (kind.lazy ? .85 : .55) ? 'feed' : o < .72 ? 'look' : 'step'
+          this.left = this.do === 'feed' ? r.range(5, 13) : this.do === 'look' ? r.range(1.5, 4) : 12; if (this.do === 'step') this.pickSpot(room); if (r.chance(.1)) this.speak('talk')
+        }
+        if (this.do === 'feed') low = kind.lazy || p.giant ? 0 : gaze && this.fear > .1 ? 0 : 1; if (gaze && this.fear > .1) low = 0
+        if (this.do === 'move') speed = home > room * 3 ? p.trot : p.walk * 1.2; else if (this.do === 'step') speed = far > 1 ? p.walk * .8 : 0
+        if (this.young && herd.members[0] !== this) { // the calf keeps to its mother, on the side away from you
+          const m = herd.members[0].w, side = you ? Math.sign((you.x - m.x) * Math.cos(m.yaw) - (you.z - m.z) * Math.sin(m.yaw)) || 1 : 1, off = herd.members[0].a.plan.width * .5 + p.width + .5
+          tx = m.x - Math.cos(m.yaw) * side * off - Math.sin(m.yaw) * .3; tz = m.z + Math.sin(m.yaw) * side * off - Math.cos(m.yaw) * .3; const gap = Math.hypot(tx - w.x, tz - w.z); this.trail = gap > (this.trail ? .5 : 1.6); speed = this.trail ? clamp(m.v + gap * .8, p.walk * .6, p.top) : 0; low = speed ? 0 : low
+        }
+      }
+    }
+    if (p.giant && !sky) { // always under way, slowly
+      const ahead = 14; for (let i = 0; i < 40; i++) { herd.ground.path(herd.k, herd.p); if (Math.hypot(herd.p.x - w.x, herd.p.z - w.z) > ahead) break; herd.k += herd.way * .002 }
+      tx = herd.p.x; tz = herd.p.z; speed = Math.sin(w.time * .09 + 1) > -.7 ? p.walk * .8 : 0; low = 0
+    }
+    if (this.do !== 'charge' && this.do !== 'warn' || !this.anger) {
+      const off = wrap(Math.atan2(tx - w.x, tz - w.z) - w.yaw), turn = speed ? clamp(off * 1.7, -1, 1) : 0
+      want.speed = speed * (hurry ? 1 : Math.abs(off) > 1.2 ? .6 : 1); want.turn = speed ? clear(w, herd.ground, turn) : 0; want.gaze = gaze; want.low = low
+    }
+    this.apart(others)
+  }
+
+  pickSpot(room) { const {r, herd} = this, a = r.range(0, TAU), l = Math.sqrt(r.next()) * room; this.spot.x = herd.x + Math.sin(a) * l; this.spot.z = herd.z + Math.cos(a) * l }
+
+  // Bold ones: turn to face you, head down, a call. Who stays is run at. It pulls up if you give way.
+  charge(dt, you, d, want) {
+    const {w, a} = this, p = a.plan, to = towards(w, you.x, you.z); want.gaze = this.gaze; this.gaze.x = you.x; this.gaze.y = you.y; this.gaze.z = you.z
+    if (this.do === 'warn') {
+      want.speed = Math.abs(to) > .5 ? p.walk * .5 : 0; want.turn = to; want.low = .35
+      if (d > this.kind.slow * 1.5) { this.anger = 0; this.do = 'look'; this.left = 3; this.fear = .2; this.tired = 6 } else if (this.left < 0) { this.do = 'charge'; this.left = 5; this.speak('warn'); this.hit = false }
+      return
+    }
+    want.low = .2; want.speed = p.top * .85; want.turn = clear(w, this.herd.ground, to)
+    if (d < a.size * .25 + .5 && !this.hit) { this.hit = true; this.onHit?.(this); this.left = Math.min(this.left, .4) }
+    if (this.left < 0 || d > 24) { this.anger = 0; this.do = 'look'; this.left = 3; this.fear = .1; this.tired = 9 }
+  }
+
+  // Animals keep out of each other's way.
+  apart(others) {
+    const {w, a} = this, s = Math.sin(w.yaw), c = Math.cos(w.yaw)
+    for (const m of others) {
+      const o = m.a; if (o === a) continue
+      const dx = o.focus.x - a.focus.x, dz = o.focus.z - a.focus.z, d = Math.hypot(dx, dz), room = (a.size + o.size) * (m.herd === this.herd ? .5 : .75) + .6
+      if (d > room + w.v * 1.5) continue
+      const ahead = dx * s + dz * c, left = dx * c - dz * s; if (ahead < -room * .2) continue
+      const near = clamp(1.6 - d / room, 0, 1), side = Math.abs(left) < .2 ? (this.place % 2 ? 1 : -1) : -Math.sign(left)
+      w.want.turn = clamp(w.want.turn + side * near * 1.5, -1, 1); if (o.size > a.size * .6 || near < .5) w.want.speed *= 1 - near * (m.herd === this.herd ? .3 : .45)
+    }
+  }
+}

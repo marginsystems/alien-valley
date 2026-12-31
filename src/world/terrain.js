@@ -6,6 +6,7 @@ import { HAZE, HEIGHT, LAND, NOISE, SKY } from './glsl.js';
 import { layers, pixels, surface } from './load.js';
 import { PRINTS } from './prints.js';
 import { CONTACT } from './contact.js';
+import { UNDER } from './weather.js';
 
 const LEVELS = 10;
 const PATCH = 2;                                    // metres along the smallest patch
@@ -160,7 +161,7 @@ export function createTerrain(ground, uniforms, look) {
         vec3 transformed = vec3(at.x, landHeight(at), at.y);
         vWorld = transformed;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${NOISE}${SKY}${HAZE}${LAND}${SOIL}${PRINTS}${CONTACT}\nfloat landSun; float landOpen;`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${NOISE}${SKY}${HAZE}${LAND}${SOIL}${PRINTS}${CONTACT}${UNDER}\nfloat landSun; float landOpen;`)
       .replace('#include <map_fragment>', /* glsl */`
         vec2 p = vWorld.xz, px = dFdx(p), py = dFdy(p);
         float wide = max(length(px), length(py));
@@ -251,8 +252,9 @@ export function createTerrain(ground, uniforms, look) {
         landSun *= mix(1., smoothstep(-.05, .16, dot(n, uSunDirection)), .35);
         diffuseColor.rgb = soil.colour;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= landSun;'))
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color = sunUnder( vWorld.xz, directLight.color ) * landSun;'))
       .replace('#include <aomap_fragment>', /* glsl */`
+        landOpen *= skyUnder(vWorld.xz);
         reflectedLight.indirectDiffuse *= landOpen;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - land.open) * .8 * under;
         reflectedLight.indirectSpecular *= landOpen * landOpen * .6;`)

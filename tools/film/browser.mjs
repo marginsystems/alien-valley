@@ -11,7 +11,7 @@ export async function open(query = '?film', {width = 960, height = 540, root = '
   const browser = await chromium.launch({headless: !nvidia, channel: nvidia ? 'chrome' : undefined, args: ['--mute-audio', '--disable-dev-shm-usage', ...(box && !nvidia ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : [])]})
   const page = await browser.newPage({viewport: {width, height}}); const errors = []
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') { errors.push(m.text()); console.log('page:', m.text().slice(0, 600)) } }); page.on('pageerror', e => { errors.push(String(e)); console.log('page error:', String(e).slice(0, 600)) })
-  await page.goto(`http://localhost:${server.address().port}/${query}`); await page.waitForFunction('window.ready', null, {timeout: 240000})
+  await page.goto(`http://localhost:${server.address().port}/${query.startsWith("?film") ? "lab.html" : ""}${query}`); await page.waitForFunction('window.ready', null, {timeout: 240000})
   return {page, browser, errors, async close() { await browser.close(); server.close() }}
 }
 export async function snap(page, path, quality = 88) { const {writeFile} = await import('node:fs/promises'); const b = await page.evaluate(q => film.renderer.domElement.toDataURL('image/jpeg', q / 100), quality); await writeFile(path, Buffer.from(b.split(',')[1], 'base64')) }

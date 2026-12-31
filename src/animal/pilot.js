@@ -5,7 +5,7 @@ const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 // Which way round a boulder or a ledge. Small stones are for the feet, big ones for the head. What is close ahead also slows it.
 export function clear(w, ground, turn) {
   w.near = 0
-  if (ground.half) { // the edge of the valley floor
+  if (ground.half && !w.free) { // the edge of the valley floor, unless it is on its way out
     const out = Math.max(Math.abs(w.x), Math.abs(w.z)) - (ground.half - 5 - w.z1), away = Math.sin(w.yaw) * w.x + Math.cos(w.yaw) * w.z
     if (out > 0 && away > 0) turn = clamp(towards(w, 0, 0) * 1.5, -1, 1)
   }

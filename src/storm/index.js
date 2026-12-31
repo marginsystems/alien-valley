@@ -1,0 +1,136 @@
+// The dust storm. The interface is in GAME.md, how to use and look at it in README.md next to this file.
+import * as THREE from 'three';
+import { createAir } from './air.js';
+import { CLEARING, LASTING, REDDEN, boltAt, boltsOf, clamp, closed, columns, depth, flicker, glow, lullAt, plan, reachOf, smooth, stateAt, thickAt, windAt } from './front.js';
+import { createGrains } from './grains.js';
+import { createSound } from './sound.js';
+
+const GRAINS = [700, 2400, 4000];
+
+export async function createStorm({ renderer, scene, camera, world, quality = 1 }) {
+  quality = clamp(Math.round(quality), 0, 2);
+  const { weather, light } = world, toSun = light.sunDirection.value, full = weather.full;
+  const air = createAir({ renderer, scene, world, quality }), grains = createGrains({ light, count: GRAINS[quality], room: { uRoom: air.uniforms.uRoom, uRoomSize: air.uniforms.uRoomSize } });
+  scene.add(grains.mesh); air.helpers.push(grains.mesh);
+
+  let now = null, time = 0, age = 0, state = null, steps = 0, eta = Infinity, shelter = 0, filled = false, sounds = null, thick = 0, lull = 0, eased = 0, easing = 0, run = 0, ahead = [], struck = 0;
+  const flashes = [], spot = new THREE.Vector3();
+  const wind = new THREE.Vector3(), blow = new THREE.Vector3(), gone = new THREE.Vector3(), eye = new THREE.Vector3();
+  const sun = new THREE.Color(1, 1, 1), shine = new THREE.Color(0, 0, 0), haze = new THREE.Color(1, 1, 1), warm = new THREE.Color(), lit = new THREE.Color(), pair = [0, 0], up = [0, 0];
+  // All light that comes down on the valley: what the dust has to hand on.
+  const falling = ['r', 'g', 'b'].map((c, i) => (full.sun[c] / Math.PI * toSun.y + full.sky[c]) * [1, .76, .48][i]);
+  air.uniforms.uGlow.value.setRGB(...falling);
+  const COLOURS = ['r', 'g', 'b'];
+
+  function calm(at) {
+    windAt(null, null, age, 0, wind); blow.copy(wind); wind.multiplyScalar(1 - .97 * shelter);
+    eta = Infinity; thick = 0;
+  }
+
+  const storm = {
+    get phase() { return now ? state.phase : 'calm'; },
+    get eta() { return eta; },
+    get shelter() { return shelter; }, set shelter(v) { shelter = clamp(+v || 0); },
+    get time() { return time; }, get end() { return now ? now.end : 0; },
+    wind, air,
+    // Where the pod stands, {x, z, heading, width = 3.5, depth = 3.5}: inside it no sand flies while `shelter` is on, right
+    // behind its window it does. Without it the storm begins 3.4 m from the sheltered eye.
+    room: null,
+    // 0 in a gust (one sees 6 m), 1 in a lull (20 m and more). ease(seconds): asks for a lull, open within 1.5 s, held that long.
+    get lull() { return now ? lull : 1; },
+    ease(seconds = 4) { easing = Math.max(easing, seconds + 1.5); },
+    // Lightning in the dust near a place; its thunder comes as late as it is far. Strength 1 lights what is within 80 m or so.
+    flash(strength = 1, x = eye.x, z = eye.z, y) {
+      if (!now) return;
+      const at = { x, y: 0, z, strength, t: 0, n: now.seed + ++struck, reach: 0 };
+      at.reach = reachOf(Math.hypot(x - eye.x, z - eye.z)); at.y = y ?? air.low(x, z) + (at.reach < 40 ? 13 : 60);
+      flashes.push(at); if (flashes.length > 4) flashes.shift();
+      sounds?.thunder(strength, Math.hypot(x - eye.x, at.y - eye.y, z - eye.z), at.n);
+    },
+
+    start(wish = {}) {
+      if (now) storm.clear();
+      now = plan(wish); ahead = boltsOf(now); flashes.length = struck = 0; eased = easing = run = 0; time = 0; steps = 0; filled = false; gone.set(0, 0, 0);
+      state = stateAt(now, 0); up[0] = toSun.x * now.x + toSun.z * now.z; up[1] = toSun.y;
+      eta = now.warn;
+    },
+
+    at(x, z) { return now ? thickAt(state, x * now.x + z * now.z - state.front) : 0; },
+
+    update(dt, at) {
+      age += dt;
+      if (at) eye.copy(at); else eye.setFromMatrixPosition(camera.matrixWorld);
+      if (!now) { calm(); sounds?.update(storm, blow, 0); return; }
+      time += dt; steps++;
+      state = stateAt(now, time);
+      if (state.phase === 'calm') { storm.clear(); calm(); sounds?.update(storm, blow, 0); return; }
+      const s = eye.x * now.x + eye.z * now.z - state.front, h = Math.max(0, eye.y - air.low(eye.x, eye.z));
+      eta = s >= 0 ? 0 : -s / now.speed; thick = thickAt(state, s);
+      windAt(now, state, age, s, blow, time); wind.copy(blow).multiplyScalar(1 - .97 * shelter);
+      gone.addScaledVector(blow, dt * .62); run += dt * Math.hypot(blow.x, blow.z) * .9;
+
+      // A lull lets one see further and is lighter, a gust closes everything.
+      easing = Math.max(0, easing - dt); eased += (easing > 0 ? 1 : -1) * dt / 1.5; eased = clamp(eased);
+      const deepIn = smooth(20, 140, s) * smooth(.5, .95, state.left), wish = smooth(0, 1, eased);
+      lull = Math.max(lullAt(time), wish); const bright = 1 + deepIn * (1.05 + .85 * lull - 1);
+
+      // Lightning: what the plan brings, and what the game asked for.
+      while (ahead.length && ahead[0].t <= time) {
+        const b = ahead.shift(), a = b.here ? eye.x * now.x + eye.z * now.z + b.ahead : state.front + b.ahead, c = (b.here ? eye.x * now.z - eye.z * now.x : 0) + b.across;
+        const x = a * now.x + c * now.z, z = a * now.z - c * now.x; storm.flash(b.strength, x, z, air.low(x, z) + b.up);
+      }
+      let flash = 0, bolt = 0;
+      air.uniforms.uBolts.value.forEach((v, i) => {
+        const f = flashes[i]; if (!f) { v.w = 0; return; }
+        f.t += dt; const w = f.strength * flicker(f.t, f.n);
+        v.set(f.x, f.y, f.z, w); flash += w; bolt += w * boltAt(spot.set(f.x, f.y, f.z).distanceTo(eye), f.reach); air.uniforms.uReach.value.setComponent(i, f.reach);
+      });
+      while (flashes.length && flashes[0].t >= LASTING) flashes.shift();
+      air.uniforms.uFlash.value = flash; bolt *= thick;
+
+      // Light at the eye: the sun through the dust, the sky above it, and what the dust itself hands on.
+      columns(state, s, h, up, pair);
+      const a = pair[0] * state.thick, b = pair[1] * state.thick, open = Math.exp(-b * .35);
+      COLOURS.forEach((c, i) => { sun[c] = Math.exp(-a * REDDEN[i]); shine[c] = falling[i] * glow(b, i, depth(a, b)) * bright; haze[c] = Math.max(.02, .25 * open + .75 * sun[c] ** .3 * open); });
+      air.uniforms.uGlow.value.setRGB(...falling).multiplyScalar(bright);
+      shine.add(warm.setRGB(1, .80, .56).multiplyScalar(bolt * .16));
+      const here = lum(open, b, depth(a, b));
+      // Prints fill while sand streams over them, and are wiped once none can be seen.
+      const keep = filled ? 1 : 1 - smooth(now.warn - 1, now.warn + Math.min(9, now.hold * .6 + 3), time);
+      if (!filled && keep <= 0) { filled = true; weather.fill(); }
+      weather.set({
+        sun, open, glow: shine, air: haze, wind: blow, keep, front: { x: now.x, z: now.z, distance: state.front },
+        under(i, out) {
+          columns(state, i * 100 - 1150, 2, up, pair);
+          const p = pair[0] * state.thick, q = pair[1] * state.thick;
+          out.set(p, clamp(lum(Math.exp(-q * .35), q, depth(p, q)) / here, .02, 12));
+        },
+      });
+      const stream = smooth(-640, -120, s) * smooth(0, .5, state.left) * Math.min(1, now.strength);
+      const g = grains.uniforms;
+      g.uGone.value.copy(gone).multiplyScalar(1 / .62); g.uBlow.value.copy(blow); g.uTime.value = time; g.uShelter.value = shelter;
+      const flying = smooth(-230, 30, s) * smooth(0, .75, state.left) * Math.min(1, now.strength);
+      g.uMuch.value = flying;
+      g.uPixel.value = 2 / camera.projectionMatrix.elements[5] / Math.max(1, renderer.domElement.height);
+      g.uLit.value.copy(shine).multiplyScalar(1.25).add(warm.setRGB(full.sky.r * .62, full.sky.g * .40, full.sky.b * .20).multiplyScalar(open));
+      air.set({ plan: now, state, time, sun: up, shelter, room: storm.room, stream, sheets: smooth(-60, 60, s) * smooth(0, .75, state.left) * Math.min(1, now.strength), lit: lit.copy(g.uLit.value).add(warm.setRGB(1, .80, .56).multiplyScalar(bolt * .5)), gone, run, thick: 1 + deepIn * (closed(lull) * (1 - .45 * wish) - 1), steps });
+      sounds?.update(storm, blow, thick);
+    },
+
+    sound(ctx, out) { sounds?.dispose(); sounds = createSound(ctx, out); return sounds; },
+
+    clear() {
+      if (!now) return;
+      if (!filled) weather.fill();
+      now = state = null; flashes.length = 0; air.uniforms.uFlash.value = 0; eta = Infinity; thick = 0; weather.still(); air.rest();
+    },
+    dispose() { storm.clear(); scene.remove(grains.mesh); grains.dispose(); air.dispose(); sounds?.dispose(); },
+  };
+  // How bright the sky over a place is, dust and all, against the open sky.
+  const skyLum = full.sky.g, lum = (open, b, deep) => open + falling[1] * glow(b, 1, deep) / skyLum;
+  windAt(null, null, 0, 0, wind); blow.copy(wind);
+
+  await air.warm(grains.mesh, camera);
+  return storm;
+}
+export { CLEARING };
