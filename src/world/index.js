@@ -12,6 +12,7 @@ import { createLitter } from './litter.js';
 import { contactDefines, createContact } from './contact.js';
 import { createSun } from './sun.js';
 import { createWeather } from './weather.js';
+import { thrift } from '../animal/thrift.js';
 
 export { openGround };
 
@@ -38,6 +39,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   quality = Math.min(2, Math.max(0, Math.round(quality) || 0));
   const look = { ...QUALITY[quality], quality, defines: { QUALITY: quality, ...contactDefines(quality) } }, shadowSize = look.shadow;
   // Nine tenths of the wait are the bytes, the rest is unpacking and handing them to the graphics card.
+  thrift.renderer = renderer;
   begin(assets, share => onProgress(share * .9));
   // Without tone mapping everything towards the sun clips to white. A page that has chosen one keeps it.
   if (renderer.toneMapping === THREE.NoToneMapping) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85; }
@@ -117,13 +119,14 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     },
   });
 
-  let now = 0;
+  let now = 0, soon = 0;
   const eye = new THREE.Vector3(), foot = new THREE.Vector3();
   return Object.defineProperties(world, Object.getOwnPropertyDescriptors({
     update(dt, view = camera, focus, radius = 3) {
       now += dt;
       uniforms.uNow.value = now;
       days.update();
+      if (soon && !weather.calm) { days.prepare(soon).catch(() => {}); soon = 0; }
       if (!focus) { focus = eye.setFromMatrixPosition(view.matrixWorld); focus.y = ground.height(focus.x, focus.z); }
       view.updateMatrixWorld();
       foot.setFromMatrixPosition(view.matrixWorld); foot.y = ground.base(foot.x, foot.z);
@@ -147,7 +150,8 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     // beside the page. day(step) puts it in place and says true; false if it is not here yet, so ask again as long as the dust is
     // thick. In a storm it takes about half a second, a piece per frame, in calm air it is done when the call returns.
     get today() { return days.today; },
-    prepareDay: step => days.prepare(step).then(() => {}),
+    // On a phone an hour is fetched when its storm is here and not before: it takes 60 MB.
+    prepareDay: step => { if (thrift.on) { soon = step; return Promise.resolve(); } return days.prepare(step).then(() => {}); },
     day: step => days.set(step, weather.calm),
 
     // Smooth ground, clean air and the late morning again. While a storm is here only the first two: the hour stays.

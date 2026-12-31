@@ -2,6 +2,7 @@
 // into the next coarser shape before it is swapped, so nothing pops. The light and the look come per pixel from
 // maps, not from the mesh, so they do not change with distance either.
 import * as THREE from 'three';
+import { gone } from '../animal/thrift.js';
 import { HAZE, HEIGHT, LAND, NOISE, SKY } from './glsl.js';
 import { layers, pixels, surface } from './load.js';
 import { PRINTS } from './prints.js';
@@ -15,7 +16,8 @@ const PATCH = 2;                                    // metres along the smallest
 export const LAND_MAPS = ['uHeightNear', 'uHeightFar', 'uLandNear', 'uLandFar', 'uCover', 'uGroundColour', 'uGroundRelief'];
 export async function loadLand(at, ground, { fine: anisotropy, texture }) {
   const [near, far, cover, colour, relief] = await Promise.all(
-    ['light_near.webp', 'light_far.webp', 'cover.webp', 'ground_colour.avif', 'ground_relief.avif'].map(n => pixels(at + n, n.startsWith('ground') ? texture : 0)));
+    [['light_near.webp'], ['light_far.webp'], ['cover.webp', { anisotropy: 4 }], ['ground_colour.avif', { srgb: true, repeat: true, anisotropy }], ['ground_relief.avif', { repeat: true, anisotropy }]]
+      .map(([n, as]) => pixels(at + n, n.startsWith('ground') ? texture : 0).then(p => as ? layers(p, as) : p)));
   const [A, B, C, D] = ground.grids;
 
   // Normal x and z with a little noise so eight bits do not band, then sun, then open sky.
@@ -48,12 +50,12 @@ export async function loadLand(at, ground, { fine: anisotropy, texture }) {
   return {
     sunNear, sunFar,
     uHeightNear: { value: height(new THREE.DataTexture(A.data, A.n, A.n, THREE.RedFormat, THREE.FloatType)) },
-    uHeightFar: { value: height(new THREE.DataArrayTexture(heightFar, B.n, B.n, 3)) },
+    uHeightFar: { value: gone(height(new THREE.DataArrayTexture(heightFar, B.n, B.n, 3))) },
     uLandNear: { value: surface(new THREE.DataTexture(nearMap, A.n, A.n), { anisotropy: Math.min(8, anisotropy) }) },
     uLandFar: { value: surface(new THREE.DataArrayTexture(farMap, B.n, B.n, 3), { anisotropy: Math.min(8, anisotropy) }) },
-    uCover: { value: layers(cover, { anisotropy: 4 }) },
-    uGroundColour: { value: layers(colour, { srgb: true, repeat: true, anisotropy }) },
-    uGroundRelief: { value: layers(relief, { repeat: true, anisotropy }) },
+    uCover: { value: cover },
+    uGroundColour: { value: colour },
+    uGroundRelief: { value: relief },
   };
 }
 
