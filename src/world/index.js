@@ -80,10 +80,12 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   // The shader of the ground takes longest by far, so it is asked for before the pictures of the ground are open.
   for (const k of LAND_MAPS) uniforms[k] = { value: null };
   const terrain = createTerrain(ground, uniforms, look), dome = createDome(sky, uniforms);
-  renderer.compile(terrain.mesh, camera, scene);
   // What stands in this light can be built from here on. The rest of the world is added to the same object below.
   const world = { ground, light, weather, uniforms, sun: { direction: light.sunDirection.value, color: lamp.color, get intensity() { return lamp.intensity; }, light: lamp } };
+  // Draws what stands in the scene so far once, with its shadow and the darkening of the ground.
+  world.touch = focus => { camera.updateMatrixWorld(); sun.fit(camera, focus, focus, 3); contact.draw(renderer, scene, focus, 3, []); renderer.render(scene, camera); };
   onLight(world);
+  renderer.compile(terrain.mesh, camera, scene);
   mark('ground asked for');
   const [{ sunNear, sunFar, ...open }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]), land = {};
   for (const k of LAND_MAPS) { land[k] = uniforms[k]; land[k].value = open[k].value; }

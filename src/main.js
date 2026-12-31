@@ -27,14 +27,22 @@ addEventListener('resize', size); size()
 let number = Math.max(1, +(ask.get('valley') ?? 1) | 0)
 const nursery = new Nursery(), grow = (seed, wish) => nursery.grow(seed, wish), here = valley(number)
 // The first animals grow while the valley loads.
+// On few processors the graphics driver needs them more than the animals do, until the first picture is there.
+const few = (navigator.hardwareConcurrency ?? 4) <= 4; if (few) nursery.limit = 2
 // Through the window one sees the crabs, before the door stand the grazers, the striders are out of view of both.
 const ORDER = ['crab', 'grazer', 'strider'], first = new Map(); for (const k of here.species.filter(k => k.wave === 0).sort((a, b) => ORDER.indexOf(a.form) - ORDER.indexOf(b.form))) for (const young of k.young ? [false, true] : [false]) first.set(k.form + young, grow(k.seed, {form: k.form, ...(young ? {young: .48} : {})}))
 // Whatever does not need the valley itself starts as soon as its light is known, and shaders are asked for as early as possible:
-// the graphics driver makes them beside the page, a few at a time.
+// the graphics driver makes them beside the page, a few at a time. So the small ones somebody waits for come first.
 createStorm.ahead?.({renderer, quality}); createSkin.ahead?.({renderer})
-let skins = null, building = null
-const build = world => Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})]).then(all => { renderer.compile(scene, camera); return all })
-const world = await createWorld({renderer, scene, camera, quality, onLight(part) { mark('light'); skins = dummies(part.light, part.ground); for (const a of skins) renderer.compile(a.group, camera, scene); building = build(part) }, onProgress(p) { bar.style.transform = `scaleX(${p * .8})` }})
+const SKINS = ['hide', 'scales', 'smooth'], worn = SKINS.filter(kind => film || here.species.some(k => k.wave === 0 && k.plan.skin.kind === kind)); let skins = null, building = null
+const soon = part => part.then(p => { renderer.compile(scene, camera); return p }), build = world => Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})].map(soon))
+function lit(part) {
+  mark('light'); skins = worn.map((kind, i) => dummy(kind, part, i)); const a = skins[0], eyes = a.eyes.map(e => [e, e.visible])
+  scene.add(a.group); a.mesh.visible = false; for (const [e] of eyes) e.visible = false; part.touch(a.focus); a.mesh.visible = true; for (const [e, v] of eyes) e.visible = v; scene.remove(a.group)
+  for (const a of skins) renderer.compile(a.group, camera, scene)
+  building = Promise.resolve(part).then(build) // after the ground's shader was asked for
+}
+const world = await createWorld({renderer, scene, camera, quality, onLight: lit, onProgress(p) { bar.style.transform = `scaleX(${p * .8})` }})
 mark('world'); const [storm, pod, tool] = await (building ?? build(world))
 const make = {skin: o => createSkin({light: world.light, renderer, ...o}), grow(seed, wish) { const k = wish.form + !!wish.young, f = first.get(k); if (f) { first.delete(k); return f } return grow(seed, wish) }}
 const hud = new Hud(touch), input = new Input(canvas); let game = null
@@ -65,15 +73,23 @@ function look(a) {
   const {looks, shades} = a.wear, all = !seen.has(a.wear); seen.add(a.wear)
   for (let i = all ? looks.length - 1 : 0; i >= 0; i--) { a.mesh.geometry = looks[i]; a.shade.geometry = shades[Math.min(i, shades.length - 1)]; renderer.render(scene, camera) }
 }
-// One triangle in each kind of skin, so that the shaders of the animals are finished before the animals are. Kept, or
+// One triangle in one kind of skin, so that the shaders of the animals are finished before the animals are. Kept, or
 // their shaders are thrown away.
-function dummies(light, ground) {
-  const body = () => ({position: new Float32Array([0, .5, 0, .3, 1, 0, 0, 1, .3]), normal: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), tone: new Float32Array(12), part: new Float32Array(12), grain: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), bone: new Uint8Array(12), weight: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), index: new Uint32Array([0, 1, 2]), light: [], eyes: [{centre: [0, 0, 0], r: .03, out: [1, 0, 0], up: [0, 1, 0], axis: [0, 0, 1], close: 1}]})
-  return ['hide', 'scales', 'smooth'].map((kind, i) => { const first = here.species[0].plan, plan = {...first, skin: {...first.skin, kind}}, laid = {vertices: 3, data: new Float32Array(12)}; return new Creature({plan, body: body(), laid}, {ground, scene: new T.Group(), place: {x: HOME.x + 6 + i, z: HOME.z + 6, heading: 0}, skin: createSkin({light, renderer, plan, laid})}) })
+function dummy(kind, {light, ground}, i, at = {x: HOME.x + 6 + i, z: HOME.z + 6}) {
+  const body = {position: new Float32Array([0, .5, 0, .3, 1, 0, 0, 1, .3]), normal: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), tone: new Float32Array(12), part: new Float32Array(12), grain: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), bone: new Uint8Array(12), weight: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), index: new Uint32Array([0, 1, 2]), light: [], eyes: [{centre: [0, 0, 0], r: .03, out: [1, 0, 0], up: [0, 1, 0], axis: [0, 0, 1], close: 1}]}
+  const first = here.species[0].plan, plan = {...first, skin: {...first.skin, kind}}, laid = {vertices: 3, data: new Float32Array(12)}
+  return new Creature({plan, body, laid}, {ground, scene: new T.Group(), place: {...at, heading: 0}, skin: createSkin({light, renderer, plan, laid})})
+}
+// Kinds of skin that come with a later herd: made ready while the title is up, and drawn once far behind the mountains.
+async function later() {
+  for (const kind of SKINS) {
+    if (worn.includes(kind)) continue; worn.push(kind); const a = dummy(kind, world, 0, {x: 700, z: 700}); skins.push(a); await renderer.compileAsync(a.group, camera, scene).catch(() => {})
+    scene.add(a.group); for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); scene.remove(a.group)
+  }
 }
 const rehearse = g => aside(async () => {
   if (!rehearse.skins) {
-    rehearse.skins = skins ?? dummies(world.light, world.ground); for (const a of rehearse.skins) scene.add(a.group); await renderer.compileAsync(scene, camera); mark('shaders of all')
+    rehearse.skins = skins ??= worn.map((kind, i) => dummy(kind, world, i)); for (const a of rehearse.skins) scene.add(a.group); await renderer.compileAsync(scene, camera); mark('shaders of all')
     for (const a of rehearse.skins) { look(a); await breath(); scene.remove(a.group) }
   }
   // Every kind of stone, also what lies behind the eye or far away: its pictures travel to the graphics card now.
@@ -138,7 +154,7 @@ const nothing = {x: 0, z: 0, turnX: 0, turnY: 0, hits: []}
 function step(dt, want) { game.advance(dt, want); game.draw(dt) }
 window.game = () => game; window.parts = {T, Bot, plate, Voices, Sound, renderer, scene, camera, world, storm, pod, tool, hud, input, valley, listen}
 if (film) { window.step = step; window.ready = true } else {
-  const g = game; Promise.resolve(g.met).then(() => { g.ready = window.ready = true; mark('button') }); step(1 / 60, nothing); mark('first picture'); $('#veil').classList.add('gone')
+  const g = game; Promise.resolve(g.met).then(() => { g.ready = window.ready = true; mark('button') }); step(1 / 60, nothing); mark('first picture'); $('#veil').classList.add('gone'); nursery.limit = Infinity; nursery.next(); Promise.resolve(g.met).then(later)
   let last = performance.now(), slow = 0, count = 0, late = 0, calm = 0, tries = 0, most = sharp; const least = touch ? .65 : 1
   renderer.setAnimationLoop(t => {
     const raw = (t - last) / 1000; last = t; if (elsewhere.busy) return; const dt = clamp(raw, 0, .05)
