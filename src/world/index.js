@@ -92,7 +92,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   onLight(world);
   renderer.compile(terrain.mesh, camera, scene);
   mark('ground asked for');
-  const [{ sunNear, sunFar, ...open }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look, ground)]), land = {};
+  const [{ sunNear, sunFar, ...open }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look, ground, sun.tight)]), land = {};
   for (const k of LAND_MAPS) { land[k] = uniforms[k]; land[k].value = open[k].value; }
   mark('ground and rocks open');
 
@@ -138,7 +138,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
       foot.setFromMatrixPosition(view.matrixWorld); foot.y = ground.base(foot.x, foot.z);
       const r = sun.fit(view, foot, focus, radius);
       terrain.update(view, focus, radius, exact);
-      rocks.update(renderer, view, focus, r, light.sunDirection.value);
+      rocks.update(renderer, view, focus, r, light.sunDirection.value, sun.windows);
       litter?.update(view, ground, sun.tight);
       shade.follow(foot.x, foot.z);
       contact.draw(renderer, scene, focus, radius, all);

@@ -59,6 +59,7 @@ class Windows extends SunLightShadow {
     super();
     this.mapSize.set(size, size);
     this.push = [0, 0];
+    this.seen = [0, 1].map(() => ({ a: 0, b: 0, half: 0, grain: 0 }));          // where each looks, along `right` and `up`, and how large a dot is
     this.turn(direction);
   }
   turn(direction) {
@@ -69,7 +70,8 @@ class Windows extends SunLightShadow {
   // needed and no sunlit gap opens between a stone and its shadow.
   aim(i, at, r, close = 1) {
     const grain = 2 * r / this.mapSize.x, c = this._cameras[i];
-    const a = Math.round(at.dot(this.right) / grain) * grain, b = Math.round(at.dot(this.up) / grain) * grain;
+    const a = Math.round(at.dot(this.right) / grain) * grain, b = Math.round(at.dot(this.up) / grain) * grain, seen = this.seen[i];
+    seen.a = a; seen.b = b; seen.half = r; seen.grain = grain;
     c.position.copy(this.right).multiplyScalar(a).addScaledVector(this.up, b).addScaledVector(this.way, at.dot(this.way) + BEHIND);
     c.quaternion.copy(this.turned);
     c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = BEHIND + r * 3 + 20;
@@ -95,11 +97,13 @@ export function createSun(size, direction, colour, strength) {
   return {
     lamp,
     tight: windows._cameras[0],
+    windows,
     // focus, radius: what must cast its shadow. foot: the ground under the eye. Returns the half width of the window around the focus.
     fit(view, foot, focus, radius) {
       // Sizes in steps, so the shadow's grain does not crawl while an animal breathes.
       const r = 1.18 ** Math.ceil(Math.log(Math.max(radius, .4) * 1.12) / Math.log(1.18));
-      if (radius < CLOSE * .8) { windows.aim(0, focus, r); windows.aim(1, focus, Math.max(r * 3.5, 8)); } // a film of one animal
+      windows.apart = radius >= CLOSE * .8;
+      if (!windows.apart) { windows.aim(0, focus, r); windows.aim(1, focus, Math.max(r * 3.5, 8)); } // a film of one animal
       else { // someone who walks
         const e = view.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1;
         windows.aim(0, at.copy(foot).add(ahead.set(-e[8] / l, 0, -e[10] / l).multiplyScalar(CLOSE * .52)), CLOSE, .25);

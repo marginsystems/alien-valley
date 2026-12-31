@@ -28,6 +28,13 @@ function put(x, z) {
   focus.set(x, h(x, z) + .5, z);
 }
 
+// Which things a picture spends its triangles on, shadows apart.
+const spent = new Map(), draw = renderer.renderBufferDirect;
+renderer.renderBufferDirect = function (view, where, geometry, material, object, group) {
+  const before = renderer.info.render.triangles; draw.call(renderer, view, where, geometry, material, object, group);
+  const name = `${object.name || object.parent?.name || material.name || object.type}${view === camera ? '' : ' (shadow)'}`; spent.set(name, (spent.get(name) ?? 0) + renderer.info.render.triangles - before);
+};
+
 // {from: [x, height above ground, z], to: [x, height above ground, z], fov, exposure, tone, props: [x, z], radius, steps, wait}
 window.shoot = (o, w = 960, h = 540) => {
   size(w, h);
@@ -40,11 +47,11 @@ window.shoot = (o, w = 960, h = 540) => {
   if (o.props) put(...o.props); else focus.copy(lift([o.to[0], .5, o.to[2]]));
   world.clear(!!world.today);
   for (const s of o.steps ?? []) { world.step({ ...s, y: world.ground.height(s.x, s.z) }); if (s.wait) world.update(s.wait, camera, focus, o.radius ?? 3); }
-  renderer.info.autoReset = false; renderer.info.reset();
+  renderer.info.autoReset = false; renderer.info.reset(); spent.clear();
   world.update(o.wait ?? 0, camera, focus, o.radius ?? 3, o.exact);
   renderer.render(scene, camera);
   const picture = renderer.domElement.toDataURL('image/jpeg', .9);
-  return { picture, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  return { picture, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, spent: [...spent].filter(v => v[1] > 2e4).sort((p, q) => q[1] - p[1]) };
 };
 // Looks for things that pop: the camera travels, and every picture is compared with the one before, tile by tile. A
 // steady move changes a tile steadily. A pop is one picture in which a tile changes far more than just before and after.

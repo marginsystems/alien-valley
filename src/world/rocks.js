@@ -1,6 +1,8 @@
 // The scanned rocks. Each frame every rock picks its level of detail by how large its error would be on screen,
 // so a change of level is smaller than a pixel, and the two levels mix pixel by pixel on the way. One draw per shape and level.
 // The fourth level comes from tools/world/farther.mjs.
+// Into the shadow map a stone goes twice, once for each window (sun.js): the near one gets only stones whose shadow it can show, the
+// wide one takes each as coarse as a dot of its map is large, and leaves out what is smaller than a dot.
 import * as THREE from 'three';
 import { CONTACT } from './contact.js';
 import { HAZE, NOISE, SKY } from './glsl.js';
@@ -30,7 +32,7 @@ vec4 litBy(vec4 stone, vec4 place) {
 const SMALL = .8;                                    // pixels: half the width of a stone that is no longer drawn
 const FADE = .82;                                    // from this share of the error allowed on, two levels mix
 
-export async function loadRocks(at, uniforms, look, ground) {
+export async function loadRocks(at, uniforms, look, ground, tight) {
   const anisotropy = look.fine, wrong = look.error;
   const [meta, geo, file, colour, relief] = await Promise.all([
     json(`${at}rocks.json`), bytes(`${at}rocks.bin`), bytes(`${at}placed.bin`),
@@ -154,7 +156,7 @@ export async function loadRocks(at, uniforms, look, ground) {
   group.name = 'rocks';
   const total = new Uint32Array(meta.rocks.length);
   for (let i = 0; i < count; i++) total[K[i]]++;
-  const lists = [], casts = [];
+  const lists = [], casts = [];                      // casts, for each shape: near 0 and 1, wide 0 to 3
   meta.rocks.forEach((rock, k) => {
     rock.lods.forEach((l, level) => {
       const part = (T, n, o) => new T(geo, o, n);
@@ -179,14 +181,14 @@ export async function loadRocks(at, uniforms, look, ground) {
       list.mesh.receiveShadow = true;
       list.mesh.renderOrder = -1;                    // rocks hide ground, so they go first
       lists.push(list);
-      if (level < 2) {
+      for (const near of level < 2 ? [true, false] : [false]) {
         const cast = make(true);
         cast.mesh.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
         cast.mesh.castShadow = true;
         cast.mesh.customDepthMaterial = depth;
-        cast.mesh.onBeforeShadow = () => { cast.geometry.instanceCount = cast.count; };
+        cast.mesh.onBeforeShadow = (r, o, view, window) => { cast.geometry.instanceCount = (window === tight) === near ? cast.count : 0; };
         cast.mesh.onAfterShadow = () => { cast.geometry.instanceCount = 0; };
-        casts.push(cast);
+        casts[k * 6 + level + (near ? 0 : 2)] = cast;
       }
     });
   });
@@ -204,14 +206,14 @@ export async function loadRocks(at, uniforms, look, ground) {
       for (let i = 0; i < own_; i++) { const t = (Math.floor(i / 256) * 768 + (i % 256) * 3) * 4 + 9; table[t] = sun[i * 2] / 255; table[t + 1] = sun[i * 2 + 1] / 255; }
       placed.needsUpdate = true;
     },
-    update(renderer, camera, focus, radius, sun) {
+    update(renderer, camera, focus, radius, sun, { seen: [close, wide], right, up, apart }) {
       renderer.getDrawingBufferSize(size);
       eye.setFromMatrixPosition(camera.matrixWorld);
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
       const planes = frustum.planes, scale = size.y * .5 * camera.projectionMatrix.elements[5];
       for (const l of lists) l.count = 0;
       for (const l of casts) l.count = 0;
-      const reach = radius + 1, far = radius * 2.2 + 14;
+      const reach = radius + 1, far = radius * 2.2 + 14, grain = apart ? wide.grain : 0;
       for (const { from, to, r: most, lo, hi } of groups) {
         const gx = Math.max(lo[0] - eye.x, 0, eye.x - hi[0]), gy = Math.max(lo[1] - eye.y, 0, eye.y - hi[1]), gz = Math.max(lo[2] - eye.z, 0, eye.z - hi[2]);
         let some = most * scale > SMALL * Math.sqrt(gx * gx + gy * gy + gz * gz);
@@ -236,8 +238,12 @@ export async function loadRocks(at, uniforms, look, ground) {
         if (!casting) continue;
         const ax = x - focus.x, az = z - focus.z, along = ax * sun.x + az * sun.z;
         if (along > -reach - r && along < far + r && Math.abs(ax * sun.z - az * sun.x) < reach + r) {
-          const l = casts[k * 2 + (lods[1].error * S[i] * px < wrong * 1.7 ? 1 : 0)];
-          l.id.array[l.count++] = i;
+          const fine = lods[1].error * S[i] * px < wrong * 1.7 ? 1 : 0;
+          if (!apart || (Math.abs(x * right.x + z * right.z - close.a) < close.half + r && Math.abs(x * up.x + y * up.y + z * up.z - close.b) < close.half + r)) { const l = casts[k * 6 + fine]; l.id.array[l.count++] = i; }
+          if (r > grain * 1.2) {
+            const off = grain * .6 / S[i], l = casts[k * 6 + 2 + (lods[3].error < off ? 3 : lods[2].error < off ? 2 : lods[1].error < off ? 1 : fine)];
+            l.id.array[l.count++] = i;
+          }
         }
         }
       }
