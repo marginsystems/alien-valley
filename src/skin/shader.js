@@ -243,7 +243,7 @@ export const skinSurface = /* glsl */`
   slope -= N * dot(N, slope);
   skFlat = normalize(vTurn * N); skNormal = normalize(vTurn * normalize(N - slope));
   skin = mix(skin, skin * vec3(1.12, .84, .74), .6 * vPart.z * flesh * smoothstep(.5, .1, back)); // the bare inside of an ear shows its blood
-  skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .035, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.72, .4, .29), vec3(.9, .6, .46), vein) * (.85 + .3 * near.g);
+  skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .035, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.8, .46, .34), vec3(1., .7, .54), vein) * (.85 + .3 * near.g);
   skOpen = clamp(vTone.x, 0., 1.); skCave = (1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain))) * mix(.72, 1., smoothstep(.08, .6, vTone.x)); // a hollow gets less of everything
   skLost = min(lost, .35); float alpha = skRough * skRough; skRough = clamp(sqrt(sqrt(alpha * alpha + skLost)), .12, 1.);
   diffuseColor.rgb = clamp(skin, .004, .9);
@@ -270,7 +270,7 @@ void RE_Direct_Skin(const in IncidentLight directLight, const in vec3 geometryPo
   reflectedLight.directDiffuse += d * veil * directLight.color * BRDF_Lambert(material.diffuseContribution) * (1. - F);
   // Sun behind a thin sheet of skin.
   float through = saturate(-flat1 * .85 + .15) * .5 + .8 * pow(saturate(dot(-geometryViewDir, normalize(l + skFlat * .25))), 5.);
-  reflectedLight.directDiffuse += skThin * through * shade * directLight.color * skGlow * RECIPROCAL_PI * .62;
+  reflectedLight.directDiffuse += skThin * through * shade * directLight.color * skGlow * RECIPROCAL_PI * 1.05;
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Skin
@@ -282,7 +282,7 @@ export const skinSky = /* glsl */`
   vec3 n = transformNormalByInverseViewMatrix(geometryNormal, viewMatrix), flat1 = transformNormalByInverseViewMatrix(skFlat, viewMatrix); n = normalize(mix(n, flat1, .35 * skSoft));
   float open = .5 + .5 * n.y; vec3 hold = skBounce(skOpen * skCave, material.diffuseColor);
   iblIrradiance += skAbove(n) * open * hold + PI * groundColor * (1. - open) * mix(.3, .85, skOpen) * mix(1., skCave, .7);
-  if (skThin > .01) iblIrradiance += skThin * skAbove(-flat1) * skGlow * .2;
+  if (skThin > .01) iblIrradiance += skThin * skAbove(-flat1) * skGlow * .3;
   float nv = saturate(dot(geometryNormal, geometryViewDir)), hide = computeSpecularOcclusion(nv, skOpen * skCave, material.roughness);
   radiance += skMirror(geometryViewDir, geometryNormal, material.roughness) * hide * mix(vec3(1.), vec3(1.5, 1.35, 1.15), skWet); // a film of tears mirrors more, and flesh warms it
   #ifdef USE_CLEARCOAT
