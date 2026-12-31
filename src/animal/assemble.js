@@ -11,7 +11,7 @@ export function assemble(plan, walker) {
   const H = plan.height, D = plan.depth, L = plan.head.length, r = seeded(plan.seed ^ 0x1234), upright = plan.stance === 'upright' || plan.stance === 'column'
   const segs = rig.segments(walker), bones = rig.bones, nb = bones.length
   // How thick the flesh is around each bone.
-  const thick = bones.map(b => b.part === 'spine' ? D * .52 : b.part === 'neck' ? f.neckR * lerp(1.05, .8, b.i / plan.neck.n) : b.part === 'head' ? L * .3 : b.part === 'tail' ? Math.max(H * .01, f.tailR * (1 - b.i / plan.tail.n * .85)) : b.part === 'leg' ? [plan.girdles[b.k >> 1].thigh * 1.25, plan.girdles[b.k >> 1].shank, plan.girdles[b.k >> 1].bony, plan.girdles[b.k >> 1].bony][b.seg] : 0)
+  const thick = bones.map(b => b.part === 'spine' ? D * .52 : b.part === 'neck' ? f.neckR * lerp(1.05, .8, b.i / plan.neck.n) : b.part === 'head' ? L * .3 : b.part === 'tail' ? Math.max(H * .01, plan.extras.club && b.i === plan.tail.n - 1 ? D * .2 : 0, f.tailR * (1 - b.i / plan.tail.n * .85)) : b.part === 'leg' ? [plan.girdles[b.k >> 1].thigh * 1.25, plan.girdles[b.k >> 1].shank, plan.girdles[b.k >> 1].bony, Math.max(plan.girdles[b.k >> 1].bony, plan.girdles[b.k >> 1].toe * (plan.stance === 'column' || plan.stance === 'arch' ? 0 : .55))][b.seg] : 0)
   const twin = bones.map((b, i) => b.part === 'leg' ? rig.ids.legs[b.k ^ 1][b.seg] : b.part === 'lid' || b.part === 'ear' ? bones.findIndex(o => o.part === b.part && o.e === b.e && o.side === -b.side) : i)
 
   // Shapes that matter around each place, so that shading does not ask all of them.
@@ -44,7 +44,7 @@ export function assemble(plan, walker) {
     const open = Math.pow(clamp(1 - shut * 1.15, 0, 1), 1.25)
     // Nearest bone, weights, direction of growth.
     let legness = 0, sum = 0; dirV.set(0, 0, 0)
-    let gx = 0, gy = 0, gz = 0; const side0 = .5 * (1 - smooth(0, D * .12, x)), side1 = x < D * .12 ? lerp(.5, 1, smooth(0, D * .12, x)) : 1
+    let gx = 0, gy = 0, gz = 0; const side0 = 0, side1 = smooth(-D * .004, D * .2, x) // the middle belongs to the spine, or left and right legs tear it apart
     for (let q = 0; q < nl; q++) {
       const o = q * 9, b = ln[o], ax = ln[o + 1], ay = ln[o + 2], az = ln[o + 3], bx = ln[o + 4], by = ln[o + 5], bz = ln[o + 6], th = ln[o + 7], kind = ln[o + 8], px = x - ax, py = y - ay, pz = z - az, bb = bx * bx + by * by + bz * bz
       let t = (px * bx + py * by + pz * bz) / bb; t = t < 0 ? 0 : t > 1 ? 1 : t
