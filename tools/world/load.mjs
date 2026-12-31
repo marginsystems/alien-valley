@@ -56,6 +56,11 @@ chromium.launch = async o => {
   };
   return b;
 };
+const print = (title, p) => {
+  const self = new Map(), of = new Map(p.nodes.map(n => [n.id, n]));
+  p.samples.forEach((id, i) => { const c = of.get(id).callFrame, k = `${c.functionName || '(nameless)'} ${c.url.split('/').pop()}:${c.lineNumber + 1}:${c.columnNumber}`; self.set(k, (self.get(k) ?? 0) + p.timeDeltas[i] / 1000); });
+  console.log(title, [...self].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => `${k} ${Math.round(v)}`).join('; '));
+};
 const roots = [];
 if (existsSync('tools/world/variants')) {
   cpSync('src', 'shots/now', { recursive: true });
@@ -93,22 +98,21 @@ for (let round = 0; round < rounds; round++) for (const root of roots) {
     console.log('  graphics process, long ones (since the trace began):'); for (const [t, d, k, a] of long.sort((a, b) => a[0] - b[0]).slice(0, 140)) console.log(`    ${((t - zero) / 1e6).toFixed(2)} s ${Math.round(d / 1000)} ms ${k} ${a}`);
   }
   if (profile) {
-    const { profile: p } = await talk.send('Profiler.stop'), self = new Map(), of = new Map(p.nodes.map(n => [n.id, n]));
-    p.samples.forEach((id, i) => { const c = of.get(id).callFrame, k = `${c.functionName || '(nameless)'} ${c.url.split('/').pop()}:${c.lineNumber + 1}:${c.columnNumber}`; self.set(k, (self.get(k) ?? 0) + p.timeDeltas[i] / 1000); });
-    console.log('  own time (ms):', [...self].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => `${k} ${Math.round(v)}`).join('; '));
+    print('  own time (ms):', (await talk.send('Profiler.stop')).profile);
   }
   // Somebody who presses the button in the very first moment: when are the herds there, and does a frame take long?
   if (!process.argv.includes('still')) {
+    if (profile) { await talk.send('Profiler.start'); setTimeout(async () => { const { profile: p } = await talk.send('Profiler.stop'); print('  own time in the first seconds after the click (ms):', p); }, 4000); }
     const w = await page.evaluate(() => new Promise(done => {
       const from = performance.now(), herds = {}, late = []; let last = from, frames = 0; document.querySelector('#go').click();
       const look = t => {
         const g = game(); if (t - last > 34) late.push([Math.round(t - from), Math.round(t - last)]); last = t; frames++;
         for (const m of g.minds) if (!herds[m.kind.form]) { const p = g.player.pos; herds[m.kind.form] = [((t - from) / 1000).toFixed(1), Math.hypot(m.w.x - p.x, m.w.z - p.z).toFixed(0)]; }
-        t - from < 30000 ? requestAnimationFrame(look) : done({ herds, late, frames, state: g.state, marks: marks.slice(-3) });
+        t - from < 30000 ? requestAnimationFrame(look) : done({ herds, late, frames, state: g.state, marks: marks.slice(-3), slow: book.slow.filter(b => b[1] > from).map(([n, t, d, of]) => `${Math.round(t - from)} ${n}${of ? ` (${of})` : ''} ${Math.round(d)}`) });
       }; requestAnimationFrame(look);
     }));
     console.log(`  after the click (${w.state}, ${w.frames} frames in 30 s): ${Object.entries(w.herds).map(([f, [t, d]]) => `${f} there after ${t} s, ${d} m away`).join(', ')}`);
-    console.log('  frames over 34 ms (when, how long):', w.late.map(l => l.join(' ')).join(', ')); console.log('  marks', w.marks.join(', '));
+    console.log('  frames over 34 ms (when, how long):', w.late.map(l => l.join(' ')).join(', ')); console.log('  long calls after the click:', w.slow.join(', ')); console.log('  marks', w.marks.join(', '));
   }
   (table[root] ??= []).push(r.seen);
   await close();
