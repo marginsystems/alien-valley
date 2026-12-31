@@ -62,12 +62,16 @@ const mb = n => (n / 1e6).toFixed(1), report = async name => {
   console.log(`  process of the page highest ${p.renderer?.top} MB, now ${p.renderer?.now} MB; graphics process highest ${p['gpu-process']?.top} MB, now ${p['gpu-process']?.now} MB`);
 };
 await report('First picture');
-await page.evaluate(() => document.querySelector('#go').click()); await page.waitForTimeout(60000); await report('A minute later');
-// With "storm": waits for the first storm, the new hour and the next herds in it, and for calm air again.
+await page.evaluate(() => document.querySelector('#go').click()); await page.waitForTimeout(60000); await report('A minute later, by the clock on the wall');
+// With "storm": the first storm begins now and not after three minutes. A machine without a graphics card draws one picture in
+// two seconds, so the game's clock is moved on from here, slowly while the new hour and the new herds are on their way.
 if (process.argv.includes('storm')) {
-  const wait = (name, f, most = 420000) => page.waitForFunction(f, null, { timeout: most }).then(() => true, () => { console.log(`never came: ${name}`); return false; });
-  await page.evaluate(() => { const g = game(); g.player.pos.x = g.pod.stand.x; g.player.pos.z = g.pod.stand.z; });
-  if (await wait('storm', () => parts.storm.phase === 'here')) { await report('The storm is here'); await wait('hour', () => parts.world.today === 1); await wait('herds', () => game().wave === 1); await page.waitForTimeout(8000); await report(`In the storm, hour ${await page.evaluate(() => parts.world.today)}, herds ${await page.evaluate(() => game().wave)}`); if (await wait('calm', () => parts.storm.phase === 'calm')) { await page.waitForTimeout(20000); await report('Calm again'); } }
+  const on = (seconds, steps = Math.round(seconds * 60)) => page.evaluate(n => { const g = game(); for (let i = 0; i < n; i++) g.advance(1 / 60, null); return { phase: parts.storm.phase, hour: parts.world.today, herds: g.wave, bodies: g.minds.length, time: g.time }; }, steps);
+  await page.evaluate(() => { const g = game(); g.next = Math.min(g.next, 1); g.shut = true; g.pod.door(false); });
+  let now = await on(1); const until = async (f, step, rest, most) => { for (let i = 0; i < most && !f(now); i++) { now = await on(step); await page.waitForTimeout(rest); } return f(now); };
+  await until(n => n.phase === 'here', 1, 50, 120); await report(`The storm is here, second ${now.time.toFixed(0)} of the game`);
+  await until(n => n.hour === 1 && n.herds === 1 || n.phase !== 'here', .25, 700, 200); await page.waitForTimeout(6000); await report(`In the storm: hour ${now.hour}, herds ${now.herds}, ${now.bodies} animals`);
+  await until(n => n.phase === 'calm', .5, 100, 200); await page.waitForTimeout(20000); await report(`After it: ${now.phase}, second ${now.time.toFixed(0)}`);
 }
 // Whose arrays the page still holds: every buffer once, under the first way that leads to it.
 clearInterval(clock);
