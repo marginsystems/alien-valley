@@ -95,6 +95,30 @@ def ribs(t, wave, seed, scarp, fill):
     return out
 
 
+@njit(cache=True, parallel=True)
+def slabs(t, s, long, wide, seed):
+    """Rock broken into plates along its layers. Returns each plate's own height -1..1, its lean, and the distance to its crack in metres."""
+    lift = np.zeros(t.shape, np.float32); gap = np.zeros(t.shape, np.float32)
+    for r in prange(t.shape[0]):
+        for c in range(t.shape[1]):
+            u = s[r, c] / long; v = t[r, c] / wide
+            i = int(math.floor(u)); j = int(math.floor(v))
+            a = 1e9; b = 1e9; bi = 0; bj = 0; ax = 0.0; ay = 0.0
+            for q in range(j - 1, j + 2):
+                for p in range(i - 1, i + 2):
+                    x = (p + .15 + .7 * _hash(p, q, seed) / 4294967296.0 - u) * long
+                    y = (q + .15 + .7 * _hash(p, q, seed + 1) / 4294967296.0 - v) * wide
+                    d = math.sqrt(x * x + y * y)
+                    if d < a:
+                        b = a; a = d; bi = p; bj = q; ax = x; ay = y
+                    elif d < b:
+                        b = d
+            h = _hash(bi, bj, seed + 2) / 2147483648.0 - 1
+            lift[r, c] = h + (ay / wide) * .8 * (_hash(bi, bj, seed + 3) / 4294967296.0) + (ax / long) * .5 * (_hash(bi, bj, seed + 4) / 2147483648.0 - 1)
+            gap[r, c] = b - a
+    return lift, gap
+
+
 def smooth(a, b, v):
     t = np.clip((v - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
@@ -216,6 +240,39 @@ def ranges(x, z):
     return h.astype(np.float32)
 
 
+# Leaning blades of hard rock: where, how long and high, how many side by side.
+BLADES = [(445, 318, 95, 88, 3), (-372, 430, 115, 74, 2), (-505, -235, 140, 104, 3), (120, -640, 150, 112, 3), (285, 735, 165, 126, 3), (640, -300, 120, 82, 2), (-150, 740, 130, 105, 2)]
+
+
+def blades(x, z):
+    """Plates left standing when the soft layers beside them went: a sheer face on one side, the bare layer on the other."""
+    along = -x * DIP[1] + z * DIP[0]
+    t = x * DIP[0] + z * DIP[1]
+    out_ = np.zeros(x.shape, np.float32); foot = np.zeros(x.shape, np.float32)
+    rough = fbm(x, z, 34, 4, .55, 120)
+    for k, (cx, cz, long, high, count) in enumerate(BLADES):
+        s0 = -cx * DIP[1] + cz * DIP[0]; t0 = cx * DIP[0] + cz * DIP[1]
+        for n in range(count):
+            h0 = high * (1, .66, .42)[n]
+            s = along - s0 - (n * 23 * (-1) ** (k + n)); l = long * (1, .8, .62)[n]
+            d = t - t0 - n * (high * .62) + 3.2 * rough + .06 * s
+            crest = 1 - np.abs(np.clip(s / l, -1, 1)) ** 2.2
+            # A few large breaks in the crest, not a row of teeth.
+            wide = fbm(s, d * .55 + k * 191. + n * 77., 92, 3, .5, 130 + k)
+            notch = smooth(.12, .3, fbm(s, d * .4 + k * 57. + n * 31., 58, 2, .5, 137 + k))
+            e = h0 * crest * np.clip(.80 + .26 * wide - .24 * notch, .2, 1.05)
+            e = e + h0 * .10 * fbm(x, z, 17, 4, .6, 139 + k) * crest
+            face = np.where(d < 0, e + d * 2.7, e - d * .98)
+            # Layers of the plate step back a little down its face.
+            step = 7.5 + 2.5 * wide
+            v = face / step; f = v - np.floor(v)
+            face = np.where(d < 0, (np.floor(v) + np.clip(f * 2.4, 0, 1)) * step, face)
+            face = np.where(face > 0, face + 1.6 * rough * crest, 0)
+            out_ = np.maximum(out_, face)
+            foot = np.maximum(foot, .30 * e * np.exp(-np.abs(d + 6) / (h0 * .42)))
+    return np.maximum(out_, foot).astype(np.float32), smooth(1.5, 7, out_ - foot)
+
+
 def lean(x, z, h, wave, share, seed):
     """Cuts benches along tilted layers into a slope."""
     t = x * DIP[0] + z * DIP[1]
@@ -297,10 +354,24 @@ def close(x, z, h, fine, mask):
     for n, (points, half, deep) in enumerate(WASHES):
         far = smooth(64, 110, out_)
         d, i = distance(x, z, curve(points))
-        d = d + (.55 * fbm(x, z, 5, 3, .5, 60 + n) + .18 * fbm(x, z, 1.1, 2, .5, 63 + n)) * half * .45
+        half = half * (1 + .42 * fbm(x, z, 19, 3, .5, 66 + n))
+        d = d + (.55 * fbm(x, z, 5, 3, .5, 60 + n) + .18 * fbm(x, z, 1.1, 2, .5, 63 + n)) * half * .6
         cut = 1 - smooth(half * .62, half * (1.25 + 1.2 * mask), d)
         h = h - cut * deep * (1 - far) - .16 * deep * (1 - smooth(half, half * 3.4, d)) * (1 - far)
     return h.astype(np.float32), rocky, np.maximum(gaps * rocky, 0)
+
+
+def bedrock(x, z, rocky, ribbed, mask):
+    """Where the ribs come through, the rock is cracked into plates that have shifted."""
+    t = x * DIP[0] + z * DIP[1] + .35 * fbm(x, z, 3.1, 3, .5, 140); s = -x * DIP[1] + z * DIP[0] + .35 * fbm(x, z, 2.7, 3, .5, 141)
+    where = smooth(.32, .62, ribbed + .35 * fbm(x, z, 7, 4, .55, 142)) * (1 - .93 * mask)
+    a, ga = slabs(t, s, 1.7, .85, 150)
+    b, gb = slabs(t, s, .52, .30, 160)
+    crack = np.minimum(smooth(0, .11, ga), .35 + .65 * smooth(0, .055, gb))
+    # Some plates are gone, their place filled with sand.
+    gone = smooth(-.75, -.45, a)
+    h = where * ((.105 * a + .032 * b) * gone + .05 * gone - .085 * (1 - crack) * gone)
+    return h.astype(np.float32), (where * gone * (.35 + .65 * crack)).astype(np.float32)
 
 
 def grow(log=print):
@@ -312,7 +383,9 @@ def grow(log=print):
     hard = np.clip(.35 + .5 * fbm(x, z, 300, 3, .5, 81), 0, .8).astype(np.float32)
     rain(h, hard, 8.0, 260000, 1, 90, .28, .12, .25)
     slump(h, 8.0, np.full(h.shape, 1.25, np.float32), 6, .3)
-    H['D'] = h
+    H['D'] = h.copy()
+    big, _ = blades(x, z)
+    tall = h + big
     log('D', h.min(), h.max())
     # C
     x, z = coords('C')
@@ -325,10 +398,13 @@ def grow(log=print):
     rain(h, hard, 2.0, 330000, 2, 110, .3, .12, .25)
     slump(h, 2.0, np.full(h.shape, 1.5, np.float32), 6, .3)
     edge = smooth(880, 1010, np.maximum(np.abs(x), np.abs(z)))
-    H['C'] = (h * (1 - edge) + base * edge).astype(np.float32)
+    big, H['blade'] = blades(x, z)
+    H['C'] = (h * (1 - edge) + base * edge + big).astype(np.float32)
+    H['D'] = tall
     # The middle of the valley stands at height 0.
+    base = sample(H['C'], 2.0, x, z)
     lift = float(H['C'][512 - 20:512 + 20, 512 - 20:512 + 20].mean())
-    H['C'] -= lift; H['D'] -= lift; base -= lift
+    H['C'] -= lift; H['D'] -= lift
     log('C', H['C'].min(), H['C'].max())
     # B
     x, z = coords('B')
@@ -353,7 +429,9 @@ def grow(log=print):
     grain = (.62 - .30 * mask + .45 * rocky)
     h = h + grain * (.085 * fbm(x, z, 5.5, 3, .5, 111) + .030 * fbm(x, z, 1.3, 3, .55, 112) + .0085 * fbm(x, z, .34, 2, .6, 113))
     soft = np.clip(.55 * smooth(-.1, .4, fbm(x, z, 9, 3, .5, 114)), 0, 1).astype(np.float32)
-    rain(h, soft, .0625, 420000, 4, 70, .10, .15, .3)
+    rain(h, soft, .0625, 200000, 4, 70, .075, .15, .3)
+    broken, block = bedrock(x, z, rocky, ribbed, mask)
+    h = (h + broken).astype(np.float32)
     # The walk stays rough but never steps up more than an animal of 0.3 m can take.
     from scipy.ndimage import gaussian_filter
     easyh = gaussian_filter(h, 9)
@@ -362,9 +440,9 @@ def grow(log=print):
     h = h * (1 - pull) + pull * (gaussian_filter(h, 12) + .35 * (h - easyh))
     slump(h, .0625, np.full(h.shape, 2.4, np.float32) - 1.5 * mask, 4, .3)
     outer = sample(H['B'], .5, x, z)
-    edge = smooth(60.2, 63.4, np.maximum(np.abs(x), np.abs(z)))
+    edge = smooth(59.6, 62.9, np.maximum(np.abs(x), np.abs(z)))
     H['A'] = (h * (1 - edge) + outer * edge).astype(np.float32)
-    H['mask'] = mask; H['rocky'] = rocky; H['ribbed'] = ribbed
+    H['mask'] = mask; H['block'] = block
     log('A', H['A'].min(), H['A'].max())
     # Hand the fine heights back up, so all four agree wherever they meet.
     H['B'][512 - 127:512 + 128, 512 - 127:512 + 128] = H['A'][8:-1:8, 8:-1:8][:255, :255]

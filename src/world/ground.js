@@ -47,8 +47,8 @@ export function openGround({ top, info }) {
   for (let i = 0; i < across * across; i++) {
     if (bytes[R.map + (i >> 3)] >> (i & 7) & 1) which[Math.floor(i / across) * (across + 1) + i % across] = ++count;
   }
-  const rock = new Float32Array((R.count + 1) * S * S);
-  unpack(bytes, R.at, R.bytes, R.count * S * S, S, rock.subarray(S * S), R.step, 0);
+  const rock = new Uint16Array((R.count + 1) * S * S), step = R.step;     // in steps of a millimetre
+  unpack(bytes, R.at, R.bytes, R.count * S * S, S, rock.subarray(S * S), 1, 0);
 
   function grid(h, n, inv, x, z) {
     let fx = x * inv + n / 2, fz = z * inv + n / 2;
@@ -78,17 +78,17 @@ export function openGround({ top, info }) {
   }
 
   function rockAt(i, j) {
-    const t = which[(j >> 4) * (across + 1) + (i >> 4)];
-    return t === 0 ? 0 : rock[t * 256 + (j & 15) * 16 + (i & 15)];
+    const t = which[(j >> 5) * (across + 1) + (i >> 5)];
+    return t === 0 ? 0 : rock[t * 1024 + (j & 31) * 32 + (i & 31)];
   }
 
   // How far a scanned rock stands above the soil here, 0 without one.
   function stone(x, z) {
     if (!(x > -63.9 && x < 63.9 && z > -63.9 && z < 63.9)) return 0;
-    const fx = x * 32 + 2048, fz = z * 32 + 2048, i = fx | 0, j = fz | 0;
-    if (which[(j >> 4) * (across + 1) + (i >> 4)] === 0 && (i & 15) !== 15 && (j & 15) !== 15) return 0;
+    const fx = x * 64 + 4096, fz = z * 64 + 4096, i = fx | 0, j = fz | 0;
+    if (which[(j >> 5) * (across + 1) + (i >> 5)] === 0 && (i & 31) !== 31 && (j & 31) !== 31) return 0;
     const u = fx - i, v = fz - j;
-    return (rockAt(i, j) * (1 - u) + rockAt(i + 1, j) * u) * (1 - v) + (rockAt(i, j + 1) * (1 - u) + rockAt(i + 1, j + 1) * u) * v;
+    return step * ((rockAt(i, j) * (1 - u) + rockAt(i + 1, j) * u) * (1 - v) + (rockAt(i, j + 1) * (1 - u) + rockAt(i + 1, j + 1) * u) * v);
   }
 
   const height = (x, z) => base(x, z) + stone(x, z);

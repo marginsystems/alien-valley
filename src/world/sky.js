@@ -1,6 +1,6 @@
 // The photographed sky, its sun, and the same light as an environment map.
 import * as THREE from 'three';
-import { SKY, HAZE } from './glsl.js';
+import { NOISE, SKY } from './glsl.js';
 import { bytes, json, pixels, surface } from './load.js';
 
 
@@ -19,12 +19,14 @@ export async function loadSky(at) {
 }
 
 export function createDome(sky, uniforms) {
+  // Low over the open end of the valley, most of its lit side towards us.
+  const moon = new THREE.Vector3(Math.cos(.235) * Math.cos(-1.93), Math.sin(.235), Math.cos(.235) * Math.sin(-1.93));
   const material = new THREE.ShaderMaterial({
     depthWrite: false, depthTest: true, fog: false, toneMapped: true,
     uniforms: {
       ...uniforms,
       uSkyDetail: { value: sky.fine }, uDetail: { value: sky.info.detail },
-      uDisc: { value: new THREE.Color() },
+      uDisc: { value: new THREE.Color() }, uMoon: { value: moon }, uMoonLight: { value: .62 },
       uRight: { value: new THREE.Vector3() }, uUp: { value: new THREE.Vector3() }, uAhead: { value: new THREE.Vector3() },
     },
     vertexShader: /* glsl */`
@@ -39,7 +41,10 @@ export function createDome(sky, uniforms) {
       uniform sampler2D uSkyDetail;
       uniform float uDetail;
       uniform vec3 uDisc;
-      ${SKY}
+      uniform vec3 uMoon;
+      uniform float uMoonLight;
+      const float MOON = .031;
+      ${SKY}${NOISE}
       #include <common>
       #include <dithering_pars_fragment>
       void main() {
@@ -50,9 +55,27 @@ export function createDome(sky, uniforms) {
         uv.y = min(uv.y, .996);
         vec3 c = textureLod(uSkyBase, uv, 0.).rgb;
         c *= 1. + (textureGrad(uSkyDetail, uv, dx, dy).rgb - .5) * 2. * uDetail;
+        c = onFilm(c, d);
+        // A large moon by day: it only ever adds light, so its dark side is the sky itself.
+        float m = dot(d, uMoon);
+        if (m > .9975) {
+          vec3 side = normalize(cross(vec3(0., 1., 0.), uMoon)), top = cross(uMoon, side);
+          vec2 q = vec2(dot(d, side), dot(d, top)) / MOON;
+          float r = dot(q, q);
+          if (r < 1.) {
+            vec3 n = normalize(side * q.x + top * q.y - uMoon * sqrt(1. - r));
+            vec2 k = q * (1. + .25 * r);
+            float seas = smoothstep(.42, .66, noise1(k * 1.7 + 4.) * .62 + noise1(k * 4.3) * .28 + noise1(k * 11.) * .1);
+            float marks = noise1(k * 23.) * .5 + noise1(k * 47.) * .3 + noise1(k * 9. + 2.) * .2;
+            float lit = pow(max(dot(n, uSunDirection), 0.), .7);
+            c += vec3(.50, .47, .41) * uMoonLight * lit * (1. - .42 * seas) * (.8 + .4 * marks) * (1. - smoothstep(.975, 1., sqrt(r)));
+          }
+        }
         // The sun's disc, as wide as in the photo.
         float a = acos(clamp(dot(d, uSunDirection), -1., 1.));
-        c += uDisc * (1. - smoothstep(.0044, .0056, a));
+        // Dust in the air spreads it into a warm halo.
+        c += vec3(1., .80, .52) * (2.6 * exp(-a * 58.) + .75 * exp(-a * 15.) + .22 * exp(-a * 5.));
+        c += uDisc * (1. - smoothstep(.0040, .0062, a));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -90,7 +113,7 @@ export function environment(renderer, sky, ground) {
       void main() {
         vec3 d = normalize(vRay);
         vec3 up = min(skyLight(atan(d.z, d.x), max(d.y, .02)), vec3(14.));
-        vec3 down = mix(uGround, hazeLight(d), .35 * exp(min(d.y, 0.) * 9.));
+        vec3 down = mix(uGround, skyLight(atan(d.z, d.x), .06), .35 * exp(min(d.y, 0.) * 9.));
         gl_FragColor = vec4(mix(down, up, smoothstep(-.02, .05, d.y)), 1.);
       }`,
   });
@@ -101,5 +124,3 @@ export function environment(renderer, sky, ground) {
   pmrem.dispose(); ball.geometry.dispose(); material.dispose();
   return target;
 }
-
-export { SKY, HAZE };

@@ -8,11 +8,20 @@ const float SKY_ROWS = 1088. / 2048.;
 vec3 skyLight(float azimuth, float up) {
   return texture(uSkyBase, vec2(azimuth * .15915494 + .5, clamp(acos(clamp(up, -1., 1.)) * .31830989 / SKY_ROWS, .004, .996))).rgb;
 }
+// The sky as film would hold it: the glare around the sun rolls off softly and warm, so its colour survives.
+// Only what is seen goes through this. The light that falls on things stays as measured.
+vec3 onFilm(vec3 c, vec3 d) {
+  float l = dot(c, vec3(.2126, .7152, .0722)), k = l > .5 ? .5 + .56 * log(1. + (l - .5) / .56) : l;
+  float over = 1. - k / max(l, 1e-4);
+  c = max(vec3(0.), mix(vec3(l), c, 1. + .7 * over)) * (k / max(l, 1e-4));
+  float glow = exp(-acos(clamp(dot(d, uSunDirection), -1., 1.)) * 2.6);
+  return c * mix(vec3(1.), vec3(1.20, .97, .68), glow);
+}
 // What far air shines with, looking this way: the sky just above the horizon there.
 vec3 hazeLight(vec3 d) {
   float a = atan(d.z, d.x);
   vec3 c = skyLight(a, .045) * .5 + skyLight(a + .12, .07) * .25 + skyLight(a - .12, .07) * .25;
-  return min(c, vec3(2.4));
+  return onFilm(c, d);
 }
 `;
 
@@ -93,9 +102,9 @@ Land landAt(vec2 p, vec2 dx, vec2 dy) {
 `;
 
 export const NOISE = /* glsl */`
-float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+uniform highp sampler2D uNoise;                       // 256 x 256 random values, one look each
 float noise1(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(hash1(i), hash1(i + vec2(1., 0.)), f.x), mix(hash1(i + vec2(0., 1.)), hash1(i + vec2(1., 1.)), f.x), f.y);
+  vec2 i = floor(p), f = p - i;
+  return textureLod(uNoise, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r;
 }
 `;

@@ -1,4 +1,4 @@
-// Three scanned ground surfaces, 2048 x 2048 each, stacked into two pictures:
+// Four scanned ground surfaces, 2048 x 2048 each, stacked into two pictures:
 //   colour  the photo, with large blotches levelled so the tiles do not show from afar
 //   relief  red and green are the normal's x and y, blue is the height of the surface
 // Run: node tools/world/surfaces.mjs
@@ -7,7 +7,7 @@ import sharp from 'sharp';
 const here = new URL('.', import.meta.url).pathname;
 const out = `${here}../../public/world/`;
 const S = 2048;
-const layers = [['gravelly_sand', 0.85], ['sandy_gravel_02', 0.9], ['cliff_side', 0.45]];
+const layers = [['gravelly_sand', 0.85], ['sandy_gravel_02', 0.9], ['cliff_side', 0.45], ['rock_face', 0.6]];
 
 // Blur that wraps around, so the tile still closes.
 async function wrapBlur(data, sigma) {
@@ -47,7 +47,7 @@ for (const [l, [name, level]] of layers.entries()) {
 }
 const raw = { raw: { width: S, height: S * layers.length, channels: 3 } };
 const [c, r] = await Promise.all([
-  sharp(colour, raw).avif({ quality: 58, effort: 2 }).toFile(`${out}ground_colour.avif`),
-  sharp(relief, raw).avif({ quality: 52, effort: 2, chromaSubsampling: '4:4:4' }).toFile(`${out}ground_relief.avif`),
+  sharp(colour, raw).avif({ quality: 55, effort: 2 }).toFile(`${out}ground_colour.avif`),
+  sharp(relief, raw).avif({ quality: 48, effort: 2, chromaSubsampling: '4:4:4' }).toFile(`${out}ground_relief.avif`),
 ]);
 console.log('means', means, 'colour', c.size, 'relief', r.size);

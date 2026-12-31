@@ -1,6 +1,7 @@
 // The scanned rocks. Each frame every rock picks its level of detail by how large its error would be on screen,
 // so a change of level is smaller than a pixel. One draw per shape and level.
 import * as THREE from 'three';
+import { CONTACT } from './contact.js';
 import { HAZE, NOISE, SKY } from './glsl.js';
 import { bytes, json, layers, pixels } from './load.js';
 
@@ -11,9 +12,10 @@ vec3 spin(vec4 q, vec3 v) { vec3 t = 2. * cross(q.xyz, v); return v + q.w * t + 
 vec4 placed(int k) { int i = int(id); return texelFetch(uPlaced, ivec2((i % 256) * 3 + k, i / 256), 0); }
 `;
 
-export async function loadRocks(at, uniforms, anisotropy) {
+export async function loadRocks(at, uniforms, look) {
+  const anisotropy = look.fine, wrong = look.error;
   const [meta, geo, file, colour, relief] = await Promise.all([
-    json(`${at}rocks.json`), bytes(`${at}rocks.bin`), bytes(`${at}placed.bin`), pixels(`${at}rocks_colour.webp`), pixels(`${at}rocks_relief.avif`)]);
+    json(`${at}rocks.json`), bytes(`${at}rocks.bin`), bytes(`${at}placed.bin`), pixels(`${at}rocks_colour.webp`, look.texture), pixels(`${at}rocks_relief.avif`, look.texture)]);
   const view = new DataView(file), count = file.byteLength / 32;
   const rows = Math.ceil(count / 256), table = new Float32Array(256 * 3 * rows * 4);
   const X = new Float32Array(count), Y = new Float32Array(count), Z = new Float32Array(count), R = new Float32Array(count), S = new Float32Array(count), K = new Uint8Array(count);
@@ -34,18 +36,21 @@ export async function loadRocks(at, uniforms, anisotropy) {
     uRockRelief: { value: layers(relief, { anisotropy }) },
   };
 
+  // The pebbles use the same stone, placed by other code.
+  function materialWith(code, place, tint, more = {}) {
   const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, dithering: true });
   material.name = 'valley rocks';
+  material.defines = { ...material.defines, ...look.defines };
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms, own);
+    Object.assign(shader.uniforms, uniforms, own, more);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX}\nattribute vec2 at; varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint;`)
-      .replace('#include <beginnormal_vertex>', 'vec4 place = placed(0), turn = placed(1); vStone = placed(2); vec3 objectNormal = spin(turn, normal); vFace = objectNormal;')
+      .replace('#include <common>', `#include <common>\n${code}\nattribute vec2 at; varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint;`)
+      .replace('#include <beginnormal_vertex>', `${place} vec3 objectNormal = spin(turn, normal); vFace = objectNormal;`)
       .replace('#include <begin_vertex>', `vec3 local = spin(turn, position * place.w);
         vec3 transformed = place.xyz + local; vWorld = transformed; vAt = at;
-        vUp = local.y / place.w; vTint = fract(id * .61803);`);
+        vUp = local.y / place.w; vTint = ${tint};`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${NOISE}${SKY}${HAZE}
+      .replace('#include <common>', `#include <common>\n${NOISE}${SKY}${HAZE}${CONTACT}
         uniform highp sampler2DArray uRockColour, uRockRelief; uniform vec3 uBounce, uSoil;
         varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint;
         float landSun; float landOpen;`)
@@ -71,6 +76,7 @@ export async function loadRocks(at, uniforms, anisotropy) {
         stone = mix(stone, uSoil * (.75 + .5 * grit), clamp(dusty, 0., .8));
         landSun = mix(vStone.y, vStone.z, smoothstep(.1, .6, vUp));
         landOpen = vStone.w * mix(.42, 1., smoothstep(.02, .5, vUp)) * mix(.6, 1., n.y * .5 + .5);
+        landOpen *= 1. - hidden(vWorld);
         diffuseColor.rgb = stone;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(relief.b * 1.05, .45, 1.);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
@@ -81,6 +87,10 @@ export async function loadRocks(at, uniforms, anisotropy) {
         reflectedLight.indirectSpecular *= landOpen;`)
       .replace('#include <opaque_fragment>', 'outgoingLight = inHaze(outgoingLight, vWorld);\n#include <opaque_fragment>');
   };
+  material.customProgramCacheKey = () => code + place;
+  return material;
+  }
+  const material = materialWith(VERTEX, 'vec4 place = placed(0), turn = placed(1); vStone = placed(2);', 'fract(id * .61803)');
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = shader => {
     shader.uniforms.uPlaced = own.uPlaced;
@@ -137,7 +147,7 @@ export async function loadRocks(at, uniforms, anisotropy) {
     list.mesh.visible = list.count > 0;
   };
   return {
-    group, count,
+    group, count, meta, geo, materialWith,
     update(renderer, camera, focus, radius, sun) {
       renderer.getDrawingBufferSize(size);
       eye.setFromMatrixPosition(camera.matrixWorld);
@@ -153,14 +163,14 @@ export async function loadRocks(at, uniforms, anisotropy) {
         for (let p = 0; seen && p < 6; p++) { const q = planes[p]; if (q.normal.x * x + q.normal.y * y + q.normal.z * z + q.constant < -r) seen = false; }
         if (seen) {
           const e = S[i] * px;
-          const level = lods[2].error * e < .9 ? 2 : lods[1].error * e < .9 ? 1 : 0;
+          const level = lods[2].error * e < wrong ? 2 : lods[1].error * e < wrong ? 1 : 0;
           const l = lists[k * 3 + level];
           l.id.array[l.count++] = i;
         }
         // Into the shadow map: what stands close to the animal, or between it and the sun.
         const ax = x - focus.x, az = z - focus.z, along = ax * sun.x + az * sun.z;
         if (along > -reach - r && along < far + r && Math.abs(ax * sun.z - az * sun.x) < reach + r) {
-          const l = casts[k * 2 + (lods[1].error * S[i] * px < 1.5 ? 1 : 0)];
+          const l = casts[k * 2 + (lods[1].error * S[i] * px < wrong * 1.7 ? 1 : 0)];
           l.id.array[l.count++] = i;
         }
       }
