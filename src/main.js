@@ -164,7 +164,7 @@ $('#on').onclick = play; $('#sound').onclick = $('#sound2').onclick = () => list
 $('#stay').onclick = () => { game.state = 'play'; play() }
 async function elsewhere() {
   if (elsewhere.busy) return; elsewhere.busy = true; input.on = false; input.free(); $('#waitText').textContent = 'Flying to another valley'; bar.style.transform = 'scaleX(.1)'; $('#veil').classList.remove('gone'); await new Promise(r => setTimeout(r, 1250))
-  const old = game; if (old.seat) old.getOut(true); old.lookWarm(false); old.gone = true; number++; storm.clear(); old.empty(); old.finds.dispose(); for (const j of old.grown.values()) if (j.ready) { j.ready.trial?.dispose(); j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
+  const old = game; if (old.seat) old.getOut(true); old.gloves?.dispose(); old.lookWarm(false); old.gone = true; number++; storm.clear(); old.empty(); old.finds.dispose(); for (const j of old.grown.values()) if (j.ready) { j.ready.trial?.dispose(); j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
   net.leave(); if (!film || relay) net.join(number, {look: profile.look}); const g = game = await arrive(valley(number)); game.sounds = audio; keep(game); count(); Promise.resolve(g.met).then(() => { g.ready = true }); hud.end.set(false); $('#endTitle').textContent = ''; bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
 }
 $('#other').onclick = $('#again').onclick = elsewhere
@@ -172,8 +172,9 @@ $('#closeBook').onclick = () => { game.reading = false; play() }
 input.onFree = () => { if (game.reading || game.state !== 'play') return; rest() }
 document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); net.leaveScreen(document.hidden) })
 addEventListener('pagehide', () => { profile.save(); room.leave() })
-const pad = (id, down, up) => { const b = $(id); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('on'); down() }; b.onpointerup = b.onpointercancel = () => { if (id !== '#padLow' || !input.low) b.classList.remove('on'); up?.() } }
-pad('#padScan', () => { input.scanTouch = true }, () => { input.scanTouch = false }); pad('#padLow', () => { input.low = !input.low }); pad('#padDoor', () => input.hits.push('KeyE')); pad('#padBook', () => input.hits.push('Tab')); pad('#padHeat', () => input.hits.push('KeyQ')); pad('#padView', () => input.hits.push('KeyV'))
+const pad = (id, down, up) => { const b = $(id); b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('on'); down() }; b.onpointerup = b.onpointercancel = () => { if (id !== '#padLow' || !input.low || game.seat) b.classList.remove('on'); up?.() } }
+pad('#padScan', () => { input.scanTouch = true }, () => { input.scanTouch = false }); pad('#padLow', () => { if (game.seat) input.brake = true; else input.low = !input.low }, () => { input.brake = false }); pad('#padDoor', () => input.hits.push('KeyE')); pad('#padBook', () => input.hits.push('Tab')); pad('#padHeat', () => input.hits.push('KeyQ')); pad('#padView', () => input.hits.push('KeyV'))
+for (const [id, key] of [['#padDown','BracketLeft'], ['#padUp','BracketRight'], ['#padAuto','Digit0'], ['#padLamp','KeyL']]) pad(id, () => input.hits.push(key))
 addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) listen(); if (e.code === 'Enter' && game.state === 'title' && document.activeElement === document.body) $('#go').click() })
 
 let auto = ask.has('bot') ? new Bot(game) : null // ?bot: the page plays by itself, for measuring

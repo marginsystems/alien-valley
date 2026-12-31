@@ -16,7 +16,24 @@ export const UNITS = [
 ].map((u, i) => { const p = u.wheel ? WHEEL : BELT; return {...u, i, x: u.side * p.x, z: u.end * p.z, rest: p.rest, top: p.top, low: p.low, share: u.wheel ? .16 : .09} })
 
 export const STEER = {front: .50, rear: -.30}                  // full lock, radians
-export const PACE = {top: 12.6, boost: 15.3, back: 5.2}        // metres a second: 45 and 55 km/h, backwards 19
+export const PACE = {top: 12.6, boost: 15.3, back: 5.2}        // metres a second
+// The electric drive is automatic by default. Each manual range limits the
+// requested forward speed. A downshift lets the motors brake under load.
+export const RANGES = [PACE.top, 4.5, 8.5, PACE.top]
+export function shift(range, key, speed) {
+  if (key === 'Digit0' || key === 'Auto') return 0
+  const delta = key === 'BracketLeft' || key === 'Minus' ? -1 : key === 'BracketRight' || key === 'Equal' ? 1 : 0
+  if (!delta) return range
+  const auto = Math.abs(speed) > RANGES[2] ? 3 : Math.abs(speed) > RANGES[1] ? 2 : 1
+  // From automatic, ] selects the next range up. [ always engages reduction.
+  return Math.max(1, Math.min(3, (range || auto) + delta))
+}
+// Centre of a passenger's two vertical grab handles, relative to their seat.
+export const BRACE = {half: .352, y: 1.062, reach: .454}
+export const LADDER = {x: 2.25, half: .38, low: -2.72, high: 1.49, pitch: .475}
+export const HELM = {at: [.62, 1.271, 5.09], tilt: .72, radius: .247, lock: .7}
+export const PEDAL = {pads: [[.405, .151], [.835, .174]], y: .396, z: 5.97, tilt: .52, half: .107, depth: .018}
+export const DIAL_MPS = 40 * .44704
 
 // How far a hub that stands at height y (C, in the hull) has swung, and where that puts it sideways.
 export const swing = y => Math.asin(Math.max(-1, Math.min(1, (y - AXLE.y) / AXLE.long))) - AXLE.tilt

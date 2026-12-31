@@ -113,8 +113,6 @@ export function createPaint({world, shade, quality = 1, anisotropy = 8}) {
         ['#include <skinbase_vertex>', BONES], ['#include <skinnormal_vertex>', 'vPartN = objectNormal; objectNormal = normalize(mat3(boneX) * objectNormal * skinWeight.x + mat3(boneY) * objectNormal * skinWeight.y);'], ['#include <skinning_vertex>', PLACE],
         ['#include <project_vertex>', `#include <project_vertex>
         vPart = position * ${K.toFixed(3)}; vHull = transformed; vHullN = objectNormal; vWorldUp = normalize(mat3(modelMatrix) * objectNormal); vShade = shade; vTint = tint; vTag = tag; vBone = skinIndex.x;`]])
-      // The lamps outside do not shine into the cabin.
-      if (cabin) s.fragmentShader = swap(s.fragmentShader, [['#include <lights_fragment_begin>', swap(T.ShaderChunk.lights_fragment_begin, [['( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', '0']])]])
       s.fragmentShader = swap(s.fragmentShader, [['#include <common>', '#include <common>\n' + pars], ['#include <color_fragment>', surface], ['#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rdRough, .06, 1.);'], ['#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(rdMetal, 0., 1.);'],
         ['#include <normal_fragment_maps>', bump], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += rdGlow;'], ['#include <aomap_fragment>', open], ['#include <opaque_fragment>', '#include <opaque_fragment>\n' + haze]])
     }

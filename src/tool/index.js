@@ -16,7 +16,7 @@ export async function createTool({renderer, scene, camera, world, quality = 1}) 
   scene.add(group)
   let sound = null, now = 0, lamp = .3, away = false, low = 0, vLow = 0
   const tool = {
-    group, triangles: hand.triangles,
+    group, glove: hand.glove, triangles: hand.triangles,
     update(dt, state = {}) {
       now += dt; if (camera.isPerspectiveCamera) motion.fit(Math.tan(camera.fov * Math.PI / 360) / camera.zoom, camera.aspect, state.room); motion.update(dt, state); screen.update(dt, U.uLit.value < .1 ? 2 : U.uLit.value < .7 ? 1 : 0); const a = motion.at
       const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps; for (let i = 0; i < steps; i++) { vLow += (120 * ((away ? 1 : 0) - low) - 20 * vLow) * h; low += vLow * h } group.visible = low < .97; hold.position.set(a.x, a.y - .34 * low, a.z); hold.rotation.set(a.pitch, a.yaw, a.roll, 'YXZ'); hold.updateMatrix(); local.copy(hold.matrix)
@@ -26,7 +26,7 @@ export async function createTool({renderer, scene, camera, world, quality = 1}) 
       const beat = {warn: Math.sin(now * 12.6) > 0 ? 3.2 : .15, scan: .6 + .5 * Math.sin(now * 9), done: 1.6}[screen.mode] ?? .12; lamp += (beat - lamp) * (1 - Math.exp(-dt * 22)); U.uLampK.value = lamp
       U.uDust.value += ((state.storm ?? 0) - U.uDust.value) * (1 - Math.exp(-dt * .15)); hand.shade(world.light.sunDirection.value)
     },
-    stow(v) { away = v }, // both hands are needed: it goes down out of the picture
+    stow(v, immediate = false) { away = v; if (v && immediate) { low = 1; vLow = 0; group.visible = false } }, // both hands are needed: it goes down out of the picture
     show(d) { screen.show(d) },
     sound(ctx, out) { sound?.dispose(); sound = createToolSound(ctx, out) },
     click() { sound?.click() }, tick(share) { sound?.tick(share) }, done() { sound?.done() }, warn() { sound?.warn() },

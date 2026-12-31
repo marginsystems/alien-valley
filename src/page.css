@@ -31,7 +31,33 @@ button:hover { background: #fff5e63d } button:focus-visible, button.on, button[a
 #guide header { display: flex; align-items: center; gap: 14px; margin-bottom: 12px } #guide h2 { font-size: 20px; font-weight: 600 } #guide header p { color: var(--dim); font-size: 14px } #closeBook { margin-left: auto }
 #pages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px } #pages article { background: #f6f0e612; border-radius: 7px; overflow: hidden; display: flex; flex-direction: column } #pages figure { aspect-ratio: 720 / 450; background: #cfc7b614 } #pages canvas { display: block; width: 100%; height: 100% }
 #pages article > div { padding: 9px 12px 12px } #pages h3 { font-size: 16px; font-weight: 600 } #pages p { font-size: 13px; color: var(--dim); margin-top: 3px } #pages .missing h3 { color: #f6f0e68c; font-weight: 500 }
-#pads { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto auto; gap: 8px; visibility: hidden } #pads button { height: 46px; min-width: 74px; background: #1c1815a8 } #pads button.on { background: #6b6156e0 } #pads #padScan { background: #f6f0e6; color: #2a241c; font-weight: 600 } #pads #padScan.on { background: #d8cdb8 }
+#drive { position: absolute; top: max(20px,env(safe-area-inset-top)); left: max(24px,env(safe-area-inset-left)); font-size: 14px; font-weight: 500; pointer-events: none; padding: 8px 14px 9px; border-radius: 7px; background: linear-gradient(110deg,#191713d6,#241d15ad); line-height: 1.35; color: #fff5e6; font-variant-numeric: tabular-nums }
+#drive div, #drive .help { display: flex; align-items: center; gap: 12px; margin-top: 6px }
+#drive div:first-child { margin-top: 0 }
+#drive strong { min-width: 3.6em; font-size: 21px; font-variant-numeric: tabular-nums }
+#drive b { font-size: 15px; padding: 2px 7px; background: #e7b36f22; border-radius: 4px; color: #ffdfa3 }
+#drive kbd { margin-left: 0; background: #fff4dd27 }
+#drive .keyboard { line-height: 1.32 }
+@media (max-width: 700px) {
+  #drive { font-size: 12px; left: 12px; top: 12px; padding: 5px 9px }
+  #drive strong { font-size: 18px }
+  #drive .keyboard kbd { min-width: 18px; padding: 1px 4px; font-size: 12px }
+  #drive .manual, #drive div:first-child { max-width: calc(100vw - 44px); flex-wrap: wrap; gap: 3px 8px }
+  #drive .manual { max-width: min(250px, 100vw - 44px) }
+  body:not(.touch) #drive:not([hidden]) ~ #news { top: 137px }
+}
+@media (min-width: 701px) and (max-width: 1490px) {
+  body:not(.touch) #drive:not([hidden]) ~ #news { left: auto; right: 16px; translate: 0; top: max(20px,env(safe-area-inset-top)); width: min(560px, 100vw - 548px) }
+}
+@media (max-height: 520px) {
+  body.touch #drive:not([hidden]) ~ #news { left: auto; right: 16px; translate: 0; top: 12px; width: min(500px, 100vw - 224px) }
+  #pads.driving { grid-template-columns: repeat(4, auto); gap: 5px }
+  #pads.driving #padDown { grid-column: 3 }
+  #pads.driving button { min-width: 0; padding: 0 9px; height: 44px }
+}
+#drive .help { font-size: 13px; color: #fbefdb }
+#drive.compact div:not(:first-child), #drive.riding .manual, body.touch #drive .keyboard, #pads:not(.driving) .lever, #pads button[hidden] { display: none }
+#pads { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto auto; gap: 8px; visibility: hidden } #pads button { height: 46px; min-width: 74px; background: #1c1815a8 } #pads button[aria-pressed=true], #pads button.on { background: #6b6156e0 } #pads #padScan { background: #f6f0e6; color: #2a241c; font-weight: 600 } #pads #padScan.on { background: #d8cdb8 }
 #veil { z-index: 5; display: grid; place-items: center; background: #2b2824; transition: opacity 1.2s cubic-bezier(.2, .7, .2, 1) } #veil.gone { opacity: 0 }
 #bar { display: block; width: 190px; height: 2px; margin-top: 14px; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%; transition: transform .6s cubic-bezier(.2, .8, .2, 1) }
 @media (max-width: 900px) {
@@ -40,6 +66,8 @@ button:hover { background: #fff5e63d } button:focus-visible, button.on, button[a
 }
 @media (max-width: 900px) and (orientation: portrait) {
   #pages { grid-template-columns: repeat(2, 1fr) } #title, #pause, #end { padding-inline: 18px } button { height: 40px } #hint > div { white-space: normal } #found { right: 12px; top: 26% }
+  body.touch #drive:not([hidden]):not(.riding) ~ #low { padding-bottom: 192px }
+  #pads.driving #padDown { grid-column: 3 }
   #pads { left: 16px; right: 16px; grid-template-columns: 1.5fr 1fr 1fr 1fr } #pads button { min-width: 0; padding: 0 6px } body.touch #low { grid-template-columns: 1fr; gap: 10px; padding-inline: 16px; padding-bottom: 136px } body.touch #hint { text-align: left } body.touch #hint > div { justify-self: start }
 }
 @media (max-height: 500px) { #found { top: 12px; right: 12px; translate: 0 0; width: 190px } #found > div { padding: 7px 11px 9px } #found h2 { font-size: 16px } #found p { font-size: 12px; margin-top: 2px } #pages { gap: 8px } #pages article > div { padding: 6px 9px 8px } #pages h3 { font-size: 14px } #pages p { font-size: 11.5px; margin-top: 1px } }

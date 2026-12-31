@@ -1,5 +1,6 @@
 // The words on the screen. Every change comes and goes on a spring, driven by the game's own clock.
 import {clamp} from '../animal/random.js'
+import {mph} from './valley.js'
 const $ = s => document.querySelector(s)
 
 // Something that is there or not, and moves a little when it comes and goes.
@@ -43,8 +44,32 @@ export class Hud {
     this.dark = $('#dark'); this.black = $('#black'); this.shows = [this.all, this.line, this.pod, this.found, this.guide, this.title, this.end, this.pause, this.pads, this.self]; this.words = [this.tag, this.hint, this.news, this.count]; this.cell = []; this.foundFor = 0; this.newsFor = 0
   }
   key(name, touch) { return this.touch ? `<b>${touch}</b>` : key(name) }
-  // Clearance for the instrument, in half-screen units. Transforms used to
-  // slide the controls into view do not affect their final layout offsets.
+  crawler(ride, seat, chase, gear, lamps, expanded) {
+    const state = !ride ? '' : seat ? 'passenger' : 'driver'
+    if (state !== this.aboard) {
+      this.aboard = state
+      $('#drive').hidden = !ride
+      $('#drive').classList.toggle('riding', seat > 0)
+      $('#pads').classList.toggle('driving', state === 'driver')
+      $('#padDoor').textContent = ride ? 'Exit' : 'Use'
+      if (!ride) $('#padView').textContent = 'View'
+      $('#padLow').textContent = ride ? 'Brake' : 'Crouch'
+      $('#padLow').hidden = seat > 0
+      this.room = null
+    }
+    if (!ride) return
+    $('#drive').classList.toggle('compact', !expanded)
+    const write = (el, value) => { if (el.textContent !== value) el.textContent = value }
+    write($('#roadSpeed'), mph(ride.speed))
+    write($('#range'), seat ? 'Passenger' : ride.speed < -.18 ? 'Reverse' : gear ? 'Gear ' + gear : 'Auto')
+    write($('#cameraMode'), chase ? 'Cabin' : 'Chase')
+    if (this.touch) {
+      write($('#padView'), chase ? 'Cabin' : 'Chase')
+      $('#padLamp').setAttribute('aria-pressed', String(!!lamps))
+    }
+  }
+  // Clearance for the instrument, in half-screen units. Use the final layout
+  // offsets, independent of any transforms sliding the controls into view.
   padRoom() {
     if (!this.touch) return
     const w = innerWidth, h = innerHeight, pad = this.pads.el

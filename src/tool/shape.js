@@ -5,6 +5,7 @@ import {M} from '../pod/model.js'
 export const LCD = {w: .1080, h: .0720, y: .008, z: .0262}
 export const GRIP = {top: [0, -.054, -.008], low: [0, -.176, .022], half: .0165, deep: .0225}
 export const WRIST = {at: [.0630, -.1475, .1235], along: [.30, -.45, .84]} // the ring between glove and sleeve and where the arm goes
+export const SLEEVE = {rows: 74, columns: 96} // final strip of glove.bin
 export const SHEET = 1024
 
 export function buildTool(size = SHEET) {

@@ -16,7 +16,7 @@ export class Input {
   }
   lock() { try { const p = this.canvas.requestPointerLock?.({unadjustedMovement: true}); p?.catch?.(() => this.canvas.requestPointerLock?.()?.catch?.(() => {})) } catch { /* dragging still works */ } }
   free() { if (document.pointerLockElement) document.exitPointerLock() }
-  drop() { this.held.clear(); this.scan = false; this.drag = null; this.stick.x = this.stick.z = 0 }
+  drop() { this.held.clear(); this.scan = this.scanTouch = this.brake = this.stick.fast = false; this.drag = null; this.stick.x = this.stick.z = 0 }
   // The left thumb walks, the right thumb looks.
   down(e) { if (!this.on) return; this.canvas.setPointerCapture(e.pointerId); const left = e.clientX < innerWidth * .42 && ![...this.fingers.values()].some(f => f.left); this.fingers.set(e.pointerId, {left, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY}) }
   move(e) {
@@ -26,11 +26,11 @@ export class Input {
     if (f.left) { const dx = (e.clientX - f.x0) / 56, dy = (e.clientY - f.y0) / 56, l = Math.max(1, Math.hypot(dx, dy)); this.stick.x = dx / l; this.stick.z = -dy / l; this.stick.fast = l > 1.55 } else { this.turnX += (e.clientX - f.x) * .0055; this.turnY += (e.clientY - f.y) * .0045 }
     f.x = e.clientX; f.y = e.clientY
   }
-  up(e) { const f = this.fingers.get(e.pointerId); if (f?.left) this.stick.x = this.stick.z = 0; this.fingers.delete(e.pointerId) }
+  up(e) { const f = this.fingers.get(e.pointerId); if (f?.left) { this.stick.x = this.stick.z = 0; this.stick.fast = false } this.fingers.delete(e.pointerId) }
   read() {
     const h = this.held, on = (...c) => c.some(k => h.has(k)) ? 1 : 0, w = this.want
     w.x = clamp(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + this.stick.x, -1, 1); w.z = clamp(on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') + this.stick.z, -1, 1)
-    w.run = !!on('ShiftLeft', 'ShiftRight') || !!this.stick.fast; w.crouch = !!on('KeyC', 'ControlLeft') || this.low; w.jump = this.hits.includes('Space'); w.scan = this.scan || !!on('KeyF') || !!this.scanTouch; w.brake = !!on('Space'); w.zoom = this.zoom; this.zoom = 0
+    w.run = !!on('ShiftLeft', 'ShiftRight') || !!this.stick.fast; w.crouch = !!on('KeyC', 'ControlLeft') || this.low; w.jump = this.hits.includes('Space'); w.scan = this.scan || !!on('KeyF') || !!this.scanTouch; w.brake = this.brake || !!on('Space'); w.zoom = this.zoom; this.zoom = 0
     w.turnX = this.turnX * this.speed; w.turnY = this.turnY * this.speed; this.turnX = this.turnY = 0; w.hits = this.hits; this.hits = []; return w
   }
 }

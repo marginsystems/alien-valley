@@ -16,7 +16,7 @@ export class View {
     const push = [clamp(-d.turn * s[S.v] * .004, -.03, .03), clamp(-d.vy * .018, -.035, .035), clamp(-ride.gain * .006, -.035, .035)]; for (let t = Math.min(dt, .1); t > 0; t -= .008) { const h = Math.min(t, .008); for (let k = 0; k < 3; k++) { w[k + 3] += ((push[k] - w[k]) * 90 - w[k + 3] * 13) * h; w[k] += w[k + 3] * h } }
     V.set(x * K + w[0], y * K + w[1], z * K + w[2]).applyMatrix4(ride.group.matrixWorld); camera.position.copy(V)
     // Of roll and pitch the eyes keep a part out: the neck holds the head up.
-    E.set(0, s[S.yaw], 0); F.setFromEuler(E); Q.copy(F).slerp(ride.group.quaternion, .72); E.set(clamp(pitch - .05, -1.3, 1.3), Math.PI + clamp(yaw, -2.8, 2.8), 0); camera.quaternion.copy(Q).multiply(F.setFromEuler(E)); camera.updateMatrixWorld()
+    E.set(0, s[S.yaw], 0); F.setFromEuler(E); Q.copy(F).slerp(ride.group.quaternion, .72); E.set(clamp(pitch, -1.3, 1.3), Math.PI + clamp(yaw, -2.8, 2.8), 0); camera.quaternion.copy(Q).multiply(F.setFromEuler(E)); camera.updateMatrixWorld()
   }
   // How far the arm must be lifted so that nothing stands between the machine and the lens, which will be a little further soon.
   need(tx, ty, tz, a, tilt, arm, vx, vz) {

@@ -30,3 +30,15 @@ the shadow, a third is drawn from 75 m on. From the seat a cabin made in code ta
 **Looking at it.** `npx vite`, then `/tools/ride/view.html` (W A S D, Shift, Space, L lamps, V seat or chase, drag to look).
 Pictures: `sh tools/ride/shots.sh near seat film_chase`, places in `tools/ride/shots.json`. How a drive feels in numbers:
 `node tools/ride/feel.mjs`. The files in `public/ride` come from `sh tools/ride/pack.sh`.
+
+**In the valley**
+
+- E takes the nearer ladder. The driver brakes before climbing back down.
+- V cuts between the cabin and the chase camera. Q switches thermal imaging. H brings the key hints back.
+- W A S D drive and steer, Shift boosts, Space brakes, L switches the lamps.
+- [ and ] select lower or higher forward ranges. Minus and equals work too. 0 returns to automatic. The caps are 4.5, 8.5 and 12.6 m/s before boost. Reverse works in all ranges. The speedometer reads mph.
+- The rails, steering rim, seat positions and pedal treads in `plan.js` also locate the explorer's hands and feet. Keep the grip and clearance tests in `test/ride/seat.test.js` with any interior changes.
+
+**Cabin lighting**
+
+Run `node tools/ride/cabin.mjs` then `blender -b --python-exit-code 1 -P tools/ride/bounce.py` on the build machine after changing the interior. Commit `public/ride/cabin.bin`. Its two RGB and direction layers use a 15 × 10 × 22 grid in cabin space. The six Cycles measurements at each point capture the cabin's response to a unit sky. The runtime scales the result with the changing valley light and the instrument panel. A moving crawler carries this bake with it.

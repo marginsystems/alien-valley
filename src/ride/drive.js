@@ -3,12 +3,12 @@
 // A sprung hull (height, pitch, roll) on eight feet: four tyres and four belts, each of which looks for the ground under its own
 // outline. In the plane it is a car with the rear wheels steering against the front ones. Steps are always 1/120 s; what is drawn
 // lies between the last two of them. Rocks a tyre can climb lift it and cost speed, higher ones stop it.
-import {AXLE, BELT, HULL, K, PACE, REST, SQUASH, STEER, TYRE, UNITS, WHEEL, hubX} from './plan.js'
+import {AXLE, BELT, HULL, K, PACE, RANGES, REST, SQUASH, STEER, TYRE, UNITS, WHEEL, hubX} from './plan.js'
 
 export const STEP = 1 / 120
 const G = 9.81, N = UNITS.length, clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v
 const LONG = 2 * WHEEL.z * K, BEND = (Math.tan(STEER.front) - Math.tan(STEER.rear)) / LONG
-const IP = 11.6, IR = 4.4, STIFF = 5.2, W = Math.sqrt(G * STIFF)  // inertia over mass, spring, its own beat (about 1.1 times a second)
+const IP = 13, IR = 5, STIFF = 5.2, W = Math.sqrt(G * STIFF)  // inertia over mass, spring, its own beat (about 1.1 times a second)
 const WIDE = (WHEEL.x + WHEEL.half) * K, NOSE = HULL.front * K, TAIL = HULL.back * K
 // Where the outline of a tyre is sampled: along it, and how much lower the tread is there.
 const RIM = [-.92, -.70, -.46, -.23, 0, .23, .46, .70, .92].map(s => [s * TYRE * K, (1 - Math.sqrt(1 - s * s)) * TYRE * K])
@@ -67,15 +67,18 @@ export class Drive {
       const was = s[hub]; this.hubV[i] -= 26 * dt; let y = was + this.hubV[i] * dt; const touch = y <= floor + .004; if (y <= floor) y = floor; if (y < low) y = low; this.hubV[i] = clamp((y - was) / dt, -9, 9); s[hub] = y; this.on[i] = touch && y > low - 1e-6 && floor >= low - 1e-4 ? 1 : 0; this.under[i] = reach
       if (!u.wheel) { const own = this.on[i] ? this.lean : clamp(-s[S.pitch], -.48, .48); s[S.tilt + i] += (own - s[S.tilt + i]) * Math.min(1, dt * 26) }
       const c = (y - rest) / cos, rate = clamp((c - this.pressed[i]) / dt, -4, 4); this.pressed[i] = c; pump += Math.abs(rate) * u.share
-      let f = 0; if (this.on[i]) { f = c < 0 ? 1 / (1 - STIFF * c * 1.15) : 1 + STIFF * c + 34 * c * c; f = Math.max(0, f * G + clamp(rate, -2.4, 1.5) * 2 * W * (rate > 0 ? .34 : .52)) * u.share; feet++ }
+      let f = 0; if (this.on[i]) { f = c < 0 ? 1 / (1 - STIFF * c * 1.15) : 1 + STIFF * c + 28 * c * c; f = Math.max(0, f * G + clamp(rate, -2.4, 1.5) * 2 * W * (rate > 0 ? .32 : .59)) * u.share; feet++ }
       this.load[i] += (f / (G * u.share) - this.load[i]) * Math.min(1, dt * 40); this.flat[i] += (clamp(this.load[i], 0, 1.25) - this.flat[i]) * dt * 9; s[S.squash + i] = u.wheel ? clamp(reach - y, 0, .13 * K) : 0
       const dx = this.px[i] - s[S.x], dz = this.pz[i] - s[S.z], left = dx * cy - dz * sy, fore = dx * sy + dz * cy; up += f; tp -= fore * f; tr += left * f
       this.fore[i] = fore; this.across[i] = left
     }
     // No spring gets shorter than its stop: there the hull is carried up with the foot.
-    for (let pass = 0; pass < 3; pass++) for (const u of UNITS) { const i = u.i; this.world(u.x * K, u.top * K, u.z * K); const over = s[S.hub + i] - this.wy; if (over > 0) this.stop(this.across[i], this.fore[i], over, Math.max(0, this.hubV[i]), .1) }
-    for (const [x, y, z] of KEELS) { this.world(x, y, z); const deep = this.ground.height(this.wx, this.wz) - this.wy; if (deep > 0 && (y > -1 || deep < .16)) { const dx = this.wx - s[S.x], dz = this.wz - s[S.z]; this.stop(dx * cy - dz * sy, dx * sy + dz * cy, Math.min(deep, .06), 0, .1); s[S.v] *= 1 - 2.2 * dt; this.scrape = 1 } }
-    this.vy += (up - G) * dt; this.vp += ((tp - along * 2.3 * 1.9) / IP) * dt; this.vr += ((tr + across * 2.3 * .85) / IR) * dt; if (still) { this.vy *= .97; this.vp *= .97; this.vr *= .97 }
+    for (let pass = 0; pass < 3; pass++) for (const u of UNITS) { const i = u.i; this.world(u.x * K, u.top * K, u.z * K); const over = s[S.hub + i] - this.wy; if (over > 0) this.stop(this.across[i], this.fore[i], over, clamp(this.hubV[i] * .76, 0, 2.25), .025) }
+    for (const [x, y, z] of KEELS) { this.world(x, y, z); const deep = this.ground.height(this.wx, this.wz) - this.wy; if (deep > 0 && (y > -1 || deep < .16)) { const dx = this.wx - s[S.x], dz = this.wz - s[S.z]; this.stop(dx * cy - dz * sy, dx * sy + dz * cy, Math.min(deep, .06), 0, .02); s[S.v] *= 1 - 2.2 * dt; this.scrape = 1 } }
+    this.vy += (up - G) * dt; this.vp += ((tp - along * 2.3 * 1.6) / IP) * dt; this.vr += ((tr + across * 2.3 * .85) / IR) * dt; // The bump stop carries position. Only part of the unsprung hub's
+    // upward impulse reaches the much heavier cabin above the damper.
+    if (feet) { this.vy *= 1 - .42 * dt; this.vp *= 1 - .47 * dt; this.vr *= 1 - .52 * dt }
+    if (still) { this.vy *= .97; this.vp *= .97; this.vr *= .97 }
     s[S.y] += this.vy * dt; s[S.pitch] += this.vp * dt; s[S.roll] += this.vr * dt
     for (const [k, v, most] of [[S.pitch, 'vp', .64], [S.roll, 'vr', .64]]) if (Math.abs(s[k]) > most) { s[k] = Math.sign(s[k]) * most; this[v] = 0 }
     this.feel.pump += (pump - this.feel.pump) * Math.min(1, dt * 14); this.feet = feet
@@ -133,7 +136,7 @@ export class Drive {
   }
 
   step() {
-    const s = this.now, w = this.want, dt = STEP, f = this.feel, v0 = s[S.v], drive = clamp(w.drive || 0, -1, 1), top = w.boost ? PACE.boost : PACE.top; this.scrape = 0
+    const s = this.now, w = this.want, dt = STEP, f = this.feel, v0 = s[S.v], drive = clamp(w.drive || 0, -1, 1), top = (RANGES[w.gear] ?? PACE.top) * (w.boost ? PACE.boost / PACE.top : 1); this.scrape = 0
     // Steering takes a moment, comes back faster, and gives less lock the faster it goes.
     const hold = 5.4 / Math.max(BEND * v0 * v0, 1e-6), ask = clamp(w.steer || 0, -1, 1) * Math.min(1, hold), quick = Math.abs(ask) < Math.abs(s[S.steer]) || ask * s[S.steer] < 0 ? 3.4 : 2.3; s[S.steer] += clamp((ask - s[S.steer]) * 9, -quick, quick) * dt
     // The ground under the machine as a plane.
@@ -155,7 +158,7 @@ export class Drive {
     s[S.v] = v
     // Turning: like a car, and at a crawl the belts help by running against each other.
     const crawl = Math.max(0, 1 - Math.abs(v) / 3) * (Math.abs(drive) > .05 && !w.brake ? 1 : 0), turn = v * BEND * s[S.steer] + crawl * .34 * s[S.steer] * (drive < 0 ? -1 : 1); this.turn += (turn - this.turn) * Math.min(1, dt * 8)
-    const lean = G * Math.sin(Math.atan(this.slopeSide)), most = 6.4 * grip * dt; this.side -= (this.turn * v + lean) * dt; const keep = -this.side; this.side += clamp(keep, -most, most)
+    const lean = G * Math.sin(Math.atan(this.slopeSide)), most = 7.4 * grip * dt; this.side -= (this.turn * v + lean) * dt; const keep = -this.side; this.side += clamp(keep, -most, most)
     const cy = Math.cos(s[S.yaw]), sy = Math.sin(s[S.yaw]); s[S.x] += (v * sy + this.side * cy) * dt; s[S.z] += (v * cy - this.side * sy) * dt; s[S.yaw] += this.turn * dt
     this.walls(); this.springs(clamp((s[S.v] - v0) / dt, -9, 6), clamp(this.turn * s[S.v], -7, 7))
     this.roll(dt, clamp(Math.abs(this.push) * this.blocked * .9, 0, 2) * Math.sign(this.push))
@@ -166,7 +169,7 @@ export class Drive {
 
   // Any dt: whole steps are done, the rest waits. After a long pause it goes on where it was.
   update(dt, want) {
-    const w = this.want; if (want) { w.drive = want.drive || 0; w.steer = want.steer || 0; w.brake = !!want.brake; w.boost = !!want.boost } else { w.drive = w.steer = 0; w.brake = true; w.boost = false }
+    const w = this.want; w.gear = want?.gear | 0; if (want) { w.drive = want.drive || 0; w.steer = want.steer || 0; w.brake = !!want.brake; w.boost = !!want.boost } else { w.drive = w.steer = 0; w.brake = true; w.boost = false }
     dt = clamp(dt || 0, 0, .1); const f = this.feel; f.hit *= Math.exp(-dt * 9); this.left += dt
     // Stands, is settled and nobody wants anything: nothing to work out.
     if (this.quiet > 1 && !w.drive && !w.steer) { const n = Math.floor(this.left / STEP); this.left -= n * STEP; this.time += n * STEP; f.load = f.pump = f.slip = f.gravel = 0; f.brake = w.brake ? 1 : 0; return this.show() }

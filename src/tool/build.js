@@ -26,7 +26,7 @@ export async function buildHand({renderer, world, sheet, assets = `${import.meta
   for (const k of [g, soft]) { const c = new T.Mesh(k, paint.body); c.castShadow = true; c.frustumCulled = false; casters.add(c) }
   const middle = new T.Vector3(.01, -.05, .02), sun = new T.Vector3(), was = new T.Vector3(), turn = new T.Quaternion()
   return {
-    group, paint, uniforms: U, triangles: (bin.index.length + soft.index.count) / 3,
+    group, paint, glove: {geometry: soft, grain: U.uGrain}, uniforms: U, triangles: (bin.index.length + soft.index.count) / 3,
     // The scanner turns under the sun, not the sun: its shadows are found in its own frame.
     shade(world2) { sun.copy(world2); group.matrixWorld.decompose(new T.Vector3(), turn, new T.Vector3()); sun.applyQuaternion(turn.invert()); if (sun.distanceToSquared(was) < 4e-6) return; was.copy(sun); U.uSunIn.value.copy(sun); own.draw(casters, middle, sun) },
     dispose() { for (const m of parts) m.geometry.dispose(); paint.dispose(); own.dispose(); bake.dispose() }

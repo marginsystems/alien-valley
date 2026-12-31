@@ -1,7 +1,7 @@
 // The glove that holds the scanner and the sleeve behind it: a thick work glove of a suit, woven back, rubber where it
 // grips, a guard over the knuckles, a strap at the wrist. Made of distances (capsules melted into each other), then
 // turned into a mesh. tools/pod/bake.mjs calls this and stores the result with its baked light in public/pod/glove.bin.
-import {GRIP, WRIST} from '../../src/tool/shape.js'
+import {GRIP, WRIST, SLEEVE} from '../../src/tool/shape.js'
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.hypot(...a), unit = a => { const l = len(a); return a.map(v => v / l) }, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 const melt = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25 }
 // Points are given along the grip (down), to the right and forward (away from the reader).
@@ -71,7 +71,7 @@ export function buildGlove(step = .0017) {
   const {pos, idx} = nets(glove, [-.056, -.215, -.072], [.118, -.056, .134], step), N = pos.length / 3, normal = new Float32Array(N * 3), tag = new Uint8Array(N * 4), o = {}
   for (let i = 0; i < N; i++) { let p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]; for (let k = 0; k < 2; k++) { const d = glove(p), g = slope(glove, p); p = add(p, g, -clamp(d, -step, step) * .8) } pos[i * 3] = p[0]; pos[i * 3 + 1] = p[1]; pos[i * 3 + 2] = p[2]; const g = slope(glove, p); normal.set(g, i * 3); glove(p, o); tag[i * 4] = o.rubber * 255; tag[i * 4 + 1] = o.strap * 255; tag[i * 4 + 2] = clamp(o.crease * .5) * 255 }
   // The sleeve: a tube of heavy cloth that hangs in folds, thrown wider above the elbow.
-  const a = unit(WRIST.along), u = unit([a[1], -a[0], 0]), w = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]], S = 74, R = 96, long = .34, from = pos.length / 3, P2 = [...pos], I = [...idx]
+  const a = unit(WRIST.along), u = unit([a[1], -a[0], 0]), w = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]], S = SLEEVE.rows, R = SLEEVE.columns, long = .34, from = pos.length / 3, P2 = [...pos], I = [...idx]
   const cloth = (s, t) => { const c = Math.cos(t), n = Math.sin(t), wide = .0455 + .0135 * smooth(0, .05, s) + .012 * smooth(.05, .3, s), f1 = noise(c * 1.6 + 5, n * 1.6 + 5, s * 34), f2 = noise(c * 3.1 + 9, n * 3.1, s * 70 + c * 1.5), ridge = 1 - Math.abs(f1 * 2 - 1), grow = smooth(0, .03, s), r = wide + grow * (.0105 * (Math.pow(ridge, 2) - .35) + .0035 * (f2 - .5)); return add(add(add(WRIST.at, a, .010 + s), u, c * r), w, n * r - .02 * s) }
   const cn = [], ct = []; for (let i = 0; i <= S; i++) for (let j = 0; j <= R; j++) { const s = long * i / S, t = j / R * Math.PI * 2, e = .0012, p = cloth(s, t), x = sub(cloth(s + e, t), cloth(Math.max(0, s - e), t)), y = sub(cloth(s, t + .02), cloth(s, t - .02)), n = unit([y[1] * x[2] - y[2] * x[1], y[2] * x[0] - y[0] * x[2], y[0] * x[1] - y[1] * x[0]]), o2 = sub(p, add(add(WRIST.at, a, .010 + s), w, -.02 * s)); const k = dot(n, o2) < 0 ? -1 : 1; P2.push(...p); cn.push(n[0] * k, n[1] * k, n[2] * k); ct.push(0, 0, 0, 0) }
   for (let i = 0; i < S; i++) for (let j = 0; j < R; j++) { const k = from + i * (R + 1) + j; I.push(k, k + 1, k + R + 2, k, k + R + 2, k + R + 1) }

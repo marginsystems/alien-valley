@@ -80,13 +80,15 @@ export class Motion {
   }
   // In the crawler the seat says where the head is.
   ride(dt, i) {
-    this.seat = clamp(this.seat + (i.seat ? dt : -dt) * 2.6); if (i.seat) { (this.chair ??= {eye: new V(), turn: new Q()}).eye.copy(i.seat.eye); this.chair.turn.copy(i.seat.turn) } if (!this.seat || !this.chair) return
+    this.seat = clamp(this.seat + (i.seat ? dt : -dt) * 2.6); if (i.seat) { (this.chair ??= {eye: new V(), turn: new Q()}).eye.copy(i.seat.eye); this.chair.turn.copy(i.seat.turn); this.chair.hands = i.seat.hands } if (!this.seat || !this.chair) return
     const {body, spots: P, sit: s} = this, {eye, turn} = this.chair, k = this.seat * this.seat * (3 - 2 * this.seat), to = (x, y, z, out) => out.set(x, y, z).applyQuaternion(turn).add(eye)
-    to(0, -.735, -.13, s.p); s.q[0].copy(turn).multiply(q1.setFromAxisAngle(X, -.16)); for (const [n, a] of [['spine_01', -.10], ['spine_02', -.03], ['spine_03', .02], ['neck_01', .05]]) s.q[J[n]].copy(turn).multiply(q1.setFromAxisAngle(X, a)); for (const n of ['clavicle_l', 'clavicle_r']) s.q[J[n]].copy(s.q[J.spine_03])
+    to(0, -.729, -.078, s.p); s.q[0].copy(turn).multiply(q1.setFromAxisAngle(X, -.16)); for (const [n, a] of [['spine_01', -.10], ['spine_02', -.03], ['spine_03', .02], ['neck_01', .05]]) s.q[J[n]].copy(turn).multiply(q1.setFromAxisAngle(X, a)); for (const n of ['clavicle_l', 'clavicle_r']) s.q[J[n]].copy(s.q[J.spine_03])
     q3.setFromAxisAngle(Y, i.yaw).multiply(q2.setFromAxisAngle(X, -i.pitch)); s.q[J.Head].copy(q3); s.place(P)
     for (const [n, sign] of [['l', 1], ['r', -1]]) {
-      const g = limb('leg_' + n), e = limb('arm_' + n); s.q[g.a].copy(turn); reach(s, P, 'leg_' + n, to(sign * .15, -1.08, .50, v1), v2.set(sign * .12, .8, 1).applyQuaternion(turn), 1); q1.copy(turn).multiply(q2.setFromAxisAngle(X, -.25)); s.q[g.c].copy(q1); s.q[g.c + 1].copy(q1)
-      reach(s, P, 'arm_' + n, to(sign * .17, -.40, .37, v1), v2.set(sign * .8, -1, -.2).applyQuaternion(turn), 1); s.q[e.c].copy(s.q[e.b]).premultiply(q2.setFromAxisAngle(X, .1))
+      const g = limb('leg_' + n), e = limb('arm_' + n); s.q[g.a].copy(turn); reach(s, P, 'leg_' + n, to(sign * .15, -.953, .594, v1), v2.set(sign * .12, .8, 1).applyQuaternion(turn), 1); q1.copy(turn).multiply(q2.setFromAxisAngle(X, -.18)); s.q[g.c].copy(q1); s.q[g.c + 1].copy(q1)
+      const wrist = this.chair.hands?.[sign > 0 ? 0 : 1]?.wrist
+      const target = wrist ? to(wrist.x, wrist.y, wrist.z, v1) : to(sign * .17, -.583, .236, v1)
+      reach(s, P, 'arm_' + n, target, v2.set(sign * .8, -1, -.2).applyQuaternion(turn), 1); s.q[e.c].copy(s.q[e.b]).premultiply(q2.setFromAxisAngle(X, .1))
     }
     body.mix(body, s, k); body.place(P)
   }

@@ -2,8 +2,8 @@
 // from the height of its hub alone, like the linkages of the real drawing.
 import * as T from 'three'
 import {S} from './drive.js'
-import {AXLE, BELT, K, STEER, TYRE, UNITS, WHEEL, hubX, swing} from './plan.js'
-import {DASH, DIALS, FEET, WHEEL_AT, WHEEL_TILT} from './cabin.js'
+import {AXLE, BELT, DIAL_MPS, HELM, K, STEER, TYRE, UNITS, WHEEL, hubX, swing} from './plan.js'
+import {DASH, DIALS, FEET} from './cabin.js'
 import {BONE, CLEATS, SLEEVES} from './model.js'
 
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v
@@ -55,8 +55,8 @@ export class Rig {
       }
     }
     // In the cabin: the wheel in the driver's hands, speed and load, and a slider for every foot.
-    this.put(BONE.yoke, A.makeRotationX(WHEEL_TILT).multiply(B.makeRotationZ(-s[S.steer] * 1.9)).setPosition(...WHEEL_AT)); const face = (x, y, z, turn) => A.makeTranslation(0, DASH.y, DASH.z).multiply(B.makeRotationX(DASH.tilt)).multiply(C.makeRotationZ(turn).setPosition(x, y - 1.02, -.025 - z)); this.needle += (work - this.needle) * Math.min(1, dt * 7)
-    this.put(BONE.needle, face(DIALS[0][0], DIALS[0][1], .016, (.5 - Math.min(1, Math.abs(s[S.v]) / 16.7)) * -4.4)); this.put(BONE.needle + 1, face(DIALS[1][0], DIALS[1][1], .016, (.5 - this.needle) * -4.4))
+    this.put(BONE.yoke, A.makeRotationX(HELM.tilt).multiply(B.makeRotationZ(-s[S.steer] * HELM.lock)).setPosition(...HELM.at)); const face = (x, y, z, turn) => A.makeTranslation(0, DASH.y, DASH.z).multiply(B.makeRotationX(DASH.tilt)).multiply(C.makeRotationZ(turn).setPosition(x, y - 1.02, -.025 - z)); this.needle += (work - this.needle) * Math.min(1, dt * 7)
+    this.put(BONE.needle, face(DIALS[0][0], DIALS[0][1], .028, (.5 - Math.min(1, Math.abs(s[S.v]) / DIAL_MPS)) * -4.4)); this.put(BONE.needle + 1, face(DIALS[1][0], DIALS[1][1], .028, (.5 - this.needle) * -4.4))
     for (const u of UNITS) { const i = u.i, wy = s[S.y] + (u.x * K * sr) * cp - u.z * K * sp, y = (s[S.hub + i] - wy) / cos / K, col = (u.side > 0 ? 1 : -1) * (u.wheel ? 1.5 : .5); this.put(BONE.slider + i, face(FEET + col * .085, 1.10 + (u.end > 0 ? .078 : -.078) + clamp((y - u.rest) * .09, -.055, .055), .016, 0)) }
     this.skeleton.boneTexture.needsUpdate = true
   }

@@ -5,7 +5,7 @@
 // Everything is drawn in Caldera metres (C) in the axes of its part. A bone carries K, so what comes out is hull axes in metres.
 import * as T from 'three'
 import {once} from '../animal/thrift.js'
-import {cabin, film, needle, slider, wheel} from './cabin.js'
+import {cabin, film, ladders, needle, slider, wheel} from './cabin.js'
 import {K, UNITS} from './plan.js'
 
 // How a surface behaves, see paint.js.
@@ -37,7 +37,7 @@ function made(list) { // [geometry, look, matrix, how open it lies, 0 to 255]
   const pos = [], nor = [], tag = [], idx = []; for (const [g, look, m, open = 255] of list) { const h = m ? g.applyMatrix4(m) : g, p = h.attributes.position, q = h.attributes.normal, at = pos.length / 3, id = idOf(look); for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(q.getX(i), q.getY(i), q.getZ(i)); tag.push(id, open, 0) } const ix = h.index ? h.index.array : Uint32Array.from({length: p.count}, (_, i) => i); for (const i of ix) idx.push(at + i) }
   const n = pos.length / 3; return {n, pos: Float32Array.from(pos), nor: Float32Array.from(nor), uv: new Float32Array(n * 2).fill(1 - 2 / 2048), tag: Uint8Array.from(tag), full: Uint32Array.from(idx), mid: Uint32Array.from(idx), low: Uint32Array.from(idx)}
 }
-const tube = (r, h, seg = 20, open = false) => new T.CylinderGeometry(r, r, h, seg, 1, open), turned = (list, seg = 24) => new T.LatheGeometry(list.map(p => new T.Vector2(...p)), seg)
+export const tube = (r, h, seg = 20, open = false) => new T.CylinderGeometry(r, r, h, seg, 1, open), turned = (list, seg = 24) => new T.LatheGeometry(list.map(p => new T.Vector2(...p)), seg)
 // A box whose edges are cut, so that light finds them.
 export function block(w, h, d, c = .012) {
   const s = new T.Shape(), a = w / 2 - c, b = h / 2 - c; s.moveTo(-a, -b - c); s.lineTo(a, -b - c); s.lineTo(a + c, -b); s.lineTo(a + c, b); s.lineTo(a, b + c); s.lineTo(-a, b + c); s.lineTo(-a - c, b); s.lineTo(-a - c, -b); s.closePath()
@@ -48,7 +48,7 @@ const lamp = (r, look) => [[turned([[0, -.75 * r], [.45 * r, -.72 * r], [.8 * r,
 const moved = (list, m) => list.map(([g, look, n]) => [g, look, n ? m.clone().multiply(n) : m])
 
 function extras() {
-  const list = []
+  const list = ladders(tube, block)
   // Two exhaust stacks behind the cabin roof, sooty at the top.
   for (const s of [-1, 1]) list.push([turned([[.20, 0], [.21, .05], [.21, .62], [.19, .66]], 24), 'HullDarkSteel', m4(s * .68, 1.52, -7.22)], [turned([[.165, .5], [.165, .92], [.18, .94], [.18, 1.02], [.15, 1.02], [.145, .55]], 24), 'Soot', m4(s * .68, 1.52, -7.22)], ...Array.from({length: 12}, (_, i) => { const a = i / 12 * Math.PI * 2; return [block(.03, .5, .02, .004), 'HullTitanium', m4(s * .68 + Math.sin(a) * .222, 1.84, -7.22 + Math.cos(a) * .222, 0, a)] }))
   // The lamp bar over the front of the roof: a tube on three feet with six lamps.
@@ -124,7 +124,17 @@ function join(parts, list, take, only) {
 // The hull around the cabin, in Caldera metres: from inside these faces are left out.
 const CABIN = {x: 2.7, low: .02, high: 9, from: 1.9, to: 8.4}
 function without(g) {
-  const p = g.attributes.position.array, b = g.attributes.skinIndex.array, idx = g.index.array, keep = []; for (let i = 0; i < idx.length; i += 3) { const a = idx[i], c = idx[i + 1], e = idx[i + 2]; if (b[a * 4] === BONE.hull) { const x = (p[a * 3] + p[c * 3] + p[e * 3]) / 3, y = (p[a * 3 + 1] + p[c * 3 + 1] + p[e * 3 + 1]) / 3, z = (p[a * 3 + 2] + p[c * 3 + 2] + p[e * 3 + 2]) / 3; if (Math.abs(x) < CABIN.x && y > CABIN.low && y < CABIN.high && z > CABIN.from && z < CABIN.to) continue } keep.push(a, c, e) }
+  const p = g.attributes.position, b = g.attributes.skinIndex, idx = g.index.array, keep = []
+  // The longitudinal chassis members span the whole hull. Testing the
+  // centre of those triangles leaves half a steel beam across the deck.
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i], c = idx[i + 1], e = idx[i + 2]
+    if (b.getX(a) === BONE.hull &&
+        Math.min(p.getX(a), p.getX(c), p.getX(e)) < CABIN.x && Math.max(p.getX(a), p.getX(c), p.getX(e)) > -CABIN.x &&
+        Math.min(p.getY(a), p.getY(c), p.getY(e)) < CABIN.high && Math.max(p.getY(a), p.getY(c), p.getY(e)) > CABIN.low &&
+        Math.min(p.getZ(a), p.getZ(c), p.getZ(e)) < CABIN.to && Math.max(p.getZ(a), p.getZ(c), p.getZ(e)) > CABIN.from) continue
+    keep.push(a, c, e)
+  }
   const o = new T.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) o.setAttribute(n, a); o.setIndex(once(new T.BufferAttribute(idx.constructor.from(keep), 1))); o.boundingSphere = g.boundingSphere; o.userData = {faces: keep.length / 3}; return o
 }
 

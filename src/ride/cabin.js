@@ -2,10 +2,10 @@
 // Lengths in Caldera metres in the axes of the hull (one is 0.7 m): the floor is the bottom of the hull, the roof is 1.5 m above it, a little higher than the shell, so that a driver sees the sky.
 // From outside none of this is drawn; from inside the shell of the hull around it is left out (see CABIN in model.js).
 import * as T from 'three'
-import {SEATS} from './plan.js'
+import {BRACE, HELM, LADDER, PEDAL, SEATS} from './plan.js'
 
-export const WHEEL_AT = [.62, 1.00, 5.50], WHEEL_TILT = -.55    // the steering wheel: where, and how far it leans
-export const DASH = {y: 1.02, z: 5.96, tilt: -.42}, DIALS = [[.42, 1.10], [.82, 1.10]], FEET = -.17   // dials and the slots of the eight feet
+export const DASH = {y: 1.055, z: 5.995, tilt: .36}, DIALS = [[.822, 1.24], [.418, 1.24]], FEET = -.156
+export const panel = (x, y, z = 0) => m4(0, DASH.y, DASH.z, DASH.tilt).multiply(m4(x, y - 1.02, -.025 - z))
 // The windows, corners from below at the left on round: what is behind the wipers, and what never gets wiped.
 const SILL = .90, TOP = 2.17, FRONT = {low: 7.03, high: 6.42}
 export const WINDOWS = [
@@ -59,11 +59,15 @@ export function cabin(block, tube, turned, fine = true) {
 
   // --- dashboard: a soft top that falls towards the windscreen, a leaning panel under it, a binnacle before the driver
   add(rail([[7.02, .84], [6.10, .975], [5.98, .98], [5.93, .955], [5.95, .915], [6.05, .90], [7.02, .72]], 3.02, .02), 'Pad', null, 215); add(rail([[7.0, .80], [6.06, .925], [6.17, .66], [6.10, .62], [6.10, .56], [6.42, .30], [7.0, .30]], 2.98, .012), 'HullDarkSteel', null, 140); screws([-1.4, .605, 6.09], [1.4, .605, 6.09], 14, [0, 0, -1], 130)
-  const t = DASH.tilt, face = (x, y, z = 0) => new T.Matrix4().multiplyMatrices(m4(0, DASH.y, DASH.z, t), m4(x, y - 1.02, -.025 - z))
-  add(pillow(.92, .36, .26, .05), 'Graphite', m4(.62, DASH.y + .06, DASH.z + .10, t), 190); add(rail([[6.36, 1.18], [5.99, 1.255], [5.86, 1.235], [5.87, 1.205], [6.34, 1.10]], .98, .015), 'Pad', m4(.62, 0, 0), 220)
+  const face = panel
+  add(pillow(.914, .515, .30, .044), 'Graphite', face(.62, 1.18, -.145), 195)
+  add(pillow(.867, .36, .020, .009), 'HullDarkSteel', face(.62, 1.24, -.004), 190)
+  add(pillow(.97, .049, .40, .019), 'Pad', face(.62, 1.445, -.125), 210)
+  for (const s of [-1, 1]) for (const d of [-1, 1]) add(tube(.011, .009, 6).rotateX(Math.PI / 2), 'Alloy', face(.62 + s * .398, 1.24 + d * .145, .009), 190)
   for (const [x, y] of DIALS) {
-    add(turned([[.128, -.012], [.140, -.012], [.147, .004], [.141, .022], [.124, .028], [.118, .006]], 40).rotateX(-Math.PI / 2), 'Alloy', face(x, y), 200); add(tube(.120, .006, 36).rotateX(Math.PI / 2), 'Ink', face(x, y, .002), 190)
-    for (let i = 0; i <= 20; i++) { const a = (i / 20 - .5) * 4.4, big = i % 4 === 0, l = big ? .028 : .013; add(block(big ? .007 : .004, l, .004, .001), i > 16 ? 'Signal' : 'Screen', face(x, y, .007).multiply(m4(0, 0, 0, 0, 0, a)).multiply(m4(0, .108 - l / 2, 0)), 200) } add(block(.055, .018, .004, .002), 'Screen', face(x, y - .062, .007), 200)
+    add(turned([[.14, -.014], [.16, -.012], [.165, .008], [.162, .026], [.147, .039], [.142, .03], [.142, -.012]], 56).rotateX(-Math.PI / 2), 'Alloy', face(x, y), 215)
+    add(new T.TorusGeometry(.142, .005, 8, 56), 'Rubber', face(x, y, .022), 180)
+    add(tube(.145, .009, 48).rotateX(Math.PI / 2), 'Ink', face(x, y, .009), 190)
   }
   // The feet: two rows of slots with a slider each, front on top. Beside it switches, a radio, paper.
   add(pillow(.44, .36, .12, .025), 'Graphite', face(FEET, 1.10, -.055), 190); for (let i = 0; i < 8; i++) { const x = FEET + (i % 4 - 1.5) * .085, y = 1.10 + (i < 4 ? .078 : -.078); add(block(.028, .135, .006, .002), 'Ink', face(x, y, .008), 190); add(block(.056, .0035, .004, .001), 'Screen', face(x, y, .010), 180) }
@@ -72,24 +76,110 @@ export function cabin(block, tube, turned, fine = true) {
   for (const x of [1.24, -1.36]) { add(turned([[.075, -.02], [.088, -.01], [.088, .015], [.072, .02]], 28).rotateX(-Math.PI / 2), 'Graphite', face(x, 1.0), 190); for (let i = 0; i < 4; i++) add(block(.135 - Math.abs(i - 1.5) * .02, .006, .03, .002), 'Graphite', face(x, 1.0 + (i - 1.5) * .034, 0).multiply(m4(0, 0, 0, .6)), 170) }
   pipe([-1.20, .74, 5.98], [-.52, .74, 5.98], .024, 'Rubber', 190); for (const x of [-1.20, -.52]) pipe([x, .74, 5.98], [x, .74, 6.14], .018, 'Alloy', 160)
   add(block(.34, .012, .46, .004), 'Alloy', m4(-.72, .962, 6.42, .147, .22), 225); add(block(.30, .006, .41, .001), 'Paper', m4(-.72, .972, 6.42, .147, .22), 235); add(block(.10, .02, .04, .005), 'BoltsChrome', m4(-.765, .955, 6.61, .147, .22), 225)
-  // Column, stalks, pedals, the lever between the seats.
-  add(pillow(.13, .13, .50, .04), 'Graphite', m4(.62, .93, 5.80, -WHEEL_TILT * .8), 160); for (const s of [-1, 1]) pipe([.62 + s * .05, 1.0, 5.63], [.62 + s * .21, 1.05, 5.58], .011, 'Graphite', 190); for (const [x, w] of [[.42, .10], [.60, .10], [.80, .08]]) { add(pillow(w, .15, .03, .012), 'Rubber', m4(x, .34, 6.24, -.7), 90); pipe([x, .37, 6.27], [x, .62, 6.50], .014, 'HullDarkSteel', 80) }
-  add(pillow(.32, .42, 1.15, .05), 'HullArmorSlate', m4(0, .33, 4.90), 130); add(turned([[.075, 0], [.06, .02], [.045, .06], [.03, .09], [.02, .10]], 20), 'Rubber', m4(.02, .54, 5.24), 150); pipe([.02, .58, 5.24], [.04, .84, 5.32], .015, 'BoltsChrome', 190); add(new T.SphereGeometry(.042, 20, 14), 'Rubber', m4(.04, .865, 5.325), 200); add(turned([[0, 0], [.055, 0], [.058, .15], [.05, .17], [.05, .19], [.0, .19]], 24), 'Alloy', m4(-.05, .54, 4.72), 170); add(turned([[0, .19], [.045, .19], [.045, .25], [0, .25]], 24), 'Signal', m4(-.05, .54, 4.72), 180)
-  // Floor of ribbed plate, the wall behind with its door, a bottle for fires.
-  add(block(3.44, .05, 5.0, .01), 'HullArmorSlate', m4(0, .13, 4.45), 170); for (let i = 0; i < 26; i++) add(block(2.9, .008, .03, .003), 'HullArmorMid', m4(0, .157, 2.1 + i * .16), 170); for (const x of [-1.05, -.62, .62, 1.05]) add(block(.32, .012, 1.0, .003), 'Rubber', m4(x, .165, 5.45), 160)
+  // Electric steering column, dust boot, clamp and indicator stalks. The
+  // angled hub, the spring bellows and the driver's two grips share an axis.
+  const axis = (x, y, z) => m4(...HELM.at, HELM.tilt).multiply(m4(x, y, z))
+  const at = (x, y, z) => new T.Vector3().setFromMatrixPosition(axis(x, y, z)).toArray()
+  pipe(at(0, 0, .02), at(0, 0, .40), .046, 'Alloy', 170)
+  add(pillow(.19, .174, .285, .042), 'Graphite', axis(0, 0, .31), 170)
+  for (let i = 0; i < 5; i++) add(new T.TorusGeometry(.06 + .005 * i, .014, 8, 24), 'Rubber', axis(0, 0, .072 + .023 * i), 130)
+  pipe(at(0, -.02, .38), [.62, .62, 6.16], .085, 'HullDarkSteel', 145)
+  for (const s of [-1, 1]) {
+    pipe(at(s * .07, .015, .217), at(s * .285, .095, .142), .012, 'Alloy', 195)
+    add(pillow(.112, .04, .045, .018, 3), 'Graphite', axis(.294 * s, .095, .142), 195)
+    add(block(.009, .034, .046, .003), 'Ceramic', axis(.323 * s, .095, .142), 190)
+  }
+  for (const [x, w] of PEDAL.pads) {
+    const pad = m4(x, PEDAL.y, PEDAL.z, PEDAL.tilt)
+    pipe([x, PEDAL.y, PEDAL.z + .012], [x, .603, 6.21], .022, 'HullDarkSteel', 125)
+    add(pillow(w, 2 * PEDAL.half, 2 * PEDAL.depth, .015, 3), 'Rubber', pad, 125)
+    for (let i = -3; i <= 3; i++) add(block(w - .02, .012, .012, .003), 'Graphite', pad.clone().multiply(m4(0, .024 * i, -.019)), 140)
+  }
+  // Bolted console, selector gaiter, mechanical hand brake.
+  add(pillow(.354, .394, 1.372, .04), 'HullArmorSlate', m4(0, .375, 4.825), 150)
+  add(pillow(.334, .037, 1.305, .017), 'Graphite', m4(0, .583, 4.825), 170)
+  add(pillow(.322, .13, .57, .05), 'Pad', m4(0, .644, 4.49), 185)
+  add(pillow(.237, .025, .366, .011), 'Alloy', m4(-.024, .611, 5.22), 205)
+  add(pillow(.158, .018, .304, .009), 'Rubber', m4(-.024, .623, 5.22), 150)
+  for (let i = 0; i < 4; i++) add(new T.TorusGeometry(.066 - .01 * i, .012, 7, 24).rotateX(Math.PI / 2), 'Graphite', m4(-.024, .64 + .018 * i, 5.22), 155)
+  pipe([-.024, .627, 5.22], [-.024, .853, 5.169], .017, 'BoltsChrome', 205)
+  add(pillow(.102, .088, .134, .039), 'Rubber', m4(-.024, .875, 5.164, -.17), 190)
+  add(pillow(.068, .019, .089, .009), 'Signal', m4(-.024, .914, 5.158, -.17), 210)
+  pipe([.129, .60, 4.85], [.129, .72, 5.13], .021, 'Alloy', 150)
+  pipe([.129, .662, 4.994], [.129, .742, 5.18], .032, 'Rubber', 180)
+  // Raised deck closes the open gap to the running boards.
+  add(block(3.52, .15, 5.26, .011), 'HullArmorSlate', m4(0, .108, 4.48), 130)
+  for (let i = 0; i < 30; i++) add(block(3.41, .009, .028, .003), 'HullDarkSteel', m4(0, .186, 2 + i * .163), 145)
+  for (const [x, , z] of SEATS) {
+    add(block(.918, .016, .922, .005), 'Rubber', m4(x, .195, z + .804), 135)
+    for (let j = -5; j <= 5; j++) add(block(.015, .009, .825, .003), 'Graphite', m4(x + j * .078, .205, z + .804), 146)
+  }
   add(block(3.3, 2.2, .06, .02), 'Liner', m4(0, 1.2, back), 140); add(pillow(.90, 1.52, .06, .025), 'HullArmorMid', m4(0, .92, back + .05), 150); add(new T.TorusGeometry(.14, .016, 10, 32), 'Signal', m4(0, .98, back + .13), 120); for (const a of [0, 1.05, 2.1]) add(tube(.010, .27, 8), 'Alloy', m4(0, .98, back + .13, 0, 0, a), 110); add(turned([[0, 0], [.075, .01], [.08, .04], [.08, .40], [.05, .47], [.025, .49], [.025, .54], [0, .54]], 24), 'Signal', m4(1.18, .55, back + .16), 110); add(tube(.083, .03, 24), 'Alloy', m4(1.18, .82, back + .16), 110)
 
   // --- seats: a frame, a cushion and a back of sewn rolls, belts over them
   for (const [x, , z] of SEATS) {
-    const at = (g, look, m, open) => add(g, look, m4(x, 0, z).multiply(m), open); at(pillow(.64, .10, .62, .04), 'Graphite', m4(0, .44, .06, -.10), 110); for (let i = 0; i < 5; i++) at(pillow(.50, .12, .15, .05), 'Seat', m4(0, .515 + (i - 2) * .013, -.20 + i * .125, -.10), 150)
+    const at = (g, look, m, open) => add(g, look, m4(x, 0, z).multiply(m), open)
+    at(pillow(.551, .205, .434, .025, 2), 'HullDarkSteel', m4(0, .301, -.112), 107)
+    for (const q of [-1, 1]) {
+      if (x !== SEATS[0][0] || z !== SEATS[0][2]) {
+        const {half, y, reach} = BRACE, a = q * half
+        at(block(.065, .16, .60, .018), 'HullArmorSlate', m4(a, .592, .184), 144)
+        at(pillow(.093, .099, .51, .031), 'Pad', m4(a, .699, .175), 171)
+        at(tube(.021, y - .47, 18), 'Alloy', m4(a, (y + .47) / 2 + .106, reach), 179)
+        at(tube(.029, .19, 18), 'Rubber', m4(a, y, reach), 204)
+        for (const end of [-1, 1]) at(tube(.031, .015, 18), 'Signal', m4(a, y + end * .099, reach), 192)
+      }
+      at(block(.067, .08, .724), 'Alloy', m4(q * .263, .237, -.017), 137)
+      at(block(.055, .212, .464), 'Graphite', m4(q * .261, .353, -.081), 126)
+      for (const end of [-.30, .302]) at(tube(.018, .012, 6), 'BoltsChrome', m4(q * .263, .279, end), 160)
+      at(pillow(.085, .24, .091, .023, 3), 'Graphite', m4(q * .379, .563, -.03, -.16), 163)
+      at(pillow(.067, .027, .051, .012, 2), 'Signal', m4(q * .379, .679, -.049, -.16), 199)
+    }
+    at(pillow(.64, .10, .62, .04), 'Graphite', m4(0, .44, .06, -.10), 110); for (let i = 0; i < 5; i++) at(pillow(.50, .12, .15, .05), 'Seat', m4(0, .515 + (i - 2) * .013, -.20 + i * .125, -.10), 150)
     at(pillow(.62, .98, .10, .04), 'HullArmorSlate', m4(0, .96, -.40, -.14), 180); at(pillow(.46, .34, .05, .02), 'Seat', m4(0, .74, -.44, -.14), 170); at(pillow(.47, .05, .06, .02), 'Harness', m4(0, .92, -.47, -.14), 170); for (let i = 0; i < 6; i++) at(pillow(.48, .165, .13, .055), 'Seat', m4(0, .62 + i * .145, -.27 - i * .0205, -.14), 160); at(pillow(.36, .22, .13, .055), 'Seat', m4(0, 1.60, -.43, -.14), 170); for (const q of [-.09, .09]) at(tube(.012, .2, 10), 'BoltsChrome', m4(q, 1.46, -.42, -.14), 150)
-    for (const s of [-1, 1]) { at(pillow(.12, .17, .58, .055), 'Seat', m4(s * .295, .53, .06, -.10), 150); at(pillow(.12, .80, .19, .055), 'Seat', m4(s * .285, .94, -.29, -.14), 150); at(pillow(.052, .84, .014, .006, 2), 'Harness', m4(s * .13, 1.02, -.232, -.14), 170); at(pillow(.075, .05, .02, .006, 2), 'Alloy', m4(s * .13, 1.12, -.232, -.14), 180); at(block(.05, .30, .05, .008), 'HullDarkSteel', m4(s * .24, .28, .02), 80); at(block(.05, .03, .72, .006), 'Alloy', m4(s * .24, .165, .02), 80) } at(pillow(.09, .08, .03, .01, 2), 'Alloy', m4(0, .60, -.10, -.4), 160)
+    for (const s of [-1, 1]) { at(pillow(.12, .17, .58, .055), 'Seat', m4(s * .295, .53, .06, -.10), 150); at(pillow(.12, .80, .19, .055), 'Seat', m4(s * .285, .94, -.29, -.14), 150); at(pillow(.052, .84, .014, .006, 2), 'Harness', m4(s * .13, 1.02, -.232, -.14), 170); at(pillow(.075, .05, .02, .006, 2), 'Alloy', m4(s * .13, 1.12, -.232, -.14), 180) }
   }
   return list
 }
 // What moves in it, each in the axes of its own bone.
-export function wheel(tube, block) { const list = [[new T.TorusGeometry(.225, .021, 14, 64), 'Rubber'], [pillow(.13, .10, .05, .022), 'Graphite', m4(0, 0, .012)], [tube(.030, .01, 24).rotateX(Math.PI / 2), 'Alloy', m4(0, 0, -.016)]]; for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI]) list.push([pillow(.036, .20, .012, .005, 2), 'Alloy', m4(0, 0, .008, 0, 0, a).multiply(m4(0, .115, 0))]); list.push([pillow(.05, .046, .046, .012, 2), 'Signal', m4(0, .225, 0)]); return list.map(([g, l, m]) => [g, l, m, 215]) }
-export const needle = block => [[block(.008, .118, .005, .002), 'Signal', m4(0, .036, 0), 230], [new T.CylinderGeometry(.016, .016, .012, 16).rotateX(Math.PI / 2), 'Graphite', null, 220]]
+export function wheel(tube, block) {
+  const r = HELM.radius
+  const list = [
+    [new T.TorusGeometry(r, .026, 18, 88), 'Rubber'],
+    [new T.TorusGeometry(r - .016, .003, 6, 88), 'Harness', m4(0, 0, -.02)],
+    [tube(.074, .09, 32).rotateX(Math.PI / 2), 'HullDarkSteel', m4(0, 0, .037)],
+    [pillow(.207, .154, .09, .041), 'Pad', m4(0, -.005, 0)],
+    [tube(.044, .012, 32).rotateX(Math.PI / 2), 'Alloy', m4(0, 0, -.045)],
+    [tube(.037, .015, 32).rotateX(Math.PI / 2), 'Graphite', m4(0, 0, -.047)]
+  ]
+  for (const a of [-1.83, 1.83, Math.PI]) {
+    const at = (x, y, z) => m4(0, 0, 0, 0, 0, a).multiply(m4(x, y, z))
+    list.push([pillow(.063, .191, .033, .014, 3), 'Graphite', at(0, .149, .005)],
+      [pillow(.043, .129, .013, .006, 2), 'Alloy', at(0, .15, -.011)],
+      [pillow(.019, .084, .013, .006, 2), 'Rubber', at(0, .154, -.013)])
+  }
+  for (let i = -1; i <= 1; i++) list.push([block(.008, .037 - .016 * Math.abs(i), .004, .001), 'Ceramic', m4(i * .013, 0, -.055, 0, 0, -.31)])
+  list.push([new T.TorusGeometry(r, .027, 14, 8, .149), 'Signal', m4(0, 0, 0, 0, 0, Math.PI / 2 - .0745)])
+  return list.map(([g, l, m]) => [g, l, m, 222])
+}
+// Through the full droop and steering envelope the tracks stop at ±.74,
+// leaving a clear lane to both hatches. Rungs meet the vertical hand rails.
+export function ladders(tube, block) {
+  const {x, half, low, high, pitch} = LADDER, list = []
+  for (const side of [1, -1]) {
+    for (const z of [-half, half]) {
+      list.push([tube(.0285, high - low + .05, 14), 'HullTitanium', m4(side * x, (high + low) / 2, z)])
+      for (const y of [.21, 1.473]) list.push([tube(.028, .54, 14).rotateZ(Math.PI / 2), 'HullGunmetal', m4(side * (x - .267), y, z)])
+      for (const y of [low + .18, -.24, 1.235]) list.push([tube(.033, .126, 14), 'HullSignalRed', m4(side * x, y, z)])
+    }
+    for (let y = low; y < .29; y += pitch) {
+      list.push([block(.128, .064, half * 2 + .045, .01), 'HullGunmetal', m4(side * x, y, 0)])
+      for (const z of [-.248, .248]) list.push([block(.015, .046, .13, .006), 'HullHazardYel', m4(side * (x + .062), y, z)])
+    }
+  }
+  return list
+}
+export const needle = block => [[block(.011, .139, .005, .002), 'Screen', m4(0, .046, 0), 230], [new T.CylinderGeometry(.016, .016, .012, 16).rotateX(Math.PI / 2), 'Graphite', null, 220]]
 export const slider = block => [[block(.044, .020, .016, .004), 'Screen', null, 220]]
 // The panes from inside: dust on them, which the wipers have pushed aside. `at` is the place in the pane in metres, z 1 where wiped.
 export function film() {

@@ -28,6 +28,26 @@ test('nobody walks through wheels or belts, everybody under the hull', () => {
   const r = rides.add(spot); r.update(1 / 60, null); for (const [x, z] of [[2.41, 4.27], [-2.41, -4.27], [1.44, 1.47], [2.3, 5.0]]) { const p = at(r, x, z), q = p.clone(); r.keep(p, .35); const d = Math.hypot(p.x - q.x, p.z - q.z); assert.ok(d > .3 && d < 1.6, `${x} ${z}: pushed ${d.toFixed(2)}`); const a = p.clone(); r.keep(a, .35); assert.ok(a.distanceTo(p) < .02, 'is not pushed out at once') }
   const p = at(r, 0, 0), q = p.clone(); r.keep(p, .35); assert.ok(p.distanceTo(q) < .01); const above = at(r, 2.41, 4.27); above.y += 3; const b = above.clone(); r.keep(above, .35); assert.ok(above.equals(b)); r.remove()
 })
+test('ladder rungs block walkers on both sides and switching cameras always clears the shell', () => {
+  const r = rides.add(spot)
+  r.update(1 / 60, null)
+  for (const side of [-1, 1]) {
+    const p = at(r, side * 1.62, 0)
+    r.keep(p, .32)
+    assert.ok(r.to(p)[0] * side > 2.75)
+    assert.equal(r.seat(0, side).side, side)
+  }
+  for (let i = 0; i < 32; i++) {
+    const chase = i % 2 === 0
+    r.view(camera, 1 / 120, {seat: 0, yaw: Math.sin(i), pitch: -.25, chase})
+    assert.equal(r.panes.visible, chase)
+    assert.equal(r.cabin.visible, !chase)
+    assert.ok(chase ? camera.position.distanceTo(r.pos) > 10 : camera.position.distanceTo(r.seat(0).eye) < .05)
+  }
+  r.leave()
+  r.remove()
+})
+
 test('the chase camera stays over the ground and never jumps, at any rate', () => {
   for (const dt of [1 / 144, 1 / 60, 1 / 25]) { const r = rides.add(spot), last = new T.Vector3(), way = new T.Vector3(), before = new T.Vector3(); let most = 0; for (let t = 0; t < 40; t += dt) { r.update(dt, {drive: Math.sin(t * .3) > -.8 ? 1 : -1, steer: Math.sin(t * .7)}); r.view(camera, dt, {seat: 0, yaw: 0, pitch: 0, chase: true}); const p = camera.position; assert.ok(p.y > ground.height(p.x, p.z) + .3, `${(p.y - ground.height(p.x, p.z)).toFixed(2)} over the ground`); if (t > 1) { way.copy(p).sub(last).divideScalar(dt); if (t > 1 + 2 * dt) most = Math.max(most, way.distanceTo(before)); before.copy(way) } last.copy(p) } assert.ok(most < 1 + 60 * dt, `changes its speed by ${most.toFixed(1)} m/s in a frame at ${dt.toFixed(3)}`); console.log('chase', dt.toFixed(4), most.toFixed(2)); r.remove() }
 })

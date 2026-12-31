@@ -22,12 +22,17 @@
   </div>
   <div id="aim"><div id="tag"></div></div>
   <div id="pod"><i></i><span></span></div>
+  <div id="drive" hidden>
+    <div><strong id="roadSpeed"></strong><b id="range"></b><span class="keyboard"><kbd>V</kbd><span id="cameraMode"></span> <kbd>E</kbd> Exit <kbd>H</kbd> Keys</span></div>
+    <div class="manual keyboard"><span><kbd>[</kbd> Gear −</span><span><kbd>]</kbd> Gear +</span><span><kbd>0</kbd> Auto</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Space</kbd> Brake</span></div>
+    <div class="help keyboard"><span class="manual"><kbd>WASD</kbd> Drive <kbd>L</kbd> Lamps</span><span><kbd>Q</kbd> Heat</span></div>
+  </div>
   <div id="news" aria-live="polite"></div>
   <div id="low"><div id="count"></div><div id="hint" aria-live="polite"></div></div>
   <aside id="found"></aside>
   <div id="names" aria-hidden="true"></div>
 </div>
-<div id="pads"><button type="button" id="padScan">Scan</button><button type="button" id="padLow">Crouch</button><button type="button" id="padDoor">Use</button><button type="button" id="padBook">Guide</button><button type="button" id="padHeat">Heat</button><button type="button" id="padView">View</button></div>
+<div id="pads"><button type="button" id="padScan">Scan</button><button type="button" id="padLow">Crouch</button><button type="button" id="padDoor">Use</button><button type="button" id="padBook">Guide</button><button type="button" id="padHeat">Heat</button><button type="button" id="padView">View</button><button type="button" class="lever" id="padLamp">Lamps</button><button type="button" class="lever" id="padAuto">Auto</button><button type="button" class="lever" id="padDown">Gear −</button><button type="button" class="lever" id="padUp">Gear +</button></div>
 <section id="guide" aria-label="Field guide"><header><h2>Field guide</h2><p id="pagesof"></p><button type="button" id="closeBook">Close</button></header><div id="pages"></div></section>
 <section id="title"><h1>Alien Valley</h1><p id="about">Eight kinds of animals live out there. Scan them all, and be back in the pod when the storm comes. <span id="kept"></span></p>
   <p id="here" aria-live="polite"></p>

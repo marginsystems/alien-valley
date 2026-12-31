@@ -16,7 +16,7 @@ Everything here is CC0, made in code, or from our other projects (MIT). The reco
 | Walk and run of the other explorers without recordings | `src/people/walk/` | [marginsystems/threejs-game-rendering](https://github.com/marginsystems/threejs-game-rendering), our own, MIT (licence in the folder) |
 | Recorded walk and run of the other explorers, only in the published game (`assets/people-*.js`) | not in this repository | our own, from [Game Dev Kits](https://gamedevkits.com). Not covered by the MIT licence of this project: all rights reserved |
 | Crawler: shape of hull, wheels, axles, belts and struts, baked shade | `public/ride/crawler.*`, `public/ride/shade*.webp` | CR-07 of [Caldera Run](https://github.com/marginsystems/caldera-run), our own, MIT, packed by `tools/ride/pack.mjs` |
-| Crawler: cabin, lamps, springs, paint, driving, ruts, dust | `src/ride/` | made in code, no pictures |
+| Crawler cabin, gauges, climbing grips, lamps, springs, paint, driving, ruts and dust | `src/ride/`, `public/ride/cabin.bin` | our MIT code and explorer gloves. Blender Cycles transfer baked with `tools/ride/cabin.mjs` and `tools/ride/bounce.py` |
 | Crawler: sounds | `public/ride/*.wav` | our own from Caldera Run (MIT), generated there with ElevenLabs; the hum of the motors and the sand are made in code |
 
 ## World

@@ -5,6 +5,9 @@ import * as T from 'three'
 import {Creature} from '../animal/creature.js'
 import {startWildlife} from '../animal/wildlife.js'
 import {seeded, clamp, lerp, smooth} from '../animal/random.js'
+import {shift} from '../ride/plan.js'
+import {Boarding} from '../ride/boarding.js'
+import {makeGloves} from '../ride/hands.js'
 import {Herd, Mind} from './herd.js'
 import {Far} from './far.js'
 import {Player} from './player.js'
@@ -147,20 +150,45 @@ export class Game {
     if (this.queue.length && (this.birth = (this.birth ?? 0) - dt) <= 0) { this.queue.shift()(); this.birth = .12 }
 
     // The player.
-    if (want && play && !this.seat) { const slow = 1 / (this.heat?.zoom ?? 1); p.look(want.turnX * slow, want.turnY * slow); if (this.turning > 0) { this.turning -= dt; if (want.turnX || want.turnY || want.z) this.turning = 0; else { const k = 1 - Math.exp(-dt * 2.6), to = wrap(this.home.heading - p.yaw); p.yaw += to * k } } }
-    const still = {x: 0, z: 0}, move = play && this.black < .5 ? want ?? still : still
+    if (this.climb?.step(dt)) this.climb = null
+    if (want && play && !this.seat && !this.climb) { const slow = 1 / (this.heat?.zoom ?? 1); p.look(want.turnX * slow, want.turnY * slow); if (this.turning > 0) { this.turning -= dt; if (want.turnX || want.turnY || want.z) this.turning = 0; else { const k = 1 - Math.exp(-dt * 2.6), to = wrap(this.home.heading - p.yaw); p.yaw += to * k } } }
+    const still = {x: 0, z: 0}, move = play && !this.climb && this.black < .5 ? want ?? still : still
     if (storm.phase === 'here' && this.exposed > .5) p.slow = .72; else p.slow = 1
     const ride = this.seat && this.rides[this.seat.ride]
-    this.moveRides(dt, play && this.black < .5 ? want : null)
-    if (ride) this.sit(dt, ride, want, play); else { const was = p.walked; p.solids = this.bodies(); p.update(dt, move); for (const m of this.rides) if (Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 9) m.keep(p.pos, .32); this.stats.steps += Math.max(0, p.walked - was) }
+    this.moveRides(dt, play && !this.climb && this.black < .5 ? want : null)
+    if (ride) this.sit(dt, ride, want, play && !this.climb); else { const was = p.walked; p.solids = this.bodies(); p.update(dt, move); for (const m of this.rides) if (Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < 9) m.keep(p.pos, .32); this.stats.steps += Math.max(0, p.walked - was) }
     this.inside = ride ? 0 : pod.inside(p.pos); const closed = 1 - pod.open
     if (this.sounds) for (const e of p.steps) if (e.kind !== 'jump') { if (!pod.step?.(p.pos, e.force)) this.sounds.steps.step({mass: 260, force: e.force, far: 1.4, pan: .1 * (e.side ?? 0)}) }
     for (const e of p.steps) if (e.kind === 'step' && this.inside < .1 && pod.walk((this.tmp2 ??= new T.Vector3()).copy(p.pos), 0) === null) this.world.step({x: e.x, y: this.solid.height(e.x, e.z), z: e.z, heading: e.heading, radius: .125, force: e.force * .7, toes: 0, toe: 0, side: e.side})
     you.x = p.pos.x; you.y = p.eye.y; you.z = p.pos.z; you.vx = p.vel.x; you.vz = p.vel.z; you.speed = p.speed; you.crouch = p.crouch; you.hidden = this.inside > .5 && closed > .4 || this.state === 'title' || !!this.seat && this.seat.place > 0; you.yaw = p.yaw; you.heat = !!this.heat?.on; if (this.seat?.place === 0) this.nose(you, this.rides[this.seat.ride])
 
     this.weather(dt)
-    if (this.leaving && this.seat && Math.abs(this.rides[this.seat.ride].speed) <= 3) this.getOut()
-    if (play) for (const h of want?.hits ?? []) { if (h === 'KeyE' || h === 'Enter') { if (this.seat) this.getOut(); else if (this.atDoor()) this.toggleDoor(); else this.getIn() } if (h === 'KeyQ' && this.heat && !this.reading) this.lookWarm(!this.heat.on); if (h === 'KeyV' && this.seat) { this.chase = !this.chase; this.glide() } if (h === 'KeyL' && this.seat?.place === 0) this.lamps = !this.lamps; if (h === 'KeyX') this.point(); if (h === 'Tab' || h === 'KeyG') this.reading = !this.reading; if (h === 'Escape' && this.reading) this.reading = false }
+    if (this.leaving && this.seat && Math.abs(this.rides[this.seat.ride].speed) <= .4) this.getOut()
+    if (play) for (const h of want?.hits ?? []) {
+      if (this.climb) continue
+      if (h === 'KeyE' || h === 'Enter') {
+        if (this.seat) this.getOut()
+        else if (this.atDoor()) this.toggleDoor()
+        else this.getIn()
+      }
+      if (h === 'KeyQ' && this.heat && !this.reading) this.lookWarm(!this.heat.on)
+      if (h === 'KeyV' && this.seat && !this.reading) {
+        // One cut between two legal camera positions. A straight line
+        // between them goes through the seat, rear wall and engine.
+        this.chase = !this.chase
+        this.head.yaw = 0
+        this.head.pitch = this.chase ? 0 : -.11
+        this.idle = 0
+      }
+      if (h === 'KeyH' && this.seat && !this.reading) this.showKeys = this.showKeys > 0 ? 0 : 12
+      if (this.seat?.place === 0 && !this.reading) {
+        if (h === 'KeyL') this.lamps = !this.lamps
+        this.gear = shift(this.gear ?? 0, h, this.rides[this.seat.ride].speed)
+      }
+      if (h === 'KeyX') this.point()
+      if (h === 'Tab' || h === 'KeyG') this.reading = !this.reading
+      if (h === 'Escape' && this.reading) this.reading = false
+    }
 
     if (this.heat?.on && want?.zoom) this.heat.zoom = clamp(this.heat.zoom * Math.exp(want.zoom), 1, 6)
 
@@ -180,14 +208,14 @@ export class Game {
     const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.inSight(), want: play && move.scan && !this.reading, known: this.known, dust, mast: this.inside > .5, quick: this.quick ??= k => this.finds.has(k)})
     if (done) this.find(done)
     // What lies in the sand: picked up with the same key as the door, or with the scanner's button when no animal is aimed at.
-    const press = move.scan && !this.pressing; this.pressing = !!move.scan; const out = play && !this.reading && this.inside < .5 && this.black < .5 && !this.seat
+    const press = move.scan && !this.pressing; this.pressing = !!move.scan; const out = play && !this.reading && this.inside < .5 && this.black < .5 && !this.seat && !this.climb
     const taken = this.finds.update(dt, {eye: p.eye, dir: p.forward, on: out, quiet: s.on || storm.phase !== 'calm', take: out && (press && !s.target || (want?.hits ?? []).some(h => h === 'KeyE' || h === 'Enter') && !this.atDoor() && !this.boarded)}); this.boarded = false; if (taken) { this.picked = taken; tool.click?.() }
-    if (out && this.finds.closest < 13 && storm.phase === 'calm' && this.time > 12) this.say('The scanner ticks: something lies in the sand.', 6, 'ticks')
+    if (out && this.finds.closest < 13 && storm.phase === 'calm' && this.time > 12 && !this.beside()) this.say('The scanner ticks: something lies in the sand.', 6, 'ticks')
     if (s.on) tool.tick?.(s.share)
     if (this.inside > .8 && play) this.store()
-    pod.update(dt, {eye: p.eye, storm: storm.at(this.home.x, this.home.z)}); this.cover = (this.cover ?? 0) + ((ride && !this.chase ? .9 : 0) - (this.cover ?? 0)) * (1 - Math.exp(-dt * 5)); storm.shelter = Math.max(this.inside * smooth(.4, .98, closed), this.cover)
+    pod.update(dt, {eye: p.eye, storm: storm.at(this.home.x, this.home.z)}); this.cover = (this.cover ?? 0) + ((ride && !this.chase && !this.climb ? .9 : 0) - (this.cover ?? 0)) * (1 - Math.exp(-dt * 5)); storm.shelter = Math.max(this.inside * smooth(.4, .98, closed), this.cover)
     // The dust stays out of the room one sits in: the pod, or the cabin of the crawler.
-    if (ride && !this.chase) { const r = this.cabin ??= {width: 1.9, depth: 2.7}, l = 2.7; r.x = ride.pos.x + Math.sin(ride.yaw) * l; r.z = ride.pos.z + Math.cos(ride.yaw) * l; r.heading = ride.yaw; storm.room = r } else if (this.cover < .05) storm.room = this.podRoom
+    if (ride && !this.chase && !this.climb) { const r = this.cabin ??= {width: 1.9, depth: 2.7}, l = 2.7; r.x = ride.pos.x + Math.sin(ride.yaw) * l; r.z = ride.pos.z + Math.cos(ride.yaw) * l; r.heading = ride.yaw; storm.room = r } else if (this.cover < .05) storm.room = this.podRoom
     this.board(); this.show(dt, want)
   }
 
@@ -207,7 +235,7 @@ export class Game {
   moveRides(dt, want) {
     const {net} = this; if (!this.seat || want && (want.z || want.run)) this.leaving = false; // whoever wants to get out brakes first
     this.rides.forEach((r, i) => {
-      if (this.seat?.ride === i && this.seat.place === 0) { r.update(dt, want ? {drive: want.z, steer: -want.x, brake: !!want.brake || !!this.leaving, boost: !!want.run, lamps: this.lamps} : {drive: 0, steer: 0, brake: true, lamps: this.lamps}); this.stats.drive += Math.abs(r.speed) * dt; return }
+      if (this.seat?.ride === i && this.seat.place === 0) { r.update(dt, want ? {drive: want.z, steer: -want.x, gear: this.gear, brake: !!want.brake || !!this.leaving, boost: !!want.run, lamps: this.lamps} : {drive: 0, steer: 0, brake: true, lamps: this.lamps}); this.stats.drive += Math.abs(r.speed) * dt; return }
       const o = net?.out.find(o => o.drive?.ride === i && o.body.seat?.place === 0); if (o) { net.rest[i] = o.drive.pack; r.follow(o.drive.pack, dt) } else if (net && !net.leads && net.rest[i]) r.follow(net.rest[i], dt); else r.update(dt, null)
     })
   }
@@ -215,12 +243,10 @@ export class Game {
     const {player: p, head, net} = this, at = ride.seat(this.seat.place), slow = 1 / (this.heat?.zoom ?? 1)
     if (want && play) { head.yaw = clamp(head.yaw - want.turnX * slow, this.chase ? -9 : -2.6, this.chase ? 9 : 2.6); head.pitch = clamp(head.pitch - want.turnY * slow, -1.1, 1.1) }
     // At the wheel the head comes back to the way ahead by itself when it is left alone.
-    if (this.seat.place === 0 && !(want?.turnX || want?.turnY)) { this.idle = (this.idle ?? 0) + dt; if (this.idle > 1.2 && Math.abs(ride.speed) > 1.5 && !this.heat?.on) { const k = 1 - Math.exp(-dt * 1.8); head.yaw += wrap(-head.yaw) * k; head.pitch += (-.04 - head.pitch) * k } } else this.idle = 0
+    if (this.seat.place === 0 && !(want?.turnX || want?.turnY)) { this.idle = (this.idle ?? 0) + dt; if (this.idle > 1.2 && Math.abs(ride.speed) > 1.5 && !this.heat?.on) { const k = 1 - Math.exp(-dt * 1.8); head.yaw += wrap(-head.yaw) * k; head.pitch += ((this.chase ? 0 : -.11) - head.pitch) * k } } else this.idle = 0
     const v = ride.speed, s = Math.sin(ride.yaw), c = Math.cos(ride.yaw); p.pos.copy(ride.pos); p.vel.set(s * v, 0, c * v); p.speed = Math.abs(v); p.yaw = ride.yaw + head.yaw; p.pitch = head.pitch; p.eye.copy(at.eye); p.y = p.pos.y; p.steps.length = 0; p.air = false; p.moving = 0; p.crouch = p.low = 0; p.down = 0; p.push = null; p.edge = false; p.roll = p.nod = 0; p.shake = Math.max(0, p.shake - dt * 1.4)
     // Two reached for the wheel in the same moment: whoever came first keeps it.
     if (net && this.seat.place === 0 && net.out.some(o => o.order < net.order && o.body.seat?.ride === this.seat.ride && o.body.seat.place === 0)) { const free = this.freeSeat(this.seat.ride); if (free < 0) { this.getOut(true); return } this.seat = {ride: this.seat.ride, place: free} }
-    // My own figure, for the view from behind.
-    if (this.chase && this.people) { this.self ??= this.people.add({name: '', look: this.look}); this.self.update(dt, {x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, vx: 0, vz: 0, crouch: 0, air: false, scan: false, seat: at}) } else if (this.self) { this.self.remove(); this.self = null }
   }
   // What comes towards an animal is the front of the machine, not its driver.
   nose(you, ride) { const l = 3.6 * clamp(ride.speed, -1, 1); you.x += Math.sin(ride.yaw) * l; you.z += Math.cos(ride.yaw) * l }
@@ -236,13 +262,62 @@ export class Game {
   freeSeat(i) { const t = this.taken(i); return [0, 1, 2, 3].find(k => !t.includes(k)) ?? -1 }
   // A machine close enough to climb into: {ride, place}
   beside() { if (this.seat || this.inside > .5) return null; for (let i = 0; i < this.rides.length; i++) { const n = this.rides[i].near(this.player.pos, this.taken(i)); if (n) return {ride: i, place: n.seat} } return null }
-  getIn() { const b = this.beside(); if (!b || this.finds.near) return; this.boarded = true; this.seat = b; this.head.yaw = 0; this.head.pitch = -.04; this.chase = false; this.glide(); this.tool.click?.(); this.say(b.place ? 'You ride along.' : `${this.hud?.touch ? 'The left thumb drives.' : 'W A S D drive, Shift gives all it has, Space brakes, L lamps, V looks from behind, E climbs out.'} The cabin keeps the storm out.`, 7, 'drive' + b.place) }
-  getOut(force = false) {
-    const r = this.rides[this.seat.ride]; if (!force && Math.abs(r.speed) > 3) { if (this.seat.place) this.say('Climb out when it is slower.', 3); else this.leaving = true; return } this.leaving = false
-    const {out} = r.seat(this.seat.place), yaw = this.player.yaw; this.seat = null; this.glide(); r.leave?.(); this.solid.free?.(out, .35); this.player.place({x: out.x, z: out.z, heading: yaw}, clamp(this.head.pitch, -.5, .5)); this.boarded = true; if (this.self) { this.self.remove(); this.self = null } this.tool.click?.()
+  getIn() {
+    const b = this.beside()
+    if (!b || this.finds.near || this.climb) return
+    const ride = this.rides[b.ride]
+    this.side = ride.to ? Math.sign(ride.to(this.player.pos)[0]) || 1 : 1
+    if (ride.group && ride.to) this.climb = new Boarding(ride, this.side, true, this.camera)
+    this.boarded = true
+    this.showKeys = 12
+    this.seat = b
+    this.gear = 0
+    this.head.yaw = 0
+    this.head.pitch = -.11
+    this.chase = false
+    this.tool.click?.()
   }
-  // The eye goes over to its new place instead of being there at once.
-  glide() { this.from2 = {p: this.camera.position.clone(), q: this.camera.quaternion.clone(), t: 0} }
+  getOut(force = false) {
+    if (this.climb && !force) return
+    const r = this.rides[this.seat.ride]
+    if (!force && Math.abs(r.speed) > (this.seat.place ? 1 : .4)) {
+      if (this.seat.place) this.say('Climb out when it is slower.', 3)
+      else this.leaving = true
+      return
+    }
+    this.leaving = false
+    const {out, side} = r.seat(this.seat.place, this.side)
+    this.climb = !force && r.group && side ? new Boarding(r, side, false, this.camera) : null
+    this.seat = null
+    r.leave?.()
+    this.solid.free?.(out, .35)
+    this.player.place({x: out.x, z: out.z, heading: side ? r.yaw - side * Math.PI / 2 : this.player.yaw}, .08)
+    this.boarded = true
+    this.self?.remove()
+    this.self = null
+    this.gloves?.group.removeFromParent()
+    this.tool.click?.()
+  }
+  // Put the local explorer into the same frame as the steering bones.
+  rider(ride) {
+    const {player, climb} = this
+    const sleeve = this.tool.glove
+    if (climb?.ladder) {
+      if (sleeve) (this.gloves ??= makeGloves(sleeve, climb.ride.light)).draw(climb.ride.group, climb.hands, this.look, true)
+      return
+    }
+    if (!ride || climb && !climb.atSeat) {
+      this.gloves?.group.removeFromParent()
+      return
+    }
+    const at = ride.seat(this.seat.place), scan = this.scanner.raise > .05 || this.tool.group?.visible === true
+    if (this.people) {
+      this.self ??= this.people.add({name: '', look: this.look, cabin: ride.light})
+      this.self.sit?.({yaw: player.yaw, pitch: player.pitch, seat: at}, !this.chase, scan)
+    }
+    if (sleeve && !this.chase && at.hands) (this.gloves ??= makeGloves(sleeve, ride.light)).draw(ride.group, at.hands, this.look, false, scan)
+    else this.gloves?.group.removeFromParent()
+  }
   lookWarm(on) { if (!this.heat || this.heat.on === on) return; this.heat.on = on; this.tool.click?.(); if (on) this.say(this.hud?.touch ? 'Warm things glow. Pinch to look further.' : 'Warm things glow. The wheel brings far things near.', 6, 'heat') }
   // Shows the others a place: what the player looks at, up to 200 m away.
   point() {
@@ -399,10 +474,13 @@ export class Game {
     const {scanner: s, storm, tool, hud, player: p} = this, t = s.target, k = t?.kind, known = k && this.known.has(k), coming = storm.phase === 'coming', state = {mode: 'idle', name: '', share: 0, far: s.far, legs: k?.plan.legs ?? 0, height: k?.plan.height ?? 0, count: this.found.size, note: `${this.found.size} of 8`, storm: storm.eta}
     if (t) { state.mode = s.on ? 'scan' : known ? 'done' : 'search'; state.name = known ? k.name : 'Unknown'; state.share = known ? 1 : s.share; state.note = known ? 'In your guide' : s.on ? 'Hold steady' : s.close ? 'Hold to scan' : 'Too far' }
     if (coming && !s.on && !(t && !known)) { state.mode = 'warn'; state.note = 'Storm' }
+    tool.stow?.(!!this.climb || !!this.seat && (this.chase || !(s.raise > .05)), this.climb?.ladder || this.chase && !!this.seat)
     tool.show(state); tool.update(dt, {room: hud?.padRoom?.(), speed: p.speed, crouch: p.crouch, turn: {x: (want?.turnX ?? 0) / Math.max(dt, 1e-3), y: (want?.turnY ?? 0) / Math.max(dt, 1e-3)}, raise: clamp(s.raise, 0, 1.1), storm: this.exposed ?? 0})
     if (!hud) return
     const play = this.state === 'play' && !this.resting, hold = hud.touch ? 'Hold Scan' : 'Hold the left button to scan'
-    hud.all.set(play && !this.reading && this.black < .5); hud.title.set(this.state === 'title' && this.ready && !this.dressing); hud.end.set(this.state === 'end' && this.time - this.took > 2.2); hud.guide.set(this.reading && play); hud.pads.set(play && hud.touch && !this.reading)
+    hud.all.set(play && !this.reading && !this.climb && this.black < .5); hud.title.set(this.state === 'title' && this.ready && !this.dressing); hud.end.set(this.state === 'end' && this.time - this.took > 2.2); hud.guide.set(this.reading && play); hud.pads.set(play && hud.touch && !this.reading && !this.climb)
+    if (this.seat && play && !this.climb && !this.reading) this.showKeys = Math.max(0, (this.showKeys ?? 0) - dt)
+    hud.crawler?.(this.seat && !this.climb ? this.rides[this.seat.ride] : null, this.seat?.place, this.chase, this.gear, this.lamps, this.showKeys > 0)
     if (this.reading) hud.book(this.valley.species, this.found, this.stored, facts, this.finds)
     if (t !== this.aimed) { this.aimed = t; this.aimedFor = 0 } this.aimedFor += dt
     hud.aim(t && play && !this.reading && !(known && this.aimedFor > 2.6) ? {quiet: s.on, key: k.form + (known ? '+' : ''), name: known ? k.name : `Unknown, ${words(k.plan.legs).toLowerCase()} legs`, line: known ? 'In your guide' : s.close ? hold : `${Math.round(s.far)} m, get closer`, share: known ? 0 : s.share, close: s.close && !known} : play && !this.reading && !t && this.finds.near ? {key: 'near ' + this.finds.near.name, name: this.finds.near.name, line: hud.touch ? 'Tap Scan to take it' : `${hud.key('E')} take it`, share: 0, close: true} : play && !this.reading && !t && this.finds.seen ? {key: 'seen', name: 'Something in the sand', line: `${Math.round(this.finds.seen.middle.distanceTo(p.eye))} m`, share: 0, close: false} : null)
@@ -428,7 +506,7 @@ export class Game {
       const v = (this.mark ??= new T.Vector3()).set(this.home.x, this.player.pos.y + 3.2, this.home.z).applyMatrix4(this.camera.matrixWorldInverse), behind = v.z > 0; v.applyMatrix4(this.camera.projectionMatrix); let x = behind ? -v.x : v.x, y = behind ? -1 : v.y; if (behind) x = Math.sign(x || 1) * 2
       const m = this.camera.aspect > 1 ? .9 : .7, over = Math.abs(x) > m; x = clamp(x, -m, m); y = over ? 0 : clamp(y, -.6, .72); const eta = coming && isFinite(storm.eta) ? `, storm in ${Math.ceil(storm.eta)} s` : ''; hud.marker(true, x * .5 + .5, .5 - y * .5, `Pod ${Math.round(far)} m${eta}`, over ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : 0)
     } else hud.marker(false)
-    this.label(dt, play); hud.shade((1 - this.air) ** 1.3 * .92, this.black); hud.update(dt)
+    this.label(dt, play); hud.shade((1 - this.air) ** 1.3 * .92, Math.max(this.black, this.climb?.shutter ?? 0)); hud.update(dt)
   }
 
   // What the heat view has to know about.
@@ -451,9 +529,16 @@ export class Game {
   // Where the sharp shadow lies: a wide patch in front of the eye.
   draw(dt) {
     const {player: p, camera, world, heat} = this, ride = this.seat && this.rides[this.seat.ride], f = this.focus ??= new T.Vector3(), reach = this.reach ?? 24, s = Math.sin(p.yaw), c = Math.cos(p.yaw), base = this.lens ??= camera.fov; if (heat) { const fov = heat.fov(this.wide ?? base); if (Math.abs(fov - camera.fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix() } }
-    if (ride) { ride.view(camera, dt, {seat: this.seat.place, yaw: this.head.yaw, pitch: this.head.pitch, chase: this.chase}); if (this.chase) p.eye.copy(camera.position) } else p.aim(camera)
-    if (this.from2) { const g = this.from2, k = smooth(0, 1, (g.t += dt) / .75); if (k >= 1) this.from2 = null; else { camera.position.lerpVectors(g.p, camera.position, k); camera.quaternion.slerpQuaternions(g.q, camera.quaternion.clone(), k); camera.updateMatrixWorld() } }
-    this.tool.stow?.(!!this.seat && (this.chase || !(this.scanner.raise > .05))); this.finds.draw(dt, camera)
+    if (ride && (!this.climb || this.climb.atSeat)) {
+      ride.view(camera, dt, {seat: this.seat.place, yaw: this.head.yaw, pitch: this.head.pitch, chase: this.chase})
+      if (this.chase) p.eye.copy(camera.position)
+      this.rider(ride)
+    } else {
+      p.aim(camera)
+      this.climb?.pose(camera)
+      this.rider(null)
+    }
+    this.finds.draw(dt, camera)
     f.set(p.pos.x + s * reach * .62, 0, p.pos.z + c * reach * .62); f.y = lerp(p.pos.y, this.solid.height(f.x, f.z), .5)
     const line = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(480, this.renderer.domElement.height), look = this.planes ??= new T.Frustum(), m = this.mat ??= new T.Matrix4(), ball = this.ball ??= new T.Sphere(); look.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     let met = false // a newcomer is drawn once at a time of its own, also out of sight, so that it costs nothing when it comes into view
