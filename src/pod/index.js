@@ -1,7 +1,7 @@
 // The landing pod. What it promises is in GAME.md; beyond that:
 //   pod.step(p, force)   a foot comes down at p: sounds like plate on ramp and floor. True where the ground is metal, so
 //                        the game can leave out its own footfall there.
-//   pod.glow(p, win, toWin, room)   the light in the cabin at a point, for the scanner.
+//   pod.glow(p, win, toWin, room, bulb, toBulb)   the light in the cabin at a point, for the scanner.
 //   pod.lit(p)           0..1, how much of the sky's light reaches a point: 1 outdoors, little in the closed pod.
 import * as T from 'three'
 import {FLOOR, ROOM} from './plan.js'
@@ -18,7 +18,7 @@ export const pods = new Set() // the scanner asks these how dark it is
 
 export async function createPod({renderer, scene, world, place = {x: 0, z: 0, heading: 0}, quality = 1}) {
   const spot = stand(world.ground, place), door = createDoor(false), walk = createWalk({spot, angle: () => door.angle})
-  const board = createBoard({anisotropy: Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 1)}), model = await buildPod({renderer, scene, world, spot, board}), {group} = model
+  const board = createBoard({anisotropy: Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 1)}), model = await buildPod({renderer, scene, world, spot, board, quality}), {group} = model
   group.name = 'pod'; group.position.set(spot.x, spot.y, spot.z); group.rotation.y = spot.heading; scene.add(group)
   const q = {x: 0, y: 0, z: 0}, s = Math.sin(spot.heading), c = Math.cos(spot.heading), at = spot.out({x: 0, y: FLOOR, z: ROOM.back + .31})
   let sound = null, now = 0, chance = 7919, groan = 2, far = 99, within = 0
@@ -40,7 +40,7 @@ export async function createPod({renderer, scene, world, place = {x: 0, z: 0, he
     },
     lit(p) { const k = pod.inside(p); return 1 - k * (1 - (.04 + .34 * door.open)) },
     // What lights somebody who stands in the pod: the window (colour and where it is), and lamp and walls around.
-    glow(p, win, toWin, room) { return model.glow(p, pod.inside(p), win, toWin, room) },
+    glow(p, win, toWin, room, bulb, toBulb) { return model.glow(p, pod.inside(p), win, toWin, room, bulb, toBulb) },
     step(p, force = .5) {
       spot.local(p, q); const h = walk.height(q); if (h === null) return false
       sound?.step({ramp: q.z > 1.45, force, near: near()}); return true
@@ -61,6 +61,8 @@ export async function createPod({renderer, scene, world, place = {x: 0, z: 0, he
         sound.set({speed: door.speed, open: door.open, far, inside: within, storm})
         groan -= dt * (.15 + storm * 1.6); if (groan < 0) { groan = 1.2 + 2.2 * luck(); if (storm > .15) sound.creak(storm * (.35 + .65 * within) * Math.max(within, near() * .5), luck()) }
       }
+      if (sound && within > .4) for (const e of model.loose.events) sound.clink(e.level * within, e.of)
+      model.loose.events.length = 0
       for (const e of door.events) if (e.name === 'shut' || e.name === 'up') model.loose.kick(e.name === 'shut' ? .9 : .5)
       door.events.length = 0
     },

@@ -4,8 +4,8 @@ const W = 384, H = 256, INK = '#1c211b', PALE = '#7f8a77', BACK = '#a9b39c', FON
 
 export function createScreen({anisotropy = 4} = {}) {
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H
-  const g = canvas.getContext('2d'), texture = new T.CanvasTexture(canvas); texture.colorSpace = T.SRGBColorSpace; texture.anisotropy = anisotropy
-  let want = {mode: 'idle'}, shown = {share: 0, far: 0}, was = '', wait = 0, now = 0
+  const g = canvas.getContext('2d', {willReadFrequently: true}), texture = new T.CanvasTexture(canvas); texture.colorSpace = T.SRGBColorSpace; texture.anisotropy = anisotropy
+  let want = {mode: 'idle'}, shown = {share: 0, far: 0}, was = '', wait = 0, now = 0, safe = 0
   const text = (s, x, y, size, {weight = 600, color = INK, align = 'left', most = 0} = {}) => { do { g.font = `${weight} ${size}px ${FONT}` } while (most && g.measureText(s).width > most && --size > 11); g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y) }
   const metres = v => v === undefined || !isFinite(v) ? '--' : v < 10 ? v.toFixed(1) : v.toFixed(0)
   function bar(x, y, w, h, k, parts) { const one = w / parts; for (let i = 0; i < parts; i++) { g.fillStyle = i < k * parts ? INK : '#97a28b'; g.fillRect(x + i * one, y, one - 3, h) } }
@@ -18,7 +18,7 @@ export function createScreen({anisotropy = 4} = {}) {
     text(title, 14, 36, 30, {weight: 700, color: dark ? BACK : INK, most: d.mode === 'idle' || warn ? W - 28 : 232})
     if (d.mode !== 'idle' && !warn) text(metres(shown.far) + ' m', W - 14, 37, 34, {weight: 700, align: 'right', color: dark ? BACK : INK})
     if (d.mode === 'idle') { text(d.note || 'Hold to scan', 14, 128, 58, {weight: 700, most: W - 28}); if (d.note) text('Hold to scan', 14, 182, 32, {weight: 500, most: W - 28}); for (let i = 0; i < 9; i++) { g.fillStyle = PALE; g.fillRect(16 + i * 40, 222, 30, 6) } }
-else if (warn) { const eta = isFinite(d.storm) && d.storm > 0; text(!d.note || d.note === 'Storm' ? 'Back to the pod' : d.note, 14, 112, 46, {weight: 700, most: W - 28}); if (eta) { text('here in', 14, 204, 38, {weight: 500}); text(clock(d.storm), W - 14, 210, 84, {weight: 700, align: 'right'}) } else if (d.far !== undefined && isFinite(d.far)) { text('Pod', 14, 204, 38, {weight: 500}); text(`${metres(shown.far)} m`, W - 14, 210, 70, {weight: 700, align: 'right'}) } }
+else if (warn) { const eta = isFinite(d.storm) && d.storm > 0; text(safe ? safe > 1 ? 'Safe in here' : 'Shut the door' : !d.note || d.note === 'Storm' ? 'Back to the pod' : d.note, 14, 112, 46, {weight: 700, most: W - 28}); if (eta) { text('here in', 14, 204, 38, {weight: 500}); text(clock(d.storm), W - 14, 210, 84, {weight: 700, align: 'right'}) } else if (d.far !== undefined && isFinite(d.far)) { text('Pod', 14, 204, 38, {weight: 500}); text(`${metres(shown.far)} m`, W - 14, 210, 70, {weight: 700, align: 'right'}) } }
     else {
       text(d.name || (d.mode === 'search' ? 'No animal' : 'Unknown kind'), 14, 98, 44, {weight: 700, most: W - 28})
       const known = d.mode === 'done' || shown.share > .45
@@ -33,12 +33,13 @@ else if (warn) { const eta = isFinite(d.storm) && d.storm > 0; text(!d.note || d
   return {
     texture, get mode() { return want.mode },
     show(d) { want = d },
-    update(dt) {
+    update(dt, home = 0) {
+      safe = home
       now += dt; wait -= dt; const k = 1 - Math.exp(-dt * 12), far = isFinite(want.far) ? want.far : shown.far
       shown.share += ((want.mode === 'done' ? 1 : want.share ?? 0) - shown.share) * k; shown.far += (far - shown.far) * k
       if (wait > 0) return
-      const moving = want.mode === 'scan' || want.mode === 'search', key = `${want.mode}|${want.name}|${want.note}|${want.legs}|${want.height}|${isFinite(want.storm) ? Math.floor(want.storm) : ''}|${Math.round(shown.share * 200)}|${metres(shown.far)}|${moving ? Math.floor(now * 15) : want.mode === 'warn' ? Math.floor(now * 2) : ''}`
-      if (key !== was) { was = key; wait = .062; draw() }
+      const moving = (want.mode === 'scan' || want.mode === 'search') && !(shown.share > .45 && want.legs), key = `${want.mode}|${safe}|${want.name}|${want.note}|${want.legs}|${want.height}|${isFinite(want.storm) ? Math.floor(want.storm) : ''}|${Math.round(shown.share * 200)}|${metres(shown.far)}|${moving ? Math.floor(now * 11) : want.mode === 'warn' ? Math.floor(now * 2) : ''}`
+      if (key !== was) { was = key; wait = .09; draw() }
     },
     dispose() { texture.dispose() }
   }
