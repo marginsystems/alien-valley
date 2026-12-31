@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {clamp, lerp, seeded} from '../animal/random.js'
 const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)], rgb = c => { const q = new T.Color(c); return [q.r, q.g, q.b] }, step = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
-const BONE = rgb('#cbbb99'), IVORY = rgb('#d9ccab'), SOIL = rgb('#8a5f3e')
+const BONE = rgb('#cbbb99'), IVORY = rgb('#c6b48d'), SOIL = rgb('#8a5f3e')
 
 // A mesh in the making: corners with a colour and three numbers for the surface: streaks along it, speckles, gloss.
 class Sheet {
@@ -55,7 +55,7 @@ const MAKE = {
   tusk(p, seed) { const L = clamp(p.head.length * .5, .22, .34), R = L * .095; return {name: 'Milk tusk', geometry: tube({seed, long: L, bend: 1.0, flat: .85, r: (t, a) => R * (Math.pow(1 - t, .62) + .02) * (1 + .012 * Math.sin(a * 7 + 2)), tone: t => mix(IVORY, SOIL, .75 * (1 - step(.02, .3, t))), feel: t => [.7, .1, .75]})} },
   claw(p, seed) { const c = p.skin, L = p.giant ? .32 : clamp(p.height * .11, .15, .22), R = L * .19, dark = mix(rgb(c.horn), BONE, .08), pale = mix(rgb(c.horn), BONE, .42); return {name: 'Broken claw', geometry: tube({seed, long: L, bend: 1.55, flat: .62, r: (t, a) => R * (Math.pow(1 - t, .58) + .012) * (1 - .10 * Math.exp(-((Math.sin(a) + 1) ** 2) * 9) * (1 - t)), tone: t => mix(mix(pale, dark, step(.0, .5, t)), SOIL, .4 * (1 - step(0, .15, t))), feel: t => [1, .15, .55]})} },
   egg(p, seed) { const c = p.skin, pale = mix(rgb(c.belly), IVORY, .55); return {name: 'Hatched egg', geometry: egg({seed, high: clamp(p.height * .17, .16, .23), tone: () => pale}), speck: mix(rgb(c.mark), SOIL, .3)} },
-  shell(p, seed) { const c = p.skin, base = rgb(c.base), mark = rgb(c.mark), back = rgb(c.back); return {name: 'Shed shell', geometry: dome({seed, wide: .30, long: .26, high: .078, ribs: .0045, knobs: .10, tone: (t, a) => mix(mix(back, base, step(.1, .8, t)), mark, .75 * step(.25, .7, .5 + .5 * Math.sin(a * 7 + Math.sin(t * 9) * 1.2)) * step(.25, .6, t))})} },
+  shell(p, seed) { const c = p.skin, base = rgb(c.base), mark = rgb(c.mark), back = rgb(c.back); return {name: 'Shed shell', geometry: dome({seed, wide: .30, long: .26, high: .078, ribs: .0045, knobs: .10, tone: (t, a) => mix(mix(back, base, step(.1, .8, t)), mark, .75 * step(.38, .62, .5 + .5 * Math.sin(a * 7 + Math.sin(t * 9) * 1.2)) * step(.25, .6, t))})} },
   scale(p, seed) { const c = p.skin, base = rgb(c.base), back = rgb(c.back); return {name: 'Loose scale', geometry: dome({seed, wide: .17, long: .24, high: .032, keel: .02, ribs: .0025, tone: (t, a) => mix(mix(back, base, step(.2, .9, t)), BONE, .25 * step(.8, 1, t))})} }
 }
 // What a kind may leave behind, best first; no more than two of the same in a valley.
