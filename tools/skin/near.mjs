@@ -3,7 +3,7 @@
 import {mkdirSync} from 'node:fs'
 import {open, snap} from '../film/browser.mjs'
 const [out = 'shots/near', kinds = '', views = 'side,head,chest,hip,foot', valley = 1, width = 1920, height = 1080] = process.argv.slice(2); mkdirSync(out, {recursive: true})
-const {page, errors, close} = await open(`?play&bare=pod,storm&quality=1&valley=${valley}`, {width: +width, height: +height})
+const {page, errors, close} = await open(`?play&quality=1&valley=${valley}`, {width: +width, height: +height})
 const forms = kinds ? kinds.split(',') : await page.evaluate(() => game().valley.species.map(k => k.form))
 await page.evaluate(async forms => { const g = game(); g.ready = true; g.begin(); await Promise.all(forms.map(f => g.body(g.valley.species.find(s => s.form === f)))); g.empty(); document.querySelectorAll('#hud, .hud').forEach(e => e.style.display = 'none') }, forms)
 for (const f of forms) {
