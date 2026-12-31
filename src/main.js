@@ -8,6 +8,7 @@ import {Input} from './game/input.js'
 import {Hud} from './game/ui.js'
 import {Bot} from './game/bot.js'
 import {Voices} from './game/voice.js'
+import {thrift} from './animal/thrift.js'
 import {Sound, ahead} from './sound.js'
 import {clamp} from './animal/random.js'
 import {plate} from './game/plate.js'
@@ -25,22 +26,27 @@ function size() { renderer.setPixelRatio(sharp); renderer.setSize(innerWidth, in
 addEventListener('resize', size); size()
 
 let number = Math.max(1, +(ask.get('valley') ?? 1) | 0)
-const nursery = new Nursery(), grow = (seed, wish) => nursery.grow(seed, wish), here = valley(number)
+// On a phone memory is short: one thing after the other, one body at a time, and no array stays in the page once the
+// graphics card has it.
+thrift.on = quality === 0
+// A phone that takes the graphics card away from a page in the background has nothing left to fill it from: load again.
+if (thrift.on) canvas.addEventListener('webglcontextrestored', () => location.reload())
+const nursery = new Nursery(thrift.on ? {many: 1, fresh: true} : {}), grow = (seed, wish) => nursery.grow(seed, wish), here = valley(number)
 // The first animals grow while the valley loads.
 // On few processors the graphics driver needs them more than the animals do, until the first picture is there.
 const few = (navigator.hardwareConcurrency ?? 4) <= 4; if (few) nursery.limit = 2
 // Through the window one sees the grazers, before the door stand the striders, the crabs are out of view of both.
-const ORDER = ['grazer', 'strider', 'crab'], first = new Map(); for (const k of here.species.filter(k => k.wave === 0).sort((a, b) => ORDER.indexOf(a.form) - ORDER.indexOf(b.form))) for (const young of k.young ? [false, true] : [false]) first.set(k.form + young, grow(k.seed, {form: k.form, ...(young ? {young: .48} : {})}))
+const ORDER = ['grazer', 'strider', 'crab'], first = new Map(); if (!thrift.on) for (const k of here.species.filter(k => k.wave === 0).sort((a, b) => ORDER.indexOf(a.form) - ORDER.indexOf(b.form))) for (const young of k.young ? [false, true] : [false]) first.set(k.form + young, grow(k.seed, {form: k.form, ...(young ? {young: .48} : {})}))
 // Whatever does not need the valley itself starts as soon as its light is known, and shaders are asked for as early as possible:
 // the graphics driver makes them beside the page, a few at a time. So the small ones somebody waits for come first.
 createStorm.ahead?.({renderer, quality}); createSkin.ahead?.({renderer})
 const SKINS = ['hide', 'scales', 'smooth'], worn = SKINS.filter(kind => film || here.species.some(k => k.wave === 0 && k.plan.skin.kind === kind)); let skins = null, building = null
-const soon = part => part.then(p => { renderer.compile(scene, camera); return p }), build = world => Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})].map(soon))
+const soon = part => Promise.resolve(part).then(p => { renderer.compile(scene, camera); return p }), build = world => Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})].map(soon))
 function lit(part) {
   mark('light'); skins = worn.map((kind, i) => dummy(kind, part, i)); const a = skins[0], eyes = a.eyes.map(e => [e, e.visible])
   scene.add(a.group); a.mesh.visible = false; for (const [e] of eyes) e.visible = false; part.touch(a.focus); a.mesh.visible = true; for (const [e, v] of eyes) e.visible = v; scene.remove(a.group)
   for (const a of skins) renderer.compile(a.group, camera, scene)
-  building = Promise.resolve(part).then(build) // after the ground's shader was asked for
+  if (!thrift.on) building = Promise.resolve(part).then(build) // after the ground's shader was asked for
 }
 const world = await createWorld({renderer, scene, camera, quality, onLight: lit, onProgress(p) { bar.style.transform = `scaleX(${p * .8})` }})
 mark('world'); const [storm, pod, tool] = await (building ?? build(world))

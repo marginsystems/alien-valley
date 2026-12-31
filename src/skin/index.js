@@ -7,6 +7,7 @@
 //   skin.update(dt, {jiggle})   // jiggle in metres, in the axes of the animal: left, up, forward
 //
 // Three kinds: hide, scales, smooth. The mesh also gets a depth material, so shadows wobble along.
+import {sent, thrift} from '../animal/thrift.js'
 import * as T from 'three'
 import {fitBody, legLength, SPOTS, CELLS} from './fit.js'
 import {reliefMap, askReliefs, noiseBlock, TILE, STEEP} from './maps.js'
@@ -104,6 +105,7 @@ export function createSkin({plan, light = {}, renderer, laid, twin}) {
         f.grid = [s.low[0], s.low[1], s.low[2], 1 / s.cell]; f.dims = [s.dims[0], s.dims[1], s.slots, s.shifts]; f.span = [0, 1, 2].map(m => (s.high[m] - s.low[m]) / 65535).concat(s.big / 65535)
       }
       f.bytes = data.byteLength + (s ? s.spots.byteLength + s.lists.byteLength + s.shift.byteLength : 0)
+      if (thrift.on) { for (const k of ['fit', 'spots', 'lists', 'shift']) if (f[k]) sent(f[k]); body.data = body.scales = null }
       fits.set(body0, f)
     }
     if (worn !== body0) {

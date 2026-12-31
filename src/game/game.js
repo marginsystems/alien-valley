@@ -1,5 +1,6 @@
 // One visit to a valley: step out, scan, run from the storm, wait in the pod, go on until the guide is full.
 // Time only comes in through advance(dt, want), so a film or a test can play it as well as a person.
+import {thrift} from '../animal/thrift.js'
 import * as T from 'three'
 import {Creature} from '../animal/creature.js'
 import {seeded, clamp, lerp, smooth} from '../animal/random.js'
@@ -90,7 +91,7 @@ export class Game {
 
   say(text, secs, once) { if (once) { if (this.told.has(once)) return; this.told.add(once) } this.hud?.tell(text, secs) }
 
-  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).then(() => this.prepare(2)).then(() => this.world.prepareDay?.(1)).catch(() => {}) }
+  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).then(() => thrift.on || this.prepare(2)).then(() => this.world.prepareDay?.(1)).catch(() => {}) }
   toggleDoor() { this.shut = !this.shut; this.pod.door(!this.shut); this.tool.click?.() }
   atDoor() { const p = this.player.pos, {x, z, heading} = this.home, dx = p.x - (x + Math.sin(heading) * 1.7), dz = p.z - (z + Math.cos(heading) * 1.7); return this.inside > .5 || Math.hypot(dx, dz) < 3.2 }
 
