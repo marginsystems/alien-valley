@@ -19,17 +19,18 @@ export class Scanner {
     }
     return false
   }
-  find(eye, dir, minds, dust = 0) {
-    let best = null, least = 1e9; const see = SEE - (SEE - 15) * dust
+  // Dust hides what is far, a big one later than a small one, and from the pod's window one sees further than from the ground.
+  find(eye, dir, minds, dust = 0, mast = false) {
+    let best = null, least = 1e9; const near = mast ? 26 : 15
     for (const m of minds) {
-      const a = m.a, d = to.copy(a.focus).sub(eye).length(), off = Math.acos(clamp(to.dot(dir) / d, -1, 1)), wide = Math.atan(a.size * .55 / d); if (d > see || off > wide + .05) continue
+      const a = m.a, d = to.copy(a.focus).sub(eye).length(), off = Math.acos(clamp(to.dot(dir) / d, -1, 1)), wide = Math.atan(a.size * .55 / d); if (d - a.size * .5 > SEE - (SEE - near) * dust || off > wide + .05) continue
       const cost = Math.max(0, off - wide * .5) * 30 + d * .05 + (m === this.target ? -.6 : 0); if (cost < least && this.clearView(eye, a, dir)) { least = cost; best = m }
     }
     return best
   }
   // `mast`: inside the pod its antenna helps, so dust takes little of the reach. `known`: a set of the kinds already found. Returns the mind whose scan is finished now, or null.
   update(dt, {eye, dir, minds, want, known, dust = 0, mast = false, quick = null}) {
-    const seen = this.find(eye, dir, minds, dust); this.lost = seen ? 0 : (this.lost ?? 0) + dt; if (seen || this.lost > .35) this.target = seen
+    const seen = this.find(eye, dir, minds, dust, mast); this.lost = seen ? 0 : (this.lost ?? 0) + dt; if (seen || this.lost > .35) this.target = seen
     const t = this.target, a = t?.a, kind = t?.kind; this.far = a ? Math.max(0, eye.distanceTo(a.focus) - a.size * .4) : 0
     const up = want ? 1 : 0; this.vRaise += (95 * (up - this.raise) - 16 * this.vRaise) * dt; this.raise += this.vRaise * dt
     const reach = a ? reachOf(a) * (1 - (mast ? .15 : .6) * dust) : 1, can = t && !known.has(kind) && this.far < reach; this.close = !!can; this.on = !!(want && can && this.raise > .6)
