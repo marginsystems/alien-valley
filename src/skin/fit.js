@@ -31,19 +31,47 @@ function weld(position) {
   return {to, count: welded, first: first.subarray(0, welded)}
 }
 
+// Head, muzzle, eyes and feet are finer pieces of mesh that overlap the rest without touching it. Every vertex on such an
+// edge is tied to the nearest vertex of another piece, so that the way along the body, the face and the legs go on there.
+// Pairs of vertices. A sheet that only stands on the skin, like a sail, is not tied.
+function link(mesh) {
+  const {count, tris, position: P, horn} = mesh, up = Int32Array.from({length: count}, (_, i) => i), top = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i }
+  // Around a vertex inside the skin every neighbour is once the next and once the last one. At an edge they do not cancel out.
+  const turn = new Int32Array(count), mark = i => Math.imul(i + 1, 0x9e3779b1); let long = 0
+  for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) {
+    const i = tris[t + k], j = tris[t + (k + 1) % 3], l = tris[t + (k + 2) % 3], a = top(i), b = top(j); if (a !== b) up[a] = b
+    turn[i] = turn[i] + mark(j) - mark(l) | 0; if (k === 0) long += Math.hypot(P[i * 3] - P[j * 3], P[i * 3 + 1] - P[j * 3 + 1], P[i * 3 + 2] - P[j * 3 + 2])
+  }
+  const cell = long / (tris.length / 3 || 1) * 3.5, size = 1 << Math.ceil(Math.log2(count + 16)), first = new Int32Array(size).fill(-1), next = new Int32Array(count).fill(-1)
+  const slot = (x, y, z) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & size - 1, at = i => [Math.floor(P[i * 3] / cell), Math.floor(P[i * 3 + 1] / cell), Math.floor(P[i * 3 + 2] / cell)]
+  for (let i = 0; i < count; i++) if (horn[i] < .5) { const h = slot(...at(i)); next[i] = first[h]; first[h] = i }
+  const edges = new Map(), found = []
+  for (let i = 0; i < count; i++) {
+    if (!turn[i] || horn[i] >= .5) continue
+    const own = top(i), [x, y, z] = at(i), e = edges.get(own) ?? edges.set(own, {all: 0, tied: 0}).get(own); let best = cell * cell, to = -1; e.all++
+    for (let c = 0; c < 27; c++) for (let j = first[slot(x + c % 3 - 1, y + (c / 3 | 0) % 3 - 1, z + (c / 9 | 0) - 1)]; j >= 0; j = next[j]) { const a = P[i * 3] - P[j * 3], b = P[i * 3 + 1] - P[j * 3 + 1], d = P[i * 3 + 2] - P[j * 3 + 2], q = a * a + b * b + d * d; if (q < best && top(j) !== own) { best = q; to = j } }
+    if (to >= 0) { e.tied++; found.push(i, to) }
+  }
+  const pairs = []; for (let k = 0; k < found.length; k += 2) { const a = edges.get(top(found[k])); if (a.tied > a.all * .8) pairs.push(found[k], found[k + 1]) }
+  return pairs
+}
+
 // Least squares: how far along the grain is each vertex? Conjugate gradients from a walk over the mesh.
 function measure(mesh, rounds) {
   const {count, tris, position, grain} = mesh, n = tris.length, s = new Float64Array(count), b = new Float64Array(count), degree = new Float64Array(count)
   const want = (i, j) => .5 * ((position[j * 3] - position[i * 3]) * (grain[i * 3] + grain[j * 3]) + (position[j * 3 + 1] - position[i * 3 + 1]) * (grain[i * 3 + 1] + grain[j * 3 + 1]) + (position[j * 3 + 2] - position[i * 3 + 2]) * (grain[i * 3 + 2] + grain[j * 3 + 2]))
   const start = new Int32Array(count + 1)
+  const ties = mesh.ties ?? [], m = ties.length
   for (let i = 0; i < n; i++) start[tris[i] + 1] += 2
+  for (let i = 0; i < m; i++) start[ties[i] + 1]++
   for (let i = 0; i < count; i++) start[i + 1] += start[i]
-  const near = new Int32Array(n * 2), at = start.slice()
+  const near = new Int32Array(n * 2 + m), at = start.slice()
   for (let t = 0; t < n; t += 3) for (let k = 0; k < 3; k++) {
     const i = tris[t + k], j = tris[t + (k + 1) % 3], w = want(i, j)
     near[at[i]++] = j; near[at[j]++] = i
     b[i] -= w; b[j] += w; degree[i]++; degree[j]++
   }
+  for (let t = 0; t < m; t += 2) { const i = ties[t], j = ties[t + 1], w = want(i, j); near[at[i]++] = j; near[at[j]++] = i; b[i] -= w; b[j] += w; degree[i]++; degree[j]++ }
   const part = new Int32Array(count).fill(-1), queue = new Int32Array(count)
   let parts = 0
   for (let root = 0; root < count; root++) {
@@ -57,7 +85,7 @@ function measure(mesh, rounds) {
     parts++
   }
   const r = new Float64Array(count), p = new Float64Array(count), q = new Float64Array(count)
-  const apply = (x, y) => { y.fill(0); for (let t = 0; t < n; t += 3) { const i = tris[t], j = tris[t + 1], k = tris[t + 2], ij = x[i] - x[j], jk = x[j] - x[k], ki = x[k] - x[i]; y[i] += ij - ki; y[j] += jk - ij; y[k] += ki - jk } }
+  const apply = (x, y) => { y.fill(0); for (let t = 0; t < n; t += 3) { const i = tris[t], j = tris[t + 1], k = tris[t + 2], ij = x[i] - x[j], jk = x[j] - x[k], ki = x[k] - x[i]; y[i] += ij - ki; y[j] += jk - ij; y[k] += ki - jk } for (let t = 0; t < m; t += 2) { const i = ties[t], j = ties[t + 1], d = x[i] - x[j]; y[i] += d; y[j] -= d } }
   apply(s, q)
   let rz = 0
   for (let i = 0; i < count; i++) { r[i] = b[i] - q[i]; p[i] = r[i] / (degree[i] || 1); rz += r[i] * p[i] }
@@ -177,15 +205,13 @@ export function fitBody({position, normal, index, tone, part, grain}, skin, {sca
   const from = index || Uint32Array.from({length: vertices}, (_, i) => i), tris = new Int32Array(from.length)
   let used = 0
   for (let t = 0; t + 2 < from.length; t += 3) { const a = w.to[from[t]], b = w.to[from[t + 1]], c = w.to[from[t + 2]]; if (a !== b && b !== c && c !== a) { tris[used++] = a; tris[used++] = b; tris[used++] = c } }
-  mesh.tris = tris.subarray(0, used)
-  const {s, part: piece, parts, start, near} = measure(mesh, rounds), tip = horns(mesh, s, start, near)
-  // The face: what lies within a head's length of the nose, counted along the grain of the largest piece.
+  mesh.tris = tris.subarray(0, used); mesh.ties = link(mesh)
+  const {s, start, near} = measure(mesh, rounds), tip = horns(mesh, s, start, near)
+  // The face: what lies within a head's length of the nose, the foremost point between the two halves of the body.
   const face = mesh.face = new Float32Array(count)
   if (skin.face) {
-    const many = new Int32Array(parts); let main = 0, nose = Infinity
-    for (let i = 0; i < count; i++) if (++many[piece[i]] > many[main]) main = piece[i]
-    for (let i = 0; i < count; i++) if (piece[i] === main && s[i] < nose) nose = s[i]
-    for (let i = 0; i < count; i++) if (piece[i] === main && mesh.horn[i] < .5) face[i] = 1 - smooth(.35, 1.15, (s[i] - nose) / skin.face)
+    let nose = -1; for (let i = 0; i < count; i++) if (mesh.horn[i] < .5 && Math.abs(mesh.position[i * 3]) < skin.face * .12 && (nose < 0 || mesh.position[i * 3 + 2] > mesh.position[nose * 3 + 2])) nose = i
+    if (nose >= 0) for (let i = 0; i < count; i++) if (mesh.horn[i] < .5) face[i] = 1 - smooth(.35, 1.15, Math.hypot(mesh.position[i * 3] - mesh.position[nose * 3], mesh.position[i * 3 + 1] - mesh.position[nose * 3 + 1], mesh.position[i * 3 + 2] - mesh.position[nose * 3 + 2]) / skin.face)
   }
 
   const limb = skin.leg ? limbs(mesh, skin.leg, start, near) : null
@@ -356,7 +382,7 @@ function placeScales(mesh, skin, most) {
   // Settle: each scale moves towards where its neighbours' rows want it.
   const relink = () => { head.fill(-1); for (let e = 0; e < many; e++) link(e) }
   const push = new Float32Array(most * 3)
-  for (let round = 0; round < 5; round++) {
+  for (let round = 0; round < 4; round++) {
     for (let e = 0; e < many; e++) {
       const x = C[e * 3], y = C[e * 3 + 1], z = C[e * 3 + 2], n0 = CN[e * 3], n1 = CN[e * 3 + 1], n2 = CN[e * 3 + 2], g0 = CG[e * 3], g1 = CG[e * 3 + 1], g2 = CG[e * 3 + 2], b0 = n1 * g2 - n2 * g1, b1 = n2 * g0 - n0 * g2, b2 = n0 * g1 - n1 * g0
       const cx = Math.floor(x / pace), cy = Math.floor(y / pace), cz = Math.floor(z / pace)

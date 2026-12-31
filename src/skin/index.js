@@ -14,7 +14,7 @@ import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars
 import {createEye} from './eye.js'
 
 const PATTERNS = ['plain', 'patches', 'stripes', 'spots', 'saddle']
-const FOLDS = {hide: [4.2, .9, .3], scales: [3.4, .4, 0], smooth: [5.5, .6, .12]} // length, depth, on open skin
+const FOLDS = {hide: [4.2, .9, .3], scales: [3.4, .4, 0], smooth: [5.5, .75, .3]} // length, depth, on open skin
 
 const texture = (data, width, height, format, type, internal) => {
   const t = new T.DataTexture(data, width, height, format, type)
