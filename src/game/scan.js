@@ -23,9 +23,9 @@ export class Scanner {
     let best = null, least = 1e9; const see = SEE - (SEE - 15) * dust
     for (const m of minds) {
       const a = m.a, d = to.copy(a.focus).sub(eye).length(), off = Math.acos(clamp(to.dot(dir) / d, -1, 1)), wide = Math.atan(a.size * .55 / d); if (d > see || off > wide + .05) continue
-      const cost = Math.max(0, off - wide * .5) * 30 + d * .05 + (m === this.target ? -.6 : 0); if (cost < least) { least = cost; best = m }
+      const cost = Math.max(0, off - wide * .5) * 30 + d * .05 + (m === this.target ? -.6 : 0); if (cost < least && this.clearView(eye, a, dir)) { least = cost; best = m }
     }
-    return best && this.clearView(eye, best.a, dir) ? best : null
+    return best
   }
   // `mast`: inside the pod its antenna helps, so dust takes little of the reach. `known`: a set of the kinds already found. Returns the mind whose scan is finished now, or null.
   update(dt, {eye, dir, minds, want, known, dust = 0, mast = false}) {
