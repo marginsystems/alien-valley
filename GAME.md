@@ -13,6 +13,8 @@ One round takes 8 to 12 minutes.
 1. **Out of the pod.** The door opens, light falls in, three kinds graze in sight.
 2. **Scan.** Hold the scanner on an animal. Nearer is faster. Each kind reacts its own way: shy ones run if
    you come fast (crouch), curious ones come to you, some charge. A finished scan fills a page of the guide.
+   What the animals leave behind lies in the sand: a shed horn, a hatched egg, a claw. The scanner ticks when one is near.
+   Whoever carries one reads that kind twice as fast, and in the pod it stands under the window. Each storm bares more.
 3. **The storm.** Heads go up, the herd runs away from it, past you. A wall of dust as high as the cliffs
    comes over the ridge. About a minute later it is here. Outside you last some 15 seconds.
 4. **In the pod.** The door shuts, sand lashes the window, shapes pass in the dust. Scans are stored here:
