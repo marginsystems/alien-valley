@@ -22,8 +22,8 @@ export class Scanner {
   // Dust hides what is far, a big one later than a small one, and from the pod's window one sees further than from the ground.
   find(eye, dir, minds, dust = 0, mast = false) {
     let best = null, least = 1e9; const near = mast ? 26 : 15
-    for (const m of minds) {
-      const a = m.a, d = to.copy(a.focus).sub(eye).length(), off = Math.acos(clamp(to.dot(dir) / d, -1, 1)), wide = Math.atan(a.size * .55 / d); if (d - a.size * .5 > SEE - (SEE - near) * dust || off > wide + .05) continue
+    for (const m of minds) { // the one already aimed at keeps the scanner a little longer: legs and tails are wide
+      const a = m.a, d = to.copy(a.focus).sub(eye).length(), off = Math.acos(clamp(to.dot(dir) / d, -1, 1)), wide = Math.atan(a.size * .55 / d) * (m === this.target ? 1.6 : 1); if (d - a.size * .5 > SEE - (SEE - near) * dust || off > wide + .05) continue
       const cost = Math.max(0, off - wide * .5) * 30 + d * .05 + (m === this.target ? -.6 : 0); if (cost < least && this.clearView(eye, a, dir)) { least = cost; best = m }
     }
     return best

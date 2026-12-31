@@ -77,7 +77,7 @@ window.takes = {
 }
 window.film = {
   // Opens a take and returns how long it is.
-  async open(name) { const g = game(); await g.prepare(0); await g.prepare(1); await g.prepare(2); await new Promise(r => setTimeout(r, 500)); g.ready = true; for (let i = 0; i < 150; i++) g.advance(1 / 60, null); this.a = new Actor(g); this.take = takes[name]; await this.take.ready(g, this.a); return this.take.secs },
+  async open(name) { const g = game(); await g.prepare(0); await g.prepare(1); await g.prepare(2); await new Promise(r => setTimeout(r, 500)); g.ready = true; for (let i = 0; i < 150; i++) g.advance(1 / 60, null); this.a = new Actor(g); this.take = takes[name]; await this.take.ready(g, this.a); if (name !== 'find') { g.told.add('ticks'); g.hud.news.say('') } return this.take.secs },
   // One pass: the sound card waits at every picture until the picture has been taken.
   async roll(fps, lead = 1) {
     const g = game(), {a, take} = this, rate = 48000, all = take.secs + lead, c = new OfflineAudioContext(2, Math.round(rate * all), rate), gain = c.createGain(); gain.connect(c.destination); const steps = new parts.Sound(c, gain); steps.wind(0, .05); g.sounds = {c, out: gain, steps, voices: new parts.Voices(c, steps.out)}; parts.storm.sound(c, steps.out); parts.pod.sound(c, steps.out); parts.tool.sound(c, steps.out)

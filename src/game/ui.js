@@ -3,6 +3,17 @@ import {clamp} from '../animal/random.js'
 const $ = s => document.querySelector(s)
 
 // Something that is there or not, and moves a little when it comes and goes.
+// A leaf of the guide: the animal, and in the emptier corner above it the thing it left in the sand, on the same paper.
+function leaf(page, thing) {
+  const c = document.createElement('canvas'), {width: W, height: H} = page ?? thing, g = c.getContext('2d', {willReadFrequently: true}); c.width = W; c.height = H; g.drawImage(page ?? thing, 0, 0); if (!page || !thing) return c
+  // Only the thing itself, without its paper, so that it never cuts into the animal.
+  const w = Math.round(W * .26), h = Math.round(H * .26), t = document.createElement('canvas'); t.width = w; t.height = h; const q = t.getContext('2d', {willReadFrequently: true}); q.imageSmoothingQuality = 'high'; q.drawImage(thing, W * .06, H * .05, W * .88, H * .88, 0, 0, w, h)
+  const cut = q.getImageData(0, 0, w, h), d = cut.data, [r0, g0, b0] = d, solid = []; for (let k = 0; k < d.length; k += 4) { const off = Math.abs(d[k] - r0) + Math.abs(d[k + 1] - g0) + Math.abs(d[k + 2] - b0); d[k + 3] = Math.min(255, off * 9); if (off > 40) solid.push(k) } q.putImageData(cut, 0, 0)
+  // Where it meets the least of the animal.
+  let best = null; for (const y of [.03, .10]) for (const x of [.02, .10, .37, .64, .72]) { const under = g.getImageData(Math.round(W * x), Math.round(H * y), w, h).data; let n = (y > .05 ? 6 : 0) + (x > .3 && x < .5 ? 12 : 0); for (const k of solid) if (Math.abs(under[k] - r0) + Math.abs(under[k + 2] - b0) > 24) n++; if (!best || n < best.n) best = {n, x: Math.round(W * x), y: Math.round(H * y)} }
+  g.drawImage(t, best.x, best.y); return c
+}
+
 export class Show {
   constructor(el, {y = 10, x = 0, k = 150, on = false} = {}) { this.el = el; this.y = y; this.dx = x; this.k = k; this.on = on; this.v = 0; this.a = on ? 1 : 0; this.last = -1; this.set(on); this.paint() }
   set(on) { this.on = !!on; const p = on ? '' : 'none'; if (this.el.style.pointerEvents !== p) this.el.style.pointerEvents = p; return this }
@@ -41,8 +52,8 @@ export class Hud {
   book(species, found, stored, words, finds) {
     const box = $('#pages'); if (!this.cell.length) for (const s of species) { const c = document.createElement('article'); c.append(document.createElement('figure'), document.createElement('div')); box.append(c); this.cell.push({el: c, state: ''}) }
     species.forEach((s, i) => {
-      const c = this.cell[i], state = found.has(s) ? stored.has(s) ? 'stored' : 'carried' : 'missing', thing = finds?.of(s), own = finds?.has(s), all = state + (own ? '+' : ''); if (c.state === all) return; c.state = all; const line = own ? `<p class="mood">${thing.name} found${state === 'missing' ? ', so the scanner reads it twice as fast' : ''}.</p>` : ''; c.el.className = state; const [fig, text] = c.el.children
-      if (state === 'missing') { fig.replaceChildren(); text.innerHTML = `<h3>Not met yet</h3><p>${['Feeds near the pod', 'Comes after the first storm', 'Only seen when a storm drives it here'][s.wave]}</p>${line}` } else { const page = found.get(s).page; if (page && !fig.contains(page)) { const copy = document.createElement('canvas'); copy.width = page.width; copy.height = page.height; copy.getContext('2d').drawImage(page, 0, 0); fig.replaceChildren(copy) } text.innerHTML = `<h3>${s.name}</h3><p>${words(s)}</p><p class="mood">${state === 'stored' ? s.mood : 'Bring it to the pod to keep it.'}</p>${line}` }
+      const c = this.cell[i], state = found.has(s) ? stored.has(s) ? 'stored' : 'carried' : 'missing', thing = finds?.of(s), own = finds?.has(s), all = state + (own ? '+' : ''); if (c.state === all) return; c.state = all; const line = own && state === 'missing' ? `<p class="mood">${thing.name} found, so the scanner reads it twice as fast.</p>` : ''; c.el.className = state; const [fig, text] = c.el.children
+      if (state === 'missing') { fig.replaceChildren(...own && thing.page ? [leaf(null, thing.page)] : []); text.innerHTML = `<h3>Not met yet</h3><p>${['Feeds near the pod', 'Comes after the first storm', 'Only seen when a storm drives it here'][s.wave]}</p>${line}` } else { const page = found.get(s).page; if (page) fig.replaceChildren(leaf(page, own ? thing.page : null)); text.innerHTML = `<h3>${s.name}</h3><p>${words(s)}</p><p class="mood">${state === 'stored' ? s.mood : 'Bring it to the pod to keep it.'}</p>${line}` }
     })
     $('#pagesof').textContent = `${found.size} of ${species.length} kinds, ${stored.size} stored in the pod${finds?.carried + finds?.kept ? `, ${finds.carried + finds.kept} thing${finds.carried + finds.kept > 1 ? 's' : ''} from the sand` : ''}`
   }
