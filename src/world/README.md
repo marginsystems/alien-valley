@@ -24,7 +24,9 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
   `scene.environment` already holds both, so a `MeshStandardMaterial` needs neither.
 - There is no `scene.fog`. Ground, rocks, sky and dust carry the haze themselves, brighter towards the sun. For an
   animal it is under 3 percent at 60 m: `exp(-hazeDensity * distance)`, towards `hazeColor`, before tone mapping.
-- `world.step` takes the sole's radius. On a scanned rock it leaves no print and little dust. A print stays 90 seconds.
+- `world.step` takes the sole's radius, and if you have them `toes`, `toe` (length in metres) and `side`. Without them a foot
+  under 20 cm gets three toes and a larger one a pad with nails. On a scanned rock it leaves no print and little dust. A
+  print stays 90 seconds; `world.clear()` wipes prints and dust at once.
 
 How it is made: `tools/world/fetch.py` (sources), `rocks.mjs`, `surfaces.mjs`, `sky.py` (packing), `land.py` and `bake.py`
 (land, rocks, light). Look at it: `npx vite`, then `/tools/world/view.html`. Pictures: `tools/world/shoot.mjs`.

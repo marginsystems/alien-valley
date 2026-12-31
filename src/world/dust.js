@@ -162,6 +162,7 @@ export function createDust(uniforms, light) {
       }
     },
     update(now) { mesh.visible = now < last; },
+    clear() { born.fill(-1e4); for (const p of parts) { p.clearUpdateRanges(); p.addUpdateRange(0, MOST * 4); p.needsUpdate = true; } last = -1; mesh.visible = false; },
     dispose() { geometry.dispose(); material.uniforms.uBillow.value.dispose(); material.dispose(); },
   };
 }
