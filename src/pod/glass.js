@@ -20,9 +20,6 @@ export function createGlass({paint}) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uPod; varying vec3 vPod, vLand, vOut; varying vec2 vAt;').replace('#include <project_vertex>', '#include <project_vertex>\nvLand = (modelMatrix * vec4(transformed, 1.)).xyz; vPod = (uPod * vec4(vLand, 1.)).xyz; vOut = normalize((modelMatrix * vec4(normal, 0.)).xyz); vAt = position.xy;')
     s.fragmentShader = splitShadow(s.fragmentShader, T.ShaderChunk).replace('#include <common>', /* glsl */`#include <common>
       uniform sampler2D uGrain; uniform highp sampler2DShadow uOwn; uniform mat4 uOwnMatrix, uPod; uniform float uOwnTexel, uReach, hazeDensity, uStorm, uNow, uSmear, uDoor; uniform vec3 sunDirection, sunColor, skyColor, groundColor, hazeColor, uLampIn; varying vec3 vPod, vLand, vOut; varying vec2 vAt; float pdShade = 1.;
-      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-        uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS];
-      #endif
       float pdOwn(vec3 at, vec3 n) { vec4 q = uOwnMatrix * vec4(at + sunDirection * uOwnTexel * 3., 1.); if (any(lessThan(q.xy, vec2(0.))) || any(greaterThan(q.xy, vec2(1.)))) return 1.; return texture(uOwn, q.xyz); }
       float pdBox(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }`)
       .replace('#include <lights_fragment_maps>', /* glsl */`

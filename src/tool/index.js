@@ -18,11 +18,11 @@ export async function createTool({renderer, scene, camera, world, quality = 1}) 
   const tool = {
     group, triangles: hand.triangles,
     update(dt, state = {}) {
-      now += dt; if (camera.isPerspectiveCamera) motion.fit(Math.tan(camera.fov * Math.PI / 360) / camera.zoom, camera.aspect); motion.update(dt, state); screen.update(dt); const a = motion.at
+      now += dt; if (camera.isPerspectiveCamera) motion.fit(Math.tan(camera.fov * Math.PI / 360) / camera.zoom, camera.aspect); motion.update(dt, state); screen.update(dt, U.uLit.value < .1 ? 2 : U.uLit.value < .7 ? 1 : 0); const a = motion.at
       hold.position.set(a.x, a.y, a.z); hold.rotation.set(a.pitch, a.yaw, a.roll, 'YXZ'); hold.updateMatrix(); local.copy(hold.matrix)
       // The light where it is held: the open sky, or window and lamp of a pod.
-      group.updateMatrixWorld(true); eye.setFromMatrixPosition(group.matrixWorld); U.uLit.value = 1; U.uWin.value.setRGB(0, 0, 0); U.uRoom.value.setRGB(0, 0, 0)
-      for (const pod of pods) { if (!pod.glow(eye, win, toWin, room)) continue; U.uLit.value = pod.lit(eye); U.uWin.value.copy(win); U.uWinAt.value.copy(toWin); U.uRoom.value.copy(room) }
+      group.updateMatrixWorld(true); eye.setFromMatrixPosition(group.matrixWorld); U.uLit.value = 1; U.uWin.value.setRGB(0, 0, 0); U.uRoom.value.setRGB(0, 0, 0); U.uBulbIn.value.setRGB(0, 0, 0)
+      for (const pod of pods) { if (!pod.glow(eye, win, toWin, room, U.uBulbIn.value, U.uBulbAt.value)) continue; U.uLit.value = pod.lit(eye); U.uWin.value.copy(win); U.uWinAt.value.copy(toWin); U.uRoom.value.copy(room) }
       const beat = {warn: Math.sin(now * 12.6) > 0 ? 3.2 : .15, scan: .6 + .5 * Math.sin(now * 9), done: 1.6}[screen.mode] ?? .12; lamp += (beat - lamp) * (1 - Math.exp(-dt * 22)); U.uLampK.value = lamp
       U.uDust.value += ((state.storm ?? 0) - U.uDust.value) * (1 - Math.exp(-dt * .15)); hand.shade(world.light.sunDirection.value)
     },
