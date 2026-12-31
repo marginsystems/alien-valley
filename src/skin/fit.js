@@ -356,7 +356,7 @@ function placeScales(mesh, skin, most) {
   // Settle: each scale moves towards where its neighbours' rows want it.
   const relink = () => { head.fill(-1); for (let e = 0; e < many; e++) link(e) }
   const push = new Float32Array(most * 3)
-  for (let round = 0; round < 5; round++) {
+  for (let round = 0; round < 4; round++) {
     for (let e = 0; e < many; e++) {
       const x = C[e * 3], y = C[e * 3 + 1], z = C[e * 3 + 2], n0 = CN[e * 3], n1 = CN[e * 3 + 1], n2 = CN[e * 3 + 2], g0 = CG[e * 3], g1 = CG[e * 3 + 1], g2 = CG[e * 3 + 2], b0 = n1 * g2 - n2 * g1, b1 = n2 * g0 - n0 * g2, b2 = n0 * g1 - n1 * g0
       const cx = Math.floor(x / pace), cy = Math.floor(y / pace), cz = Math.floor(z / pace)
