@@ -54,6 +54,12 @@ export function assemble(plan, walker) {
       const g = w * (kind < 0 ? -1 : 1) / Math.sqrt(bb); gx += bx * g; gy += by * g; gz += bz * g
     }
     dirV.set(gx, gy, gz)
+    // Past its root a tail belongs to its own bones alone: hips that pull at it make it a zigzag.
+    if (rig.ids.tail.length) {
+      let own = 0, at = 0; rig.ids.tail.forEach((b, k) => { const w = weight[i * nb + b]; own += w; at += w * k })
+      const k = own > 0 ? smooth(.05, .9, at / own) * smooth(.25, .5, own / sum) : 0
+      if (k > 0) { const keep = new Set(rig.ids.tail); for (let b = 0; b < nb; b++) if (!keep.has(b)) weight[i * nb + b] *= 1 - k; legness *= 1 - k; sum = own + (sum - own) * (1 - k) }
+    }
     for (let b = 0; b < nb; b++) weight[i * nb + b] /= sum; legness /= sum
     // Jaw and lids.
     if (onHead) {
