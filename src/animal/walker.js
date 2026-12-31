@@ -248,7 +248,7 @@ export class Walker {
   }
   land(l) {
     l.stands = true; l.u = 1; l.since = 0; l.peak = 0; l.plant.copy(l.to); l.foot.copy(l.to); l.normal.copy(l.toNormal); l.n.copy(l.toNormal); l.yaw = l.toYaw
-    this.events.push({x: l.plant.x, y: l.plant.y, z: l.plant.z, normal: l.normal, heading: l.yaw + l.out, radius: this.plan.height * .06, force: clamp(.25 + .35 * this.froude, .2, 1), leg: this.legs.indexOf(l)})
+    this.events.push({x: l.plant.x, y: l.plant.y, z: l.plant.z, normal: l.normal, heading: l.yaw + l.out, radius: this.plan.height * .06, force: clamp(.25 + .35 * this.froude, .2, 1), leg: this.legs.indexOf(l), toes: l.g.toes, toe: l.g.toe, side: l.side})
   }
 
   // Ground under each pair of legs, and how hard each leg pushes.
