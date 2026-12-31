@@ -21,8 +21,8 @@ storm.update(dt, eye); world.update(dt, camera, focus, radius); renderer.render(
 - Prints fill during the first ten seconds in the thick of it and are then wiped. Dust from feet blows away with the wind.
 - Then fresh sand gathers against the stones and in tongues along the wind, in another pattern after every storm. It stays when the
   storm ends by itself; the next one takes it away and leaves its own. `clear()` puts everything back as it was, sand included.
-- **The pod.** `storm.room = { x, z, heading, width: 3.5, depth: 3.5 }` tells where its walls stand. No sand flies in it then
-  while `storm.shelter` is 1, and it streams by right behind the glass. Without `room` the storm begins 3.4 m from the eye.
+- **The pod.** `storm.room = { x, z, heading, width: 3.5, depth: 3.5 }` tells where its walls stand. No grain flies in
+  it then, its door open or closed, and they stream by right behind the glass. Dust comes in as far as `storm.shelter` lets it. Without `room` the storm begins 3.4 m from the eye.
 - **Gusts and lulls.** In the thick of it one sees 5 m in a gust and 24 m in a lull, a lull comes about every seven seconds.
   `storm.lull` says how open it is, 0 to 1. `storm.ease(seconds)` asks for one: open after 1.5 s, held that long, and a
   little clearer than those that come by themselves.

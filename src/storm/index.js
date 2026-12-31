@@ -37,8 +37,8 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
     get shelter() { return shelter; }, set shelter(v) { shelter = clamp(+v || 0); },
     get time() { return time; }, get end() { return now ? now.end : 0; },
     wind, air,
-    // Where the pod stands, {x, z, heading, width = 3.5, depth = 3.5}: inside it no sand flies while `shelter` is on, right
-    // behind its window it does. Without it the storm begins 3.4 m from the sheltered eye.
+    // Where the pod stands, {x, z, heading, width = 3.5, depth = 3.5}: no grain flies inside it, right behind its window they
+    // do. Dust comes in as far as `shelter` lets it. Without it the storm begins 3.4 m from the sheltered eye.
     room: null,
     // 0 in a gust (one sees 6 m), 1 in a lull (20 m and more). ease(seconds): asks for a lull, open within 1.5 s, held that long.
     get lull() { return now ? lull : 1; },
