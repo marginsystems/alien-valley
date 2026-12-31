@@ -4,7 +4,7 @@ import * as T from 'three'
 const PAPER = '#cfc7b6', W = 720, H = 450
 
 export function plate(a, {renderer, scene, sun, draw}) {
-  const w = a.walker, box = renderer.getDrawingBufferSize(new T.Vector2()), s = Math.sin(w.yaw), c = Math.cos(w.yaw), k = Math.min(box.x / W, box.y / H), wide = Math.floor(W * k), high = Math.floor(H * k)
+  const w = a.walker, s = Math.sin(w.yaw), c = Math.cos(w.yaw)
   // From the side the light falls on, a little from the front.
   const left = new T.Vector3(c, 0, -s), side = left.dot(sun) >= 0 ? 1 : -1, way = left.multiplyScalar(side).addScaledVector(new T.Vector3(s, 0, c), .38).normalize()
   const {looks, span} = a.wear, tall = looks[0].boundingBox ?? (looks[0].computeBoundingBox(), looks[0].boundingBox), up = Math.max(tall.max.y, .3), long = (span[1] - span[0]) * .935 + (tall.max.x - tall.min.x) * .36
@@ -12,17 +12,26 @@ export function plate(a, {renderer, scene, sun, draw}) {
   // Tails are long: the middle of the whole animal, not of its trunk.
   const mid = (span[0] + span[1]) / 2; at.set(w.x + s * mid * .8, a.walker.legs[0].plant.y + up * .5, w.z + c * mid * .8)
   const camera = new T.PerspectiveCamera(fov, W / H, .1, far * 3); camera.position.copy(at).addScaledVector(way, far); camera.position.y += far * .06; camera.lookAt(at); camera.updateMatrixWorld()
-  const hidden = scene.children.filter(o => o.visible && !o.isLight && o !== a.group), back = scene.background, colour = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha(), auto = renderer.shadowMap.autoUpdate, old = {geometry: a.mesh.geometry, scan: a.skin.scan?.y, seen: a.mesh.visible, eyes: a.eyes.map(e => e.visible)}
+  const old = {geometry: a.mesh.geometry, scan: a.skin.scan?.y, seen: a.mesh.visible, eyes: a.eyes.map(e => e.visible)}
+  a.mesh.visible = true; a.mesh.geometry = looks[0]; for (const e of a.eyes) e.visible = true; if (a.skin.scan) a.skin.scan.y = 0
+  const page = onPaper({renderer, scene, only: a.group, camera, draw, W, H, foot: .5 + up * .5 / (2 * need)})
+  a.mesh.geometry = old.geometry; a.mesh.visible = old.seen; a.eyes.forEach((e, i) => { e.visible = old.eyes[i] }); if (a.skin.scan) a.skin.scan.y = old.scan
+  return page
+}
+
+// One picture of `only` and nothing else, on paper, with a soft shade at the height `foot` (0 top, 1 bottom).
+export function onPaper({renderer, scene, only, camera, draw, W, H, foot, wide: far = .36}) {
+  const box = renderer.getDrawingBufferSize(new T.Vector2()), k = Math.min(box.x / W, box.y / H), wide = Math.floor(W * k), high = Math.floor(H * k)
+  const hidden = scene.children.filter(o => o.visible && !o.isLight && o !== only), back = scene.background, colour = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha(), auto = renderer.shadowMap.autoUpdate
   const before = scene.onBeforeRender, after = scene.onAfterRender; scene.onBeforeRender = scene.onAfterRender = () => {} // no storm on the page
-  for (const o of hidden) o.visible = false; a.mesh.visible = true; a.mesh.geometry = looks[0]; for (const e of a.eyes) e.visible = true; if (a.skin.scan) a.skin.scan.y = 0
+  for (const o of hidden) o.visible = false
   scene.background = null; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(PAPER, 1)
   const ratio = renderer.getPixelRatio(), view = renderer.getViewport(new T.Vector4()), cut = renderer.getScissorTest()
   renderer.setScissorTest(false); renderer.clear(); renderer.setViewport(0, 0, wide / ratio, high / ratio); draw(camera)
   const page = document.createElement('canvas'); page.width = W; page.height = H; const g = page.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(renderer.domElement, 0, box.y - high, wide, high, 0, 0, W, H)
   renderer.setViewport(view); renderer.setScissorTest(cut); renderer.setClearColor(colour, alpha); renderer.shadowMap.autoUpdate = auto; scene.background = back; scene.onBeforeRender = before; scene.onAfterRender = after
-  for (const o of hidden) o.visible = true; a.mesh.geometry = old.geometry; a.mesh.visible = old.seen; a.eyes.forEach((e, i) => { e.visible = old.eyes[i] }); if (a.skin.scan) a.skin.scan.y = old.scan
-  // Where it stands: a soft shade under the feet.
-  const foot = H * (.5 + up * .5 / (2 * need)), shade = g.createRadialGradient(W / 2, 0, 0, W / 2, 0, W * .36); shade.addColorStop(0, '#8d806acc'); shade.addColorStop(1, '#8d806a00')
-  g.globalCompositeOperation = 'multiply'; g.save(); g.translate(0, foot); g.scale(1, .1); g.fillStyle = shade; g.fillRect(0, -W * .4, W, W * .8); g.restore(); g.globalCompositeOperation = 'source-over'
+  for (const o of hidden) o.visible = true
+  const shade = g.createRadialGradient(W / 2, 0, 0, W / 2, 0, W * far); shade.addColorStop(0, '#8d806acc'); shade.addColorStop(1, '#8d806a00')
+  g.globalCompositeOperation = 'multiply'; g.save(); g.translate(0, foot * H); g.scale(1, .1); g.fillStyle = shade; g.fillRect(0, -W * .4, W, W * .8); g.restore(); g.globalCompositeOperation = 'source-over'
   return page
 }

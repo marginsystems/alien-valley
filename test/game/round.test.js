@@ -47,3 +47,14 @@ test('the scanner sees through the window and the open door, over the roof, and 
   assert.equal(g.wall(at(.4, 0, 2.4), at(12, 0, 2)), false, 'through the open door')
   assert.equal(g.wall(at(9, 0, 1.7), at(-9, 0, 1.5)), true, 'not through the pod'); assert.equal(g.wall(at(9, 0, 1.7), at(-9, 0, 7)), false, 'over the roof'); assert.equal(g.wall(at(9, 4, 1.7), at(-9, 4, 1.5)), false, 'past it')
 })
+test('things lie in the sand, can be picked up, kept and lost, and help the scanner', async () => {
+  for (const number of [1, 2, 3]) {
+    const g = await visit(number), {finds: f, player: p} = g, still = (hits = []) => ({x: 0, z: 0, turnX: 0, turnY: 0, hits}); g.next = 1e9
+    assert.equal(f.list.length, 8); assert.equal(f.list.filter(o => o.state === 'lying').length, 3); for (const o of f.list) { const G = o.mesh.geometry, P = G.attributes.position; for (let i = 0; i < P.array.length; i++) assert.ok(Number.isFinite(P.array[i])); const s = G.boundingBox.getSize(new T.Vector3()); assert.ok(Math.max(s.x, s.y, s.z) < .36 && Math.max(s.x, s.y, s.z) > .08, o.name + ' has a size for a hand') }
+    console.log(`valley ${number}:`, f.list.map(o => `${o.kind.form} ${o.name}`).join(', '))
+    const o = f.list.find(o => o.state === 'lying'); assert.ok(Math.hypot(o.at.x - g.home.x, o.at.z - g.home.z) > 6); assert.ok(Math.abs(o.middle.y - ground.height(o.at.x, o.at.z)) < .3)
+    g.empty(); g.turning = 0; p.pos.set(o.at.x - 1.2, 0, o.at.z); p.pos.y = p.y = ground.height(p.pos.x, p.pos.z); g.advance(1 / 60, still()); p.yaw = Math.atan2(o.middle.x - p.eye.x, o.middle.z - p.eye.z); p.pitch = Math.atan2(o.middle.y - p.eye.y, Math.hypot(o.middle.x - p.eye.x, o.middle.z - p.eye.z)); g.advance(1 / 60, still())
+    assert.equal(f.near, o); g.advance(1 / 60, still(['KeyE'])); assert.equal(o.state, 'carried'); assert.ok(f.has(o.kind)); f.lose(); assert.equal(o.state, 'lying')
+    g.advance(1 / 60, still(['KeyE'])); assert.equal(o.state, 'carried'); const cam = new T.PerspectiveCamera(); for (let i = 0; i < 200; i++) f.draw(1 / 60, cam); g.store(); assert.equal(o.state, 'kept'); for (let i = 0; i < 200; i++) f.draw(1 / 60, cam); assert.equal(f.lay(1), 3); assert.equal(f.lay(2), 2)
+  }
+})

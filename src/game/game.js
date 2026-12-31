@@ -7,6 +7,7 @@ import {Herd, Mind} from './herd.js'
 import {Player} from './player.js'
 import {Scanner} from './scan.js'
 import {plate} from './plate.js'
+import {Finds} from './finds.js'
 import {words, weight, metres} from './valley.js'
 import {heard} from '../sound.js'
 import {DOOR, HULL, PANE} from '../pod/plan.js'
@@ -23,7 +24,7 @@ export class Game {
     this.ground = {...g, stone: (x, z) => { for (const c of pod.solid) if (Math.hypot(x - c.x, z - c.z) < c.r + .9) return 5; return g.stone?.(x, z) ?? 0 }}
     this.r = seeded(seed ^ valley.number * 101); this.player = new Player(g, place); this.player.pod = pod; this.scanner = new Scanner(g); this.scanner.wall = (e, f) => this.wall(e, f); this.minds = []; this.herds = []; this.grown = new Map(); this.found = new Map(); this.stored = new Set(); this.known = new Set(); this.sounds = null
     this.state = 'title'; this.time = 0; this.wave = 0; this.next = FIRST; this.sky = null; this.air = 1; this.black = 0; this.queue = []; this.passers = []; this.shut = true; this.storms = 0; this.you = {x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, crouch: 0, hidden: true}; this.told = new Set(); this.lit = 0; this.lamp = 0
-    this.player.place(pod.stand, 0); this.player.yaw = pod.stand.heading; pod.door(false)
+    this.player.place(pod.stand, 0); this.player.yaw = pod.stand.heading; pod.door(false); this.finds = new Finds(this)
   }
 
   // ---- who lives here ----
@@ -66,6 +67,7 @@ export class Game {
       at.push(best); out.push([k, best])
     }
     for (const [k, p] of out) this.settle(k, p)
+    this.bared = this.finds.lay(wave) && wave > 0
   }
   // The big herd from beyond the ridge: it comes out of where the storm comes from, runs through the valley and is gone.
   rush() {
@@ -94,7 +96,7 @@ export class Game {
 
   advance(dt, want) { if (!(dt > 1e-5)) return // a browser's first frame can have no length at all
     const {player: p, pod, storm, scanner: s, tool, you} = this; this.time += dt; const play = this.state === 'play'
-    if (this.fresh) { const m = this.fresh; this.fresh = null; this.keep(m) }
+    if (this.fresh) { const m = this.fresh; this.fresh = null; this.keep(m) } else if (this.picked) { const f = this.picked; this.picked = null; this.show2(f) }
     // One new body a frame, so that nothing stutters.
     if (this.queue.length && (this.birth = (this.birth ?? 0) - dt) <= 0) { this.queue.shift()(); this.birth = .12 }
 
@@ -116,8 +118,12 @@ export class Game {
     for (const w of this.passers) { w.a.walker.want.speed = w.a.plan.walk; w.a.walker.want.turn = clamp(wrap(w.heading - w.a.walker.yaw) * 1.5, -1, 1); w.a.update(dt, this.world) }
 
     // The scanner.
-    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.passers.length ? [...this.minds, ...this.passers] : this.minds, want: play && move.scan && !this.reading, known: this.known, dust, mast: this.inside > .5})
+    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.passers.length ? [...this.minds, ...this.passers] : this.minds, want: play && move.scan && !this.reading, known: this.known, dust, mast: this.inside > .5, quick: this.quick ??= k => this.finds.has(k)})
     if (done) this.find(done)
+    // What lies in the sand: picked up with the same key as the door, or with the scanner's button when no animal is aimed at.
+    const press = move.scan && !this.pressing; this.pressing = !!move.scan; const out = play && !this.reading && this.inside < .5 && this.black < .5
+    const taken = this.finds.update(dt, {eye: p.eye, dir: p.forward, on: out, quiet: s.on || storm.phase !== 'calm', take: out && (press && !s.target || (want?.hits ?? []).some(h => h === 'KeyE' || h === 'Enter') && !this.atDoor())}); if (taken) { this.picked = taken; tool.click?.() }
+    if (out && this.finds.closest < 13 && storm.phase === 'calm' && this.time > 12) this.say('The scanner ticks: something lies in the sand.', 6, 'ticks')
     if (s.on) tool.tick?.(s.share)
     if (this.inside > .8 && play) this.store()
     pod.update(dt, {eye: p.eye, storm: storm.at(this.home.x, this.home.z)}); storm.shelter = this.inside * smooth(.4, .98, closed)
@@ -155,7 +161,7 @@ export class Game {
       this.since += dt
       if (this.since >= KNOW && !this.called) { this.called = true; storm.start({from: this.from, warn: WARN, hold: HOLD, strength: 1}); this.storms++; this.swapped = false; this.passed = 0; this.rushIn = 9; if (this.state === 'play') { this.tool.warn?.(); this.say(this.storms > 1 ? 'Storm. Back to the pod.' : 'The herds know first. A storm is coming: get to the pod.', 7) } this.prepare(Math.min(2, this.storms)).catch(() => {}) }
       if (this.called && this.rushIn > 0 && (this.rushIn -= dt) <= 0) this.rush()
-      if (this.called && storm.phase === 'calm') { this.sky = null; this.called = this.trouble = false; this.next = REST; this.prepare(Math.min(2, this.storms + 1)).then(() => this.storms < 2 && this.world.prepareDay?.(2)).catch(() => {}) }
+      if (this.called && storm.phase === 'calm') { this.sky = null; this.called = this.trouble = false; this.next = REST; if (this.bared && this.inside > .5) this.say('The wind has bared new things in the sand.', 6); this.prepare(Math.min(2, this.storms + 1)).then(() => this.storms < 2 && this.world.prepareDay?.(2)).catch(() => {}) }
     }
     if (!storm.room) storm.room = {x: this.home.x, z: this.home.z, heading: this.home.heading, width: 3.5, depth: 3.5}
     storm.update(dt, p.eye)
@@ -181,7 +187,7 @@ export class Game {
     if (this.exposed > .3) { this.air = Math.max(0, this.air - dt * this.exposed / AIR); p.shake = Math.max(p.shake, .22 * this.exposed); const w = storm.wind; p.push = {x: w.x * dt * .1 * this.exposed, z: w.z * dt * .1 * this.exposed} } else this.air = Math.min(1, this.air + dt / 5)
     if (this.air <= 0 && !this.faint) { this.faint = 4.5; this.lost = [...this.found.keys()].filter(k => !this.stored.has(k)) }
     if (this.faint > 0) {
-      const was = this.faint; this.faint -= dt; if (was > 2.6 && this.faint <= 2.6) { for (const k of this.lost) { this.found.delete(k); this.known.delete(k) } this.shut = true; this.pod.door(false); this.pod.slam?.(); p.place(this.pod.stand, 0); this.air = 1; this.say(this.lost.length ? `The pod pulled you in. ${words(this.lost.length)} scan${this.lost.length > 1 ? 's' : ''} lost.` : 'The pod pulled you in just in time.', 6) }
+      const was = this.faint; this.faint -= dt; if (was > 2.6 && this.faint <= 2.6) { for (const k of this.lost) { this.found.delete(k); this.known.delete(k) } this.finds.lose(); this.shut = true; this.pod.door(false); this.pod.slam?.(); p.place(this.pod.stand, 0); this.air = 1; this.say(this.lost.length ? `The pod pulled you in. ${words(this.lost.length)} scan${this.lost.length > 1 ? 's' : ''} lost.` : 'The pod pulled you in just in time.', 6) }
       this.black += ((this.faint > 2 ? 1 : 0) - this.black) * (1 - Math.exp(-dt * (this.faint > 2 ? 3.2 : 1.6))); if (this.faint <= 0) { this.faint = 0 }
     } else this.black = Math.max(0, this.black - dt)
     // Whoever is inside when it arrives gets the door shut.
@@ -198,9 +204,13 @@ export class Game {
     this.world.weather?.still(); const k = mind.kind, page = this.renderer ? plate(mind.a, {renderer: this.renderer, scene: this.scene, sun: this.world.sun.direction, draw: c => this.renderer.render(this.scene, c)}) : null
     this.found.set(k, {page, at: this.time}); this.tool.done?.(); this.hud?.card(k, page ? this.copy(page) : new Image(), facts(k)); if (this.found.size === 1) this.say('Scans are safe once they are in the pod.', 6, 'store')
   }
+  show2(f) {
+    this.world.weather?.still(); const known = this.known.has(f.kind), page = this.renderer ? this.finds.page(f, {renderer: this.renderer, scene: this.scene, sun: this.world.sun.direction, draw: c => this.renderer.render(this.scene, c)}) : null; f.page = page
+    this.hud?.card({name: f.name, mood: known ? 'It belongs under the window in the pod.' : 'The scanner knows now what to look for, and reads this kind twice as fast.'}, page ?? new Image(), known ? `From a ${f.kind.name}` : 'From a kind nobody has met yet')
+  }
   copy(page) { const c = document.createElement('canvas'); c.width = page.width; c.height = page.height; c.getContext('2d').drawImage(page, 0, 0); return c }
   store() {
-    const fresh = [...this.found.keys()].filter(k => !this.stored.has(k)); if (!fresh.length) return
+    const fresh = [...this.found.keys()].filter(k => !this.stored.has(k)), things = this.finds.keep(); if (things.length && !fresh.length) this.say(things.length > 1 ? `${words(things.length)} things for the ledge under the window.` : `The ${things[0].name.toLowerCase()} goes under the window.`, 5); if (!fresh.length) return
     for (const k of fresh) this.stored.add(k); this.tool.click?.(); this.onStore?.(this.stored.size); if (this.stored.size < 8) this.say(`${words(fresh.length)} scan${fresh.length > 1 ? 's' : ''} stored. ${words(this.stored.size)} of eight.`, 5)
     if (this.stored.size === this.valley.species.length) { this.state = 'end'; this.took = this.time }
   }
@@ -218,9 +228,9 @@ export class Game {
     if (!hud) return
     const play = this.state === 'play' && !this.resting, hold = hud.touch ? 'Hold Scan' : 'Hold the left button'
     hud.all.set(play && !this.reading && this.black < .5); hud.title.set(this.state === 'title' && this.ready); hud.end.set(this.state === 'end' && this.time - this.took > 2.2); hud.guide.set(this.reading && play); hud.pads.set(play && hud.touch && !this.reading)
-    if (this.reading) hud.book(this.valley.species, this.found, this.stored, facts)
+    if (this.reading) hud.book(this.valley.species, this.found, this.stored, facts, this.finds)
     if (t !== this.aimed) { this.aimed = t; this.aimedFor = 0 } this.aimedFor += dt
-    hud.aim(t && play && !this.reading && !(known && this.aimedFor > 2.6) ? {quiet: s.on, key: k.form + (known ? '+' : ''), name: known ? k.name : `Unknown, ${words(k.plan.legs).toLowerCase()} legs`, line: known ? 'In your guide' : s.close ? hold + ' to scan' : `${Math.round(s.far)} m, get closer`, share: known ? 0 : s.share, close: s.close && !known} : null)
+    hud.aim(t && play && !this.reading && !(known && this.aimedFor > 2.6) ? {quiet: s.on, key: k.form + (known ? '+' : ''), name: known ? k.name : `Unknown, ${words(k.plan.legs).toLowerCase()} legs`, line: known ? 'In your guide' : s.close ? hold + ' to scan' : `${Math.round(s.far)} m, get closer`, share: known ? 0 : s.share, close: s.close && !known} : play && !this.reading && !t && this.finds.near ? {key: 'near ' + this.finds.near.name, name: this.finds.near.name, line: hud.touch ? 'Tap Scan to take it' : `${hud.key('E')} take it`, share: 0, close: true} : play && !this.reading && !t && this.finds.seen ? {key: 'seen', name: 'Something in the sand', line: `${Math.round(this.finds.seen.middle.distanceTo(p.eye))} m`, share: 0, close: false} : null)
     // What to do now, one line at a time.
     let hint = ''
     if (play) {
@@ -232,9 +242,9 @@ export class Game {
       else if (!hint && t && !known && !s.close && this.time < 70 && t.fear > .3) hint = 'Go slowly, or crouch: they run from haste'
       if (p.edge) hint = 'The suit does not reach further than this'
     }
-    hud.hint.say(hint); hud.count.say(play && this.found.size ? `<b>${this.found.size}</b> of 8${this.found.size > this.stored.size ? `, ${this.found.size - this.stored.size} to bring back` : ''}` : '', 'n' + this.found.size + '/' + this.stored.size)
+    const bring = this.found.size - this.stored.size + this.finds.carried; hud.hint.say(hint); hud.count.say(play && (this.found.size || bring) ? `<b>${this.found.size}</b> of 8${bring ? `, ${bring} to bring back` : ''}` : '', 'n' + this.found.size + '/' + bring)
     // Where the pod is, when it matters.
-    const far = Math.hypot(p.pos.x - this.home.x, p.pos.z - this.home.z), need = play && !this.reading && this.inside < .5 && far > 7 && (coming || storm.phase === 'here' || this.found.size > this.stored.size && far > 14)
+    const far = Math.hypot(p.pos.x - this.home.x, p.pos.z - this.home.z), need = play && !this.reading && this.inside < .5 && far > 7 && (coming || storm.phase === 'here' || bring && far > 14)
     if (need) {
       const v = (this.mark ??= new T.Vector3()).set(this.home.x, this.player.pos.y + 3.2, this.home.z).applyMatrix4(this.camera.matrixWorldInverse), behind = v.z > 0; v.applyMatrix4(this.camera.projectionMatrix); let x = behind ? -v.x : v.x, y = behind ? -1 : v.y; if (behind) x = Math.sign(x || 1) * 2
       const m = this.camera.aspect > 1 ? .9 : .7, over = Math.abs(x) > m; x = clamp(x, -m, m); y = over ? 0 : clamp(y, -.6, .72); const eta = coming && isFinite(storm.eta) ? `, storm in ${Math.ceil(storm.eta)} s` : ''; hud.marker(true, x * .5 + .5, .5 - y * .5, `Pod ${Math.round(far)} m${eta}`, over ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : 0)
@@ -244,7 +254,7 @@ export class Game {
 
   // Where the sharp shadow lies: a wide patch in front of the eye.
   draw(dt) {
-    const {player: p, camera, world} = this, f = this.focus ??= new T.Vector3(), reach = this.reach ?? 24, s = Math.sin(p.yaw), c = Math.cos(p.yaw); p.aim(camera)
+    const {player: p, camera, world} = this, f = this.focus ??= new T.Vector3(), reach = this.reach ?? 24, s = Math.sin(p.yaw), c = Math.cos(p.yaw); p.aim(camera); this.finds.draw(dt, camera)
     f.set(p.pos.x + s * reach * .62, 0, p.pos.z + c * reach * .62); f.y = lerp(p.pos.y, this.solid.height(f.x, f.z), .5)
     const line = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(480, this.renderer.domElement.height), look = this.planes ??= new T.Frustum(), m = this.mat ??= new T.Matrix4(), ball = this.ball ??= new T.Sphere(); look.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     let met = false // a newcomer is drawn once at a time of its own, also out of sight, so that it costs nothing when it comes into view
