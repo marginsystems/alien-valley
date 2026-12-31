@@ -31,7 +31,10 @@ window.takes = {
   strider: {secs: 10, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'strider')[0]; const x = m.w.x - 9, z = m.w.z + 4; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 5, () => a.body(near(g, of(g, 'strider'))[0], 1 / 60, 4)) }, play(a, g, t, dt) {
     const m = a.star ??= near(g, of(g, 'strider'))[0]; a.head(m, dt, 3, -.1 - .25 * ease(0, 6, t)); a.want.scan = t > 3.6
   }},
-  herd: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = near(g, of(g, 'grazer'))[0]; const x = m.w.x + 13, z = m.w.z + 9; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 1.5, () => { a.body(m, 1 / 60, 4); a.want.crouch = true }) }, play(a, g, t, dt) {
+  herd: {secs: 10, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; cast(g, [['grazer', ...out(g, 32, 12)], ['strider', ...out(g, 50, -16)]]); run(g, a, 1)
+    // Across the sun, so that it draws the backs.
+    const m = of(g, 'grazer')[0], s = g.world.sun.direction, l = Math.hypot(s.x, s.z), side = Math.sign((g.home.x - m.w.x) * s.z - (g.home.z - m.w.z) * s.x) || 1, x = m.w.x + s.z / l * side * 12 - s.x / l * 5, z = m.w.z - s.x / l * side * 12 - s.z / l * 5
+    a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 1.5, () => { a.body(m, 1 / 60, 4); a.want.crouch = true }) }, play(a, g, t, dt) {
     const m = a.star ??= near(g, of(g, 'grazer').filter(m => !m.young))[0]; a.want.crouch = true; a.body(m, dt, 2.6, .3); a.want.scan = t > 1.6
   }},
   crab: {secs: 7, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'crab')[0], x = m.w.x - 7, z = m.w.z - 5; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 2, () => { a.body(near(g, of(g, 'crab'))[0], 1 / 60, 4); a.want.crouch = true }) }, play(a, g, t, dt) {
@@ -53,7 +56,7 @@ window.takes = {
     const o = g.passers[0], h = g.pod.stand.heading; if (!o) { a.face(h, .02, dt, 2.4); return } const f = o.a.focus, e = g.player.eye, yaw = Math.atan2(f.x - e.x, f.z - e.z), off = wrap(yaw - h), seen = Math.abs(off) < .85
     a.face(h + Math.max(-.5, Math.min(.5, off)), seen ? Math.max(.02, Math.min(.2, Math.atan2(f.y - e.y, Math.hypot(f.x - e.x, f.z - e.z)))) : .03, dt, 2.2); a.want.scan = seen && t > 3
   }},
-  charge: {secs: 10, async ready(g, a) { await day(g, 1); g.begin(); g.next = 1e4; g.time = 90; g.storms = 1; g.wave = 1; known(g, 'grazer', 'strider', 'crab', 'giant'); const [x, z] = out(g, 26, 6); cast(g, [['hexer', x, z], ['runner', ...out(g, 44, -16)]]); const m = of(g, 'hexer')[0]; a.star = m; m.w.free = true; const s = g.world.sun.direction, l = Math.hypot(s.x, s.z), u = m.w.x + s.x / l * 9 + s.z / l * 5, v = m.w.z + s.z / l * 9 - s.x / l * 5; a.stand(u, v, Math.atan2(m.w.x - u, m.w.z - v)); run(g, a, 1, () => a.body(m, 1 / 60, 4)) }, play(a, g, t, dt) {
+  charge: {secs: 10, async ready(g, a) { await day(g, 1); g.begin(); g.next = 1e4; g.time = 90; g.storms = 1; g.wave = 1; known(g, 'grazer', 'strider', 'crab', 'giant'); const [x, z] = out(g, 26, 6); cast(g, [['hexer', x, z], ['runner', ...out(g, 44, -16)]]); const m = of(g, 'hexer')[0]; a.star = m; m.w.free = true; const s = g.world.sun.direction, l = Math.hypot(s.x, s.z), u = m.w.x - s.x / l * 2 + s.z / l * 7, v = m.w.z - s.z / l * 2 - s.x / l * 7; a.stand(u, v, Math.atan2(m.w.x - u, m.w.z - v)); run(g, a, 1, () => a.body(m, 1 / 60, 4)) }, play(a, g, t, dt) {
     const m = a.star; a.head(m, dt, 3.4, -.15); a.want.scan = t > .8 && t < 6 && m.do !== 'charge'; if (m.do === 'charge') { a.want.x = 1; a.want.z = -.3; a.ran ??= t } else if (m.do !== 'warn' && !a.ran) a.want.z = .55; else if (a.ran && t < a.ran + 4) a.want.z = -.6
   }},
   giant: {secs: 12, async ready(g, a) { await day(g, 2); g.begin(); g.next = 1e4; g.time = 90; g.storms = 2; g.wave = 2; known(g, 'grazer', 'strider', 'crab', 'giant', 'hexer', 'runner'); cast(g, [['giant', ...out(g, 34, -4)], ['grazer', ...out(g, 52, 14)]]); const m = of(g, 'giant')[0], w = m.w; run(g, a, 3); const s = Math.sin(w.yaw), c = Math.cos(w.yaw); a.stand(w.x + s * 21 + c * 6.5, w.z + c * 21 - s * 6.5, w.yaw + Math.PI); run(g, a, .6, () => a.head(m, 1 / 60, 8)) }, play(a, g, t, dt) {

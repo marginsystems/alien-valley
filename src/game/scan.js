@@ -7,11 +7,14 @@ export const reachOf = a => clamp(9 + a.size * 2.4, 12, 36)
 
 export class Scanner {
   constructor(ground) { this.ground = ground; this.shares = new Map(); this.target = null; this.on = false; this.raise = 0; this.vRaise = 0; this.still = 0; this.glow = 0; this.lit = null }
-  // Nothing of the ground, and no wall (`wall(eye, a)`, given by the game), may stand between the eye and the animal's middle or its back.
-  clearView(eye, a) {
-    if (this.wall?.(eye, a.focus)) return false
-    for (const up of [0, a.size * .3]) {
-      let free = true; for (let i = 1; i < 14; i++) { const q = i / 14, x = lerp(eye.x, a.focus.x, q), z = lerp(eye.z, a.focus.z, q); if (this.ground.height(x, z) > lerp(eye.y, a.focus.y + up, q)) { free = false; break } }
+  // One line of sight has to be free of ground and walls (`wall(eye, point)`, given by the game): to the spot the player
+  // points at, to the animal's middle, to its back or to its belly.
+  clearView(eye, a, dir = null) {
+    const f = a.focus, d = eye.distanceTo(f), at = this.spot ??= new Vector3()
+    for (let k = dir ? 0 : 1; k < 4; k++) {
+      if (k) at.set(f.x, f.y + [0, 0, .3, -.22][k] * a.size, f.z); else at.copy(eye).addScaledVector(dir, d)
+      if (this.wall?.(eye, at)) continue
+      let free = true; for (let i = 1; i < 14; i++) { const q = i / 14; if (this.ground.height(lerp(eye.x, at.x, q), lerp(eye.z, at.z, q)) > lerp(eye.y, at.y, q)) { free = false; break } }
       if (free) return true
     }
     return false
@@ -22,7 +25,7 @@ export class Scanner {
       const a = m.a, d = to.copy(a.focus).sub(eye).length(), off = Math.acos(clamp(to.dot(dir) / d, -1, 1)), wide = Math.atan(a.size * .55 / d); if (d > see || off > wide + .05) continue
       const cost = Math.max(0, off - wide * .5) * 30 + d * .05 + (m === this.target ? -.6 : 0); if (cost < least) { least = cost; best = m }
     }
-    return best && this.clearView(eye, best.a) ? best : null
+    return best && this.clearView(eye, best.a, dir) ? best : null
   }
   // `known`: a set of the kinds already found. Returns the mind whose scan is finished now, or null.
   update(dt, {eye, dir, minds, want, known, dust = 0}) {
