@@ -230,7 +230,7 @@ export class Walker {
     if (u < .72) { const x = l.to.x, z = l.to.z; this.aimFoot(l); l.to.x += l.aside[0]; l.to.z += l.aside[1]; if (u > .02) { const k = .35; l.to.x = lerp(x, l.to.x, k); l.to.z = lerp(z, l.to.z, k) } }
     this.footing(l.to, l.toNormal)
     // Leaves gently, crosses fast, is at rest over the ground when it lands.
-    const s = u * u * u * (u * (u * 6 - 15) + 10), k = lerp(u * u * (3 - 2 * u), s, .6)
+    const s = u * u * u * (u * (u * 6 - 15) + 10), k = lerp(u * u * (3 - 2 * u), s, .35)
     const f = l.foot
     f.x = lerp(l.from.x, l.to.x, k); f.z = lerp(l.from.z, l.to.z, k)
     const bow = Math.sin(Math.PI * u) * H * (plan.pairs === 1 ? .035 : .02) * l.side
@@ -467,12 +467,19 @@ export class Walker {
     dt = Math.min(dt, .1)
     const n = Math.max(1, Math.ceil(dt / STEP - 1e-6)), h = dt / n
     for (let i = 0; i < n; i++) if (h > 0) this.step(h)
-    this.pose()
+    this.pose(dt)
   }
 
   // ---- bones of the legs ----
-  pose() { for (const l of this.legs) this.solve(l) }
-  solve(l) {
+  pose(dt = 0) { for (const l of this.legs) this.solve(l, dt) }
+  // A joint has mass below it: it follows its goal on a stiff spring and never turns faster than a tendon can pull.
+  follow(l, key, goal, dt) {
+    const o = l[key] ??= {x: goal, v: 0}; if (!dt) { o.x = goal; o.v = 0; return goal }
+    const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n, w = 15 / this.T, most = 7.5 / this.T
+    for (let i = 0; i < n; i++) { o.v = clamp(o.v + (w * w * (goal - o.x) - 1.8 * w * o.v) * h, -most, most); o.x += o.v * h }
+    return o.x
+  }
+  solve(l, dt) {
     const {plan} = this, g = l.g, [a, b, c] = g.bone, stance = plan.stance
     const F = this.f1 ??= V(), S = this.f2 ??= V(), D = this.f3 ??= V(), M = this.f4 ??= V(), P = this.f5 ??= V(), K = this.f6 ??= V()
     F.set(Math.sin(g.yaw), 0, Math.cos(g.yaw)); S.set(Math.cos(g.yaw), 0, -Math.sin(g.yaw))
@@ -488,11 +495,11 @@ export class Walker {
       const soft = .5 * (theta + Math.sqrt(theta * theta + .012)), back = theta - soft
       const planted = -g.lean + (g.kind === 'fore' ? 1.0 : 1.25) * soft + (g.kind === 'fore' ? .9 : .4) * back
       const folded = theta + (stance === 'column' ? .45 : g.kind === 'fore' ? 1.15 : .62)
-      const alpha = lerp(planted, folded, air)
+      const alpha = this.follow(l, 'heel', lerp(planted, folded, air), dt)
       M.copy(UP).multiplyScalar(Math.cos(alpha)).addScaledVector(F, Math.sin(alpha)).addScaledVector(S, clamp(over / high, -.6, .6) * .85).normalize()
       toe = air * (stance === 'column' ? .35 : .95) - (l.stands ? 0 : .16 * smooth(.6, .85, u) * (1 - smooth(.9, 1, u)))
     } else if (stance === 'sprawl') {
-      M.copy(UP).multiplyScalar(.8).addScaledVector(S, -l.side * .1).addScaledVector(F, -.62 + 1.1 * Math.max(0, theta) + air * .8).normalize()
+      M.copy(UP).multiplyScalar(.8).addScaledVector(S, -l.side * .1).addScaledVector(F, this.follow(l, 'heel', -.62 + 1.1 * Math.max(0, theta) + air * .8, dt)).normalize()
       toe = air * .6
     } else {
       // Arched legs stand on their tips, the last bone steep, the knee above the back.
@@ -520,7 +527,7 @@ export class Walker {
     // Toes lie on the ground and trail in the air.
     const y = l.yaw + l.out, t = l.tip.set(Math.sin(y), 0, Math.cos(y)); t.addScaledVector(l.n, -t.dot(l.n)).normalize()
     l.across.crossVectors(l.n, t).normalize()
-    if (toe) t.applyAxisAngle(l.across, toe)
+    toe = this.follow(l, 'toes', toe, dt); if (toe) t.applyAxisAngle(l.across, toe)
     t.multiplyScalar(g.toe).add(ball)
     l.fold = toe
   }
