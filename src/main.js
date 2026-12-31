@@ -55,6 +55,15 @@ async function rehearse(g) {
     }
   }
   const a = g.minds[0]?.a; if (a) { plate(a, {renderer, scene, sun: world.sun.direction, draw: c => renderer.render(scene, c)}); await breath() }
+  // Every kind of stone, also what lies behind the eye or far away: its pictures travel to the graphics card now.
+  if (!rehearse.stones) {
+    rehearse.stones = true; const was = [], idle = () => {}
+    scene.traverse(o => {
+      const many = o.geometry?.isInstancedBufferGeometry; if (!o.isMesh || o.isSkinnedMesh || !(many ? /rocks|pebbles/.test(o.parent?.name) : /^pod/.test(o.material.name))) return
+      was.push([o, o.visible, o.frustumCulled, o.geometry.instanceCount, o.onBeforeShadow]); o.visible = true; o.frustumCulled = false; if (many && !o.geometry.instanceCount) { o.geometry.instanceCount = 1; o.onBeforeShadow = idle }
+    })
+    renderer.render(scene, camera); for (const [o, visible, culled, count, before] of was) { o.visible = visible; o.frustumCulled = culled; o.onBeforeShadow = before; if (count !== undefined) o.geometry.instanceCount = count } await breath()
+  }
   // The hand with the scanner up, and a scan that glows.
   const hand = up => { for (let i = 0; i < 40; i++) tool.update(.05, {speed: 0, crouch: 0, turn: {x: 0, y: 0}, raise: up, storm: 0}) }
   hand(1); if (a) a.skin.scan.y = .3; g.draw(1 / 60); await breath(); if (a) a.skin.scan.y = 0; hand(0)
