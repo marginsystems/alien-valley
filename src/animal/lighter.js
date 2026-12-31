@@ -1,9 +1,13 @@
 // Lighter versions of a body for animals further away and for shadows. The vertices stay as they are, only the list of
 // triangles gets shorter: all vertices in a small cube are drawn together to the one nearest their middle.
-export function lighter({position, index}, size) {
+export function lighter({position, index, sheets}, size) {
   const count = position.length / 3, inv = 1 / size, ids = new Uint32Array(count), cubes = new Map()
   let cap = 1 << 14, sums = new Float64Array(cap * 4), n = 0
+  // A fan or frill ends in two coincident rims with opposite normals. Its
+  // faces must never borrow a representative from each other or the head.
+  let sheet = 0, split = sheets?.[0] ?? count
   for (let i = 0; i < count; i++) {
+    if (i === split) { cubes.clear(); split = sheets[++sheet] ?? count }
     const x = position[i * 3], y = position[i * 3 + 1], z = position[i * 3 + 2]
     const key = (Math.floor(x * inv) + 1024) * 4194304 + (Math.floor(y * inv) + 1024) * 2048 + Math.floor(z * inv) + 1024
     let id = cubes.get(key); if (id === undefined) { id = n++; cubes.set(key, id); if (n > cap) { const more = new Float64Array(cap * 8); more.set(sums); sums = more; cap *= 2 } }

@@ -169,7 +169,10 @@ export function sculpt(plan, walker, rig) {
   // ---- tail ----
   const tail = walker.tail
   if (plan.tail.n) {
-    const pts = round([spine[1].clone().lerp(tail[0].p, .6), ...tail.map(q => q.p.clone())], plan.tail.n * 3), f = t => Math.max(tailR * (plan.tail.heavy ? Math.pow(1 - t, .85) * .95 + .05 : lerp(1, .42, t)), H * (sprawl ? .022 : .012), plan.extras.club ? D * .07 * t : 0)
+    // The field rounds the midline by .012 H. Even a flattened tail must
+    // remain several samples wide where the rays of the fan attach.
+    const tip = plan.form === 'strider' ? .026 : sprawl ? .022 : .012
+    const pts = round([spine[1].clone().lerp(tail[0].p, .6), ...tail.map(q => q.p.clone())], plan.tail.n * 3), f = t => Math.max(tailR * (plan.tail.heavy ? Math.pow(1 - t, .85) * .95 + .05 : lerp(1, .42, t)), H * tip, plan.extras.club ? D * .07 * t : 0)
     chain(pts, pts.map((p, i) => f(clamp((i / (pts.length - 1) - .06) / .94, 0, 1))), tailR * .8, {tail: true, sx: plan.tail.heavy ? .82 : 1})
   }
   if (plan.extras.club && plan.tail.n) { const t = tail[plan.tail.n].p; egg(t, D * .2, D * .15, D * .24, .4, {tail: true, horn: true}); egg(off(t, D * .13, 0, 0), D * .12, D * .1, D * .13, .4, {tail: true, horn: true}) }
@@ -375,6 +378,10 @@ export function sculpt(plan, walker, rig) {
     const c = box.cell, sx = Math.max(0, box.low.x), centre = sx === 0, x0 = centre ? -.5 * c : sx, nx = Math.ceil((box.high.x - x0) / c) + 2, ny = Math.ceil((box.high.y - box.low.y) / c) + 2, nz = Math.ceil((box.high.z - box.low.z) / c) + 2, y0 = box.low.y, zz = box.low.z
     const above = box.above ?? H * .026, below = box.below ?? H * .036 // how far details may stand out or go in
     const val = new Float32Array(nx * ny * nz).fill(1), dist = new Float32Array(count)
+    // The finer patch owns the interior. A sample can move any of its eight neighbouring
+    // cell vertices, so leave one extra cell inside the border used by keep() below.
+    const covers = boxes.filter(b => !box.fine || b.rank < box.rank)
+    const border = b => !box.fine ? cell * 1.6 : b.inner ? c * 2.4 : b.cell
     // Coarse blocks first, then finer ones with only the shapes that reach them.
     const visit = (bx, by, bz, Q, from, m0) => {
       const half = Q * c * .5 * 1.7321, cx = Math.abs(x0 + (bx + Q / 2) * c), cy = y0 + (by + Q / 2) * c, cz = zz + (bz + Q / 2) * c
@@ -384,6 +391,7 @@ export function sculpt(plan, walker, rig) {
       const ex = Math.min(nx, bx + Q), ey = Math.min(ny, by + Q), ez = Math.min(nz, bz + Q), mid = field(cx, cy, cz, list, m); if (mid > half * 1.2 + above) return // nothing in here reaches the surface
       if (mid < -half * 1.35 - below) { for (let k = bz; k < ez; k++) for (let j = by; j < ey; j++) val.fill(-1, bx + nx * (j + ny * k), ex + nx * (j + ny * k)); return }
       if (Q > 6) { const h = Q / 2; for (let k = bz; k < ez; k += h) for (let j = by; j < ey; j += h) for (let i = bx; i < ex; i += h) visit(i, j, k, h, list, m); return }
+      for (const b of covers) if (inside(b, cx, cy, cz, border(b) + c * (Q / 2 + 1.01))) return
       for (let k = bz; k < ez; k++) for (let j = by; j < ey; j++) {
         const y = y0 + j * c, z = zz + k * c, o = nx * (j + ny * k); if (y < H * .02) { for (let i = bx; i < ex; i++) val[o + i] = full(x0 + i * c, y, z, list, m); continue }
         for (let i = bx; i < ex; i++) { const x = x0 + i * c; val[o + i] = detail(field(x, y, z, list, m), Math.abs(x), y, z) }
@@ -407,7 +415,8 @@ export function sculpt(plan, walker, rig) {
     }
     const keep = (o1, o2, o3, o4) => {
       for (const v of [o1, o2, o3, o4]) { const x = mesh.position[v * 3], y = mesh.position[v * 3 + 1], z = mesh.position[v * 3 + 2]
-        if (box.fine) { if (!inside(box, x, y, z, c * .5)) return false; for (const b of boxes) if (b !== box && b.rank < box.rank && inside(b, x, y, z, b.inner ? c * 2.4 : b.cell)) return false } else for (const b of boxes) if (inside(b, x, y, z, cell * 1.6)) return false }
+        if (box.fine && !inside(box, x, y, z, c * .5)) return false
+        for (const b of covers) if (inside(b, x, y, z, border(b))) return false }
       return true
     }
     const quad = (a, b, d, e, flip) => { const p = id[a], q = id[b], s = id[d], t = id[e]; if (p < 0 || q < 0 || s < 0 || t < 0 || !keep(p, q, s, t)) return; if (flip) mesh.index.push(p, s, q, q, s, t); else mesh.index.push(p, q, s, q, t, s) }

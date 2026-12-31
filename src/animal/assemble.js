@@ -4,6 +4,7 @@ import {clamp, lerp, smooth, seeded} from './random.js'
 import {sculpt} from './flesh.js'
 import {createRig} from './rig.js'
 import {mould} from './mould.js'
+import {display} from './morphology.js'
 
 const v = (x, y, z) => new Vector3(x, y, z), SHADE = [.018, .05, .12, .22], SHARE = [.34, .32, .26, .2]
 
@@ -152,23 +153,7 @@ export function assemble(plan, walker) {
   for (const i of index) out.index.push(i)
   for (let t = 0; t < index.length; t += 3) out.index.push(mirror[index[t]], mirror[index[t + 2]], mirror[index[t + 1]])
 
-  // Tubes for claws, horns and spines: `points` is the way, `rad(t)` the thickness, `flat` squeezes one axis.
-  const hard = (points, rad, o = {}) => {
-    const n = o.rings ?? 14, m = o.sides ?? 12, base = out.position.length / 3, p = v(0, 0, 0), t0 = v(0, 0, 0), side = (o.side ?? v(1, 0, 0)).clone(), nor = v(0, 0, 0), bi = v(0, 0, 0)
-    const at = t => { const k = Math.min(points.length - 2, Math.floor(t * (points.length - 1))), u = t * (points.length - 1) - k, a = points[Math.max(0, k - 1)], b = points[k], c = points[k + 1], d = points[Math.min(points.length - 1, k + 2)]; const u2 = u * u, u3 = u2 * u, g = q => .5 * (2 * b[q] + (c[q] - a[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u2 + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * u3); return v(g('x'), g('y'), g('z')) }
-    for (let i = 0; i <= n; i++) {
-      const t = i / n; p.copy(at(t)); t0.copy(at(Math.min(1, t + .01))).sub(at(Math.max(0, t - .01))).normalize()
-      nor.copy(side).addScaledVector(t0, -side.dot(t0)).normalize(); bi.crossVectors(t0, nor); const R = rad(t), flat = o.flat ?? 1, dr = (rad(Math.min(1, t + .02)) - rad(Math.max(0, t - .02))) / (o.long ?? p.distanceTo(points[0]) + 1e-3) * 12
-      for (let j = 0; j <= m; j++) {
-        const a = j / m * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); out.position.push(p.x + nor.x * c * R * flat + bi.x * s * R, p.y + nor.y * c * R * flat + bi.y * s * R, p.z + nor.z * c * R * flat + bi.z * s * R)
-        const q = v(nor.x * c + bi.x * s * flat, nor.y * c + bi.y * s * flat, nor.z * c + bi.z * s * flat).normalize().addScaledVector(t0, clamp(-dr * .04, 0, .6)).normalize(); out.normal.push(q.x, q.y, q.z)
-        out.tone.push(lerp(.45, 1, smooth(0, .25, t)), .6, 0, o.foot ? 0 : 1); out.part.push(o.horn ?? 1, 0, o.thin ?? 0, 0); out.grain.push(t0.x, t0.y, t0.z)
-        const w = o.weights ? o.weights(p) : [[o.bone, 1]]; for (let k = 0; k < 4; k++) { out.bone.push(w[k]?.[0] ?? 0); out.weight.push(w[k]?.[1] ?? 0) }
-      }
-    }
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = base + i * (m + 1) + j, b = a + m + 1; out.index.push(a, a + 1, b, b, a + 1, b + 1) }
-  }
-  const flip = p => v(-p.x, p.y, p.z), bothSides = (points, rad, o, right = o) => { hard(points, rad, {...o}); hard(points.map(flip), rad, {...o, ...right, side: flip(o.side ?? v(1, 0, 0))}) }
+  const {hard, bothSides} = tubes(out)
   for (const c of f.claws) if (c.nail) bothSides(c.points, t => c.r * Math.pow(Math.max(0, 1 - (1 - 2 * Math.min(.5, t)) ** 2), .5) * (1 - .12 * t) + c.r * .02, {bone: rig.ids.legs[c.leg][c.seg], flat: 1, rings: 14, sides: 16, long: c.r * 3, foot: true, side: c.side}, {bone: rig.ids.legs[c.leg ^ 1][c.seg]})
   else { const long = c.points[0].distanceTo(c.points[2]); bothSides(c.points, t => c.r * Math.pow(1 - t, .62) + c.r * .03, {bone: rig.ids.legs[c.leg][c.seg], flat: .72, rings: 9, sides: 9, long, foot: true}, {bone: rig.ids.legs[c.leg ^ 1][c.seg]}) }
 
@@ -210,12 +195,36 @@ export function assemble(plan, walker) {
     }
   }
 
+  display(plan, {walker, ids: rig.ids, out, P, hard, bothSides})
+
   const eyes = []; for (const o of f.eyes) for (const s of [1, -1]) {
     const c = f.inHead(o.p.x, o.p.y, o.p.z, [0, 0, 0]), l = (q, m) => v(q.x * m, q.y * f.up.y + q.z * f.up.z, q.y * f.dir.y + q.z * f.dir.z)
     eyes.push({centre: v(c[0] * s, c[1], c[2]).multiplyScalar(L), r: o.r, out: l(o.out, s), up: l(o.up, s), axis: l(o.along, s), close: -s * 1.12})
   }
   return {
-    position: out.position.done(), normal: out.normal.done(), tone: out.tone.done(), part: out.part.done(), grain: out.grain.done(),
+    sheets: out.sheets, position: out.position.done(), normal: out.normal.done(), tone: out.tone.done(), part: out.part.done(), grain: out.grain.done(),
     bone: out.bone.done(), weight: out.weight.done(), index: out.index.done(), eyes: eyes.map(e => ({...e, centre: e.centre.toArray(), out: e.out.toArray(), up: e.up.toArray(), axis: e.axis.toArray()}))
   }
+}
+
+// Tubes for claws, horns and spines: `points` is the way, `rad(t)` the thickness, `flat` squeezes one axis.
+export function tubes(out) {
+  const hard = (points, rad, o = {}) => {
+    const n = o.rings ?? 14, m = o.sides ?? 12, base = out.position.length / 3, p = v(0, 0, 0), t0 = v(0, 0, 0), side = (o.side ?? v(1, 0, 0)).clone(), nor = v(0, 0, 0), bi = v(0, 0, 0)
+    const at = t => { const k = Math.min(points.length - 2, Math.floor(t * (points.length - 1))), u = t * (points.length - 1) - k, a = points[Math.max(0, k - 1)], b = points[k], c = points[k + 1], d = points[Math.min(points.length - 1, k + 2)]; const u2 = u * u, u3 = u2 * u, g = q => .5 * (2 * b[q] + (c[q] - a[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u2 + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * u3); return v(g('x'), g('y'), g('z')) }
+    for (let i = 0; i <= n; i++) {
+      const t = i / n; p.copy(at(t)); t0.copy(at(Math.min(1, t + .01))).sub(at(Math.max(0, t - .01))).normalize()
+      nor.copy(side).addScaledVector(t0, -side.dot(t0)).normalize(); bi.crossVectors(t0, nor); const R = rad(t), flat = o.flat ?? 1, dr = (rad(Math.min(1, t + .02)) - rad(Math.max(0, t - .02))) / (o.long ?? p.distanceTo(points[0]) + 1e-3) * 12
+      const w = o.weights ? o.weights(p) : [[o.bone, 1]], wet = o.wet ? o.wet(t) : 0
+      for (let j = 0; j <= m; j++) {
+        const a = j / m * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); out.position.push(p.x + nor.x * c * R * flat + bi.x * s * R, p.y + nor.y * c * R * flat + bi.y * s * R, p.z + nor.z * c * R * flat + bi.z * s * R)
+        const q = v(nor.x * c + bi.x * s * flat, nor.y * c + bi.y * s * flat, nor.z * c + bi.z * s * flat).normalize().addScaledVector(t0, clamp(-dr * .04, 0, .6)).normalize(); out.normal.push(q.x, q.y, q.z)
+        out.tone.push(lerp(.45, 1, smooth(0, .25, t)), .6, 0, o.foot ? 0 : 1); out.part.push(o.horn ?? 1, wet, o.thin ?? 0, 0); out.grain.push(t0.x, t0.y, t0.z)
+        for (let k = 0; k < 4; k++) { out.bone.push(w[k]?.[0] ?? 0); out.weight.push(w[k]?.[1] ?? 0) }
+      }
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = base + i * (m + 1) + j, b = a + m + 1; out.index.push(a, a + 1, b, b, a + 1, b + 1) }
+  }
+  const flip = p => v(-p.x, p.y, p.z), bothSides = (points, rad, o, right = o) => { hard(points, rad, {...o}); hard(points.map(flip), rad, {...o, ...right, side: flip(o.side ?? v(1, 0, 0))}) }
+  return {hard, bothSides}
 }

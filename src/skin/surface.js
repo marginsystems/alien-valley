@@ -26,9 +26,11 @@ export const hideDetail = /* glsl */`
     } else if (skinMapSize.z == 3.) {
       // Hard plates wrap down the sides of the carapace. Bend their staggered
       // rows round the spine and leave flexible skin between the legs.
-      float span = .18 * tall, px = pixel / span;
+      // The crab has armoured legs and a broad carapace. Use smaller plates
+      // on the long, narrow strand. End both before the eye sockets.
+      float span = mix(.135, .18, step(.9, skinLegs.y)) * tall, px = pixel / span;
       float armour = flesh * (1. - wet) * (1. - vPart.z) * smoothstep(.23, .58, back)
-        * (1. - smoothstep(.12, .45, limb)) * (1. - smoothstep(.6, .95, face));
+        * (1. - smoothstep(.12, .45, limb)) * (1. - smoothstep(.015, .25, face));
       float detail = armour * (1. - smoothstep(.07, .25, px));
       skRough = mix(skRough, .38 + .08 * hand.g, armour);
       skSoft *= 1. - .8 * armour; slope *= 1. - .8 * armour; lost *= 1. - .85 * armour;

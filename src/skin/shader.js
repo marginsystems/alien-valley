@@ -325,6 +325,11 @@ export const skinSurface = /* glsl */`
   skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .035, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.8, .46, .34), vec3(1., .7, .54), vein) * (.85 + .3 * near.g);
   skOpen = clamp(vTone.x, 0., 1.); skCave = (1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain))) * mix(.72, 1., smoothstep(.08, .6, vTone.x)); // a hollow gets less of everything
   skLost = min(lost, .35); float alpha = skRough * skRough; skRough = clamp(sqrt(sqrt(alpha * alpha + skLost)), .12, 1.);
+  // A crab's legs and a crawler's back can be all that fits in a few pixels.
+  // When the hip is under about 15 pixels high at 1080p, let the fine
+  // markings resolve to the family pigment. Light and haze still apply.
+  float small = smoothstep(58., 107., vViewPosition.z / tall);
+  skin = mix(skin, skinBase * (1.18 + .38 * back), small * (.68 - .32 * horn));
   diffuseColor.rgb = clamp(skin, .004, .9);
 }
 `
