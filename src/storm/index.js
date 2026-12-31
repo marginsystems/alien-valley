@@ -20,7 +20,8 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
   // All light that comes down on the valley: what the dust has to hand on.
   // The day may move on while the storm is here (world.day): then the light in the dust goes over to the new one slowly.
   const COLOURS = ['r', 'g', 'b'], toSun = light.sunDirection.value.clone(), falling = [0, 0, 0], next = [0, 0, 0];
-  let hour = -1, skyLum = 1;
+  const height = light.sunDirection.value.y, first = [0, 0, 0], given = [0, 0, 0];
+  let hour = -1, skyLum = 1, lean = 1;
   function turn(dt) {
     if (hour === full.hour && dt > 0 && toSun.equals(light.sunDirection.value)) return false;
     const k = dt > 0 ? 1 - Math.exp(-dt / 1.1) : 1, u = air.uniforms;
@@ -29,7 +30,7 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
     if (toSun.distanceToSquared(light.sunDirection.value) < 1e-7) toSun.copy(light.sunDirection.value);
     const all = toSun.equals(light.sunDirection.value) ? 1 : k;
     COLOURS.forEach((c, i) => { next[i] = (full.sun[c] / Math.PI * light.sunDirection.value.y + full.sky[c]) * [1, .76, .48][i]; falling[i] += (next[i] - falling[i]) * all; });
-    skyLum += (full.sky.g - skyLum) * all;
+    skyLum += (full.sky.g - skyLum) * all; u.uLean.value = lean = Math.min(1, toSun.y / height);
     u.uSun.value.lerp(full.sun, all); u.uSky.value.lerp(full.sky, all); u.uGround.value.lerp(full.ground, all); u.uSunDirection.value.copy(toSun);
     if (now) { up[0] = toSun.x * now.x + toSun.z * now.z; up[1] = toSun.y; }
     air.turned();
@@ -109,10 +110,11 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
       // Light at the eye: the sun through the dust, the sky above it, and what the dust itself hands on.
       columns(state, s, h, up, pair);
       const a = pair[0] * state.thick, b = pair[1] * state.thick, open = Math.exp(-b * .35);
-      COLOURS.forEach((c, i) => { sun[c] = Math.exp(-a * REDDEN[i]); shine[c] = falling[i] * glow(b, i, depth(a, b)) * bright; haze[c] = Math.max(.02, .25 * open + .75 * sun[c] ** .3 * open); });
-      air.uniforms.uGlow.value.setRGB(...falling).multiplyScalar(bright);
+      COLOURS.forEach((c, i) => { sun[c] = Math.exp(-a * REDDEN[i]); given[i] = falling[i] + (first[i] - falling[i]) * thick; shine[c] = given[i] * glow(b, i, depth(a, b, lean)) * bright; haze[c] = Math.max(.02, .25 * open + .75 * sun[c] ** .3 * open); });
+      // In the thick of it every hour is as bright as the first: a low sun does not make night of it. The new light shows as it clears.
+      air.uniforms.uGlow.value.setRGB(...given).multiplyScalar(bright);
       shine.add(warm.setRGB(1, .80, .56).multiplyScalar(bolt * .16));
-      const here = lum(open, b, depth(a, b));
+      const here = lum(open, b, depth(a, b, lean));
       // Prints fill while sand streams over them, and are wiped once none can be seen.
       const keep = filled ? 1 : 1 - smooth(now.warn - 1, now.warn + Math.min(9, now.hold * .6 + 3), time);
       if (!filled && keep <= 0) { filled = true; sown = time; const l = Math.hypot(blow.x, blow.z) || 1; weather.fill(now.seed * 7.7 + ++storms * 13.7, blow.x / l, blow.z / l); }
@@ -123,7 +125,7 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
         under(i, out) {
           columns(state, i * 100 - 1150, 2, up, pair);
           const p = pair[0] * state.thick, q = pair[1] * state.thick;
-          out.set(p, clamp(lum(Math.exp(-q * .35), q, depth(p, q)) / here, .02, 12));
+          out.set(p, clamp(lum(Math.exp(-q * .35), q, depth(p, q, lean)) / here, .02, 12));
         },
       });
       const stream = smooth(-640, -120, s) * smooth(0, .5, state.left) * Math.min(1, now.strength);
@@ -144,9 +146,9 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
     dispose() { storm.clear(); scene.remove(grains.mesh); grains.dispose(); air.dispose(); sounds?.dispose(); },
   };
   // How bright the sky over a place is, dust and all, against the open sky.
-  const lum = (open, b, deep) => open + falling[1] * glow(b, 1, deep) / skyLum;
+  const lum = (open, b, deep) => open + given[1] * glow(b, 1, deep) / skyLum;
   windAt(null, null, 0, 0, wind); blow.copy(wind);
-  turn(0); air.uniforms.uGlow.value.setRGB(...falling);
+  turn(0); falling.forEach((v, i) => { first[i] = given[i] = v; }); air.uniforms.uGlow.value.setRGB(...falling);
 
   await air.warm(grains.mesh, camera);
   return storm;

@@ -63,7 +63,9 @@ export function columns(st, s, h, sun, out = [0, 0]) {
 // Light that has bounced about in the cloud: bright gold under a little dust, dull red and then next to nothing under a lot.
 // up: dust between here and the open sky. deep: the same, or more where the wall keeps the sun off its face.
 export const glow = (up, c, deep = up) => (1 - Math.exp(-.55 * up)) / (1 + .11 * deep) * Math.exp(-SWALLOW[c] * deep);
-export const depth = (sun, up) => Math.max(up, sun * .30);
+// lean: a low sun's rays cross more dust, but the light that bounces about in the cloud comes in from everywhere. So their way counts as
+// long as in the late morning: sine of the sun's height by then, at most 1.
+export const depth = (sun, up, lean = 1) => Math.max(up, sun * .30 * lean);
 
 // How thick the dust is at a place, 0 to 1.
 export const thickAt = (st, s) => smooth(-25, 55, s) * Math.min(1, Math.pow(st.thick, .42));
@@ -130,5 +132,6 @@ float inside(float s, float h) { return (1. - length(vec2(max(uWall.z - s, 0.) /
 float thinAt(float s, float h) { return VEIL * exp(min(s, 0.) / 320. - max(h, 0.) / 150.); }
 float lost(float h) { return ${f(DUST.aloft)} + ${f(DUST.low)} * exp(-max(h, 0.) / ${f(DUST.layer)}); }
 vec3 glow(float up, float deep) { return (1. - exp(-.55 * up)) / (1. + .11 * deep) * exp(-SWALLOW * deep); }
-float depth(vec2 dust) { return max(dust.y, dust.x * .30); }
+uniform float uLean;
+float depth(vec2 dust) { return max(dust.y, dust.x * .30 * uLean); }
 `;
