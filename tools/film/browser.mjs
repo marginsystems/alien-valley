@@ -5,7 +5,7 @@ import {extname, join, normalize} from 'node:path'
 import {chromium} from 'playwright'
 const types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm'}
 export async function open(query = '?film', {width = 960, height = 540, root = 'dist'} = {}) {
-  const server = createServer(async (q, s) => { try { const p = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)); const f = join(root, p === '/' ? 'index.html' : p); s.setHeader('content-type', types[extname(f)] ?? 'application/octet-stream'); s.end(await readFile(f)) } catch { s.statusCode = 404; s.end() } })
+  const server = createServer(async (q, s) => { try { const p = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replaceAll('\\', '/'); const f = join(root, p === '/' ? 'index.html' : p); s.setHeader('content-type', types[extname(f)] ?? 'application/octet-stream'); s.end(await readFile(f)) } catch { s.statusCode = 404; s.end() } })
   await new Promise(r => server.listen(0, r))
   const box = process.env.MERGESTORM_BOX === '1', nvidia = process.platform === 'win32'
   const browser = await chromium.launch({headless: !nvidia, channel: nvidia ? 'chrome' : undefined, args: ['--mute-audio', '--disable-dev-shm-usage', ...(box && !nvidia ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : [])]})

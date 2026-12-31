@@ -77,7 +77,7 @@ export function assemble(plan, walker) {
     part[i * 4 + 3] = Math.max(soft, (1 - legness) * smooth(-.35, -.7, under) * (z > f.z0 && z < f.z1 ? 1 : 0) * .8)
     // Back and belly, folds, distance from the foot.
     const body = clamp(.5 + .34 * ny + .55 * (under + .16), 0, 1), limb = clamp(.5 + .22 * nx + .14 * ny, 0, 1)
-    tone[i * 4] = open; const headness = smooth(.0, .3, h[2]) * (onHead ? 1 : 0), neckness = clamp((z - f.z1 + D * .3) / (D * .5), 0, 1), nape = clamp(.5 + .55 * ny, 0, 1)
+    tone[i * 4] = open; const headness = smooth(0, .3, h[2]) * smooth(.55, .38, Math.abs(h[1])) * smooth(.6, .45, Math.abs(h[0])), neckness = clamp((z - f.z1 + D * .3) / (D * .5), 0, 1), nape = clamp(.5 + .55 * ny, 0, 1)
     tone[i * 4 + 1] = lerp(lerp(lerp(body, nape, neckness), clamp(.54 + .42 * ny + h[1] * .4, 0, 1), headness), limb, clamp(legness * 1.2, 0, 1))
     let fold = 0; for (const [p, R, back] of joints) { const dx = x - p.x, dy = y - p.y, dz = z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) / R; if (d < 2.2) fold = Math.max(fold, Math.exp(-d * d * .9) * (back ? clamp(.55 - back * dz / R * .5, .2, 1) : .7)) }
     fold = Math.max(fold, smooth(.42, .12, open) * .7, Math.exp(-(((z - f.z1) / (f.neckR * .9)) ** 2)) * (1 - legness) * .45)

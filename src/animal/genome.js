@@ -54,21 +54,21 @@ export function grow(seed, wish = {}) {
   const stout = column ? 1 : clamp(r.bell(.1, 1) + big * .3 - (form === 'runner' ? .35 : 0), 0, 1)
 
   // Legs. `bone` is thigh, shin, foot bone. Heavy animals keep them straight, runners stand on long foot bones.
-  const spread = column ? 1.05 : upright ? lerp(1.2, 1.12, stout) : side ? 1.78 : 2.62
+  const spread = column ? .935 : upright ? lerp(form === 'strider' ? 1.2 : 1.15, 1.09, stout) : side ? 1.98 : 2.42
   const reach = H * spread
-  const share = column ? [.5, .4, .1] : upright ? (form === 'strider' ? [.31, .38, .31] : [lerp(.34, .4, stout), .36, lerp(.3, .24, stout)]) : side ? [.42, .4, .18] : [.36, .38, .26]
+  const share = column ? [.48, .41, .11] : upright ? (form === 'strider' ? [.31, .38, .31] : [lerp(.34, .4, stout), .36, lerp(.3, .24, stout)]) : side ? [.42, .4, .18] : [.36, .38, .26]
   const footLength = H * (column ? .13 : upright ? lerp(.1, .14, stout) : side ? .3 : .06)
-  const thick = H * (column ? .112 : upright ? lerp(.05, .085, stout) : side ? .125 : .082)
+  const thick = H * (column ? .1 : upright ? lerp(.05, .085, stout) : side ? .125 : .092)
   const toes = column ? r.int(3, 5) : arch ? 1 : form === 'strider' ? r.int(2, 3) : r.pick([1, 2, 2, 3, 3, 4])
   const hoof = toes === 1 && !arch
 
   // The trunk. Girdles are the places where a pair of legs joins the spine, from the back to the front.
   const gap = H * (pairs === 1 ? 0 : column ? r.range(1.05, 1.25) * (pairs === 3 ? .85 : 1) : upright ? (pairs === 2 ? lerp(r.range(1.02, 1.2), r.range(.95, 1.15), stout) : pairs === 3 ? r.range(.82, .95) : r.range(.72, .82))
     : side ? (pairs === 2 ? r.range(2.2, 2.8) : r.range(1.5, 1.8)) : r.range(.42, .52))
-  const depth = H * (column ? r.range(.56, .66) : upright ? lerp(.4, .58, clamp(stout + r.range(-.15, .2), 0, 1)) : side ? r.range(.72, .92) : r.range(.46, .62)) * (form === 'strider' ? .95 : 1)
+  const depth = H * (column ? r.range(.5, .58) : upright ? lerp(.4, .58, clamp(stout + r.range(-.15, .2), 0, 1)) : side ? r.range(.72, .92) : r.range(.46, .62)) * (form === 'strider' ? .95 : 1)
   const width = depth * (side ? r.range(1.0, 1.35) : arch ? r.range(1.1, 1.5) : r.range(.66, .82))
   const hipOut = width * (column ? .37 : upright ? .37 : side ? .5 : .55)
-  const footOut = column ? hipOut * 1.0 : upright ? hipOut * (form === 'strider' ? .85 : 1.0) : side ? hipOut + H * r.range(.78, .95) : hipOut + H * r.range(1.25, 1.55)
+  const footOut = column ? hipOut * 1.0 : upright ? hipOut * (form === 'strider' ? .85 : 1.0) : side ? hipOut + H * r.range(.72, .88) : hipOut + H * r.range(1.05, 1.32)
   const girdles = []
   for (let i = 0; i < pairs; i++) {
     const at = pairs === 1 ? 0 : i / (pairs - 1), front = i === pairs - 1 && pairs > 1
@@ -84,8 +84,8 @@ export function grow(seed, wish = {}) {
       bone: share.map(s => s * reach * mul * (kind === 'fore' && upright ? .945 : 1)), // front legs carry straighter
       lean: column ? .06 : upright ? (kind === 'fore' ? .1 : lerp(.42, .26, stout)) : side ? .5 : -.5,
       toe: footLength * (kind === 'fore' && upright ? .9 : 1),
-      thigh: thick * (middle && upright ? .86 : kind === 'hind' ? 1.12 : 1), shank: thick * (arch ? .72 : .74), bony: thick * (hoof ? .5 : column ? .8 : arch ? .5 : .56),
-      sole: H * (column ? .1 : upright ? lerp(.026, .048, stout) : side ? .06 : .022), toes, hoof
+      thigh: thick * (middle && upright ? .86 : kind === 'hind' ? 1.12 : 1), shank: thick * (arch ? .72 : column ? .8 : .74), bony: thick * (hoof ? .5 : column ? .74 : arch ? .5 : .56),
+      sole: H * (column ? .075 : upright ? lerp(.026, .048, stout) : side ? .06 : .022), toes, hoof
     })
   }
 
@@ -150,6 +150,6 @@ export function grow(seed, wish = {}) {
     neck: {length: neckLength, rise: neckRise, thick: depth * (longNeck ? .3 : .4) * (arch ? .8 : 1), n: longNeck ? 6 : 4},
     head: headShape, tail: {length: tailLength, thick: tailThick, heavy: heavyTail, n: tailLength > 0 ? (side || heavyTail ? 9 : 6) : 0, lift: side ? -.12 : heavyTail ? r.range(-.12, .1) : r.range(-1.1, -.4)},
     skin, extras, mass: Math.round(mass), agile, reachHead,
-    walk: speed(column ? .11 : side ? .16 : arch ? .16 : .2), trot: speed(column ? .3 : side || arch ? .6 : .95), top: speed(topFroude)
+    walk: speed(column ? .07 : side ? .16 : arch ? .16 : .2), trot: speed(column ? .3 : side || arch ? .6 : .95), top: speed(topFroude)
   }
 }
