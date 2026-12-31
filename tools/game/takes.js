@@ -18,6 +18,17 @@ const run = (g, a, secs, f) => { for (let i = 0; i < secs * 60; i++) { a.clean()
 const cast = (g, list) => { g.empty(); for (const [form, x, z] of list) g.settle(g.valley.species.find(s => s.form === form), {x, z}); while (g.queue.length) g.queue.shift()() }
 const known = (g, ...forms) => { for (const k of g.valley.species) if (forms.includes(k.form) && !g.found.has(k)) { const m = g.born(k, {x: g.home.x, z: g.home.z - 60, heading: 1}, {herd: null}); g.known.add(k); g.world.weather?.still(); const page = parts.plate(m, {renderer: g.renderer, scene: g.scene, sun: g.world.sun.direction, draw: c => g.renderer.render(g.scene, c)}); g.found.set(k, {page, at: 0}); g.stored.add(k); m.dispose() } }
 const out = (g, d, side = 0) => { const {x, z, heading: h} = g.home; return [x + Math.sin(h) * d + Math.cos(h) * side, z + Math.cos(h) * d - Math.sin(h) * side] }
+// The place around (x, z) from which one sees down to the ground there, with the sun as near to `sun` (radians from
+// behind it) as the rocks allow. `also`: more places that must be seen.
+const view = (g, x, z, far, sun, also = []) => {
+  const G = g.solid, s = g.world.sun.direction, u = Math.atan2(s.x, s.z); let best = null
+  for (let i = 0; i < 48; i++) {
+    const w = i / 48 * Math.PI * 2, X = x + Math.sin(w) * far, Z = z + Math.cos(w) * far, eye = G.height(X, Z) + 1.6; let bad = Math.min(...[1, -1].map(k => Math.abs(wrap(w - u - sun * k)))) * .5 + (G.stone(X, Z) > .15 ? 2 : 0)
+    for (const [a, b] of [[x, z], ...also]) { const foot = G.height(a, b) + .15; for (let j = 1; j < 16; j++) { const k = j / 16; bad += Math.max(0, G.height(X + (a - X) * k, Z + (b - Z) * k) - eye - (foot - eye) * k) * .6 } bad += Math.max(0, foot - eye + .4) * .5 }
+    if (!best || bad < best.bad) best = {bad, x: X, z: Z}
+  }
+  return best
+}
 const storm = g => ({x: Math.sin(g.from ?? 4.75), z: Math.cos(g.from ?? 4.75)})
 
 // The hour of the day a take plays at: 0 morning, 1 after the first storm, 2 after the second.
@@ -67,7 +78,7 @@ window.takes = {
     const o = g.passers[0], h = g.pod.stand.heading; if (!o) { a.face(h, .02, dt, 2.4); return } const f = o.a.focus, e = g.player.eye, yaw = Math.atan2(f.x - e.x, f.z - e.z), off = wrap(yaw - h), seen = Math.abs(off) < .85
     a.face(h + Math.max(-.5, Math.min(.5, off)), t < 2.6 ? -.30 + .33 * ease(.9, 2.6, t) : seen ? Math.max(.02, Math.min(.2, Math.atan2(f.y - e.y, Math.hypot(f.x - e.x, f.z - e.z)))) : .03, dt, 2.2); a.want.scan = seen && t > 3
   }},
-  charge: {secs: 10, async ready(g, a) { await day(g, 1); g.begin(); g.next = 1e4; g.time = 90; g.storms = 1; g.wave = 1; known(g, 'grazer', 'strider', 'crab', 'giant'); const [x, z] = out(g, 26, 6); cast(g, [['hexer', x, z], ['runner', ...out(g, 44, -16)]]); const m = of(g, 'hexer')[0]; a.star = m; m.w.free = true; const s = g.world.sun.direction, l = Math.hypot(s.x, s.z), u = m.w.x - s.x / l * 2 + s.z / l * 7, v = m.w.z - s.z / l * 2 - s.x / l * 7; a.stand(u, v, Math.atan2(m.w.x - u, m.w.z - v)); run(g, a, 1, () => a.body(m, 1 / 60, 4)) }, play(a, g, t, dt) {
+  charge: {secs: 10, async ready(g, a) { await day(g, 1); g.begin(); g.next = 1e4; g.time = 90; g.storms = 1; g.wave = 1; known(g, 'grazer', 'strider', 'crab', 'giant'); const [x, z] = out(g, 26, 6); cast(g, [['hexer', x, z], ['runner', ...out(g, 44, -16)]]); const m = of(g, 'hexer')[0]; a.star = m; m.w.free = true; const v = view(g, m.w.x, m.w.z, 9.5, 1.9); a.stand(v.x, v.z, Math.atan2(m.w.x - v.x, m.w.z - v.z)); run(g, a, 1, () => a.body(m, 1 / 60, 4)) }, play(a, g, t, dt) {
     const m = a.star; a.head(m, dt, 3.4, -.15); a.want.scan = t > .8 && t < 6 && m.do !== 'charge'; if (m.do === 'charge') { a.want.x = 1; a.want.z = -.3; a.ran ??= t } else if (m.do !== 'warn' && !a.ran) a.want.z = .55; else if (a.ran && t < a.ran + 4) a.want.z = -.6
   }},
   giant: {secs: 12, async ready(g, a) { await day(g, 2); g.begin(); g.next = 1e4; g.time = 90; g.storms = 2; g.wave = 2; known(g, 'grazer', 'strider', 'crab', 'giant', 'hexer', 'runner'); cast(g, [['giant', ...out(g, 34, -4)], ['grazer', ...out(g, 52, 14)]]); const m = of(g, 'giant')[0], w = m.w; run(g, a, 3); const s = Math.sin(w.yaw), c = Math.cos(w.yaw); a.stand(w.x + s * 21 + c * 6.5, w.z + c * 21 - s * 6.5, w.yaw + Math.PI); run(g, a, .6, () => a.head(m, 1 / 60, 8)) }, play(a, g, t, dt) {
