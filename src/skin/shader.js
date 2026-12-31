@@ -222,7 +222,7 @@ export const skinSurface = /* glsl */`
 
   // Feet and shins carry the ground around, and it stays longest in the grooves.
   float dust = skinLook.w * clamp((1. - smoothstep(.08, .5, leg + .3 * hand.r + .12 * hand.a + .1 * soft.g)) * mix(.95, .4, hard) * mix(1., .55, skinLegs.y) + mix(.6, .9, big) * smoothstep(.25, .95, N.y + .12 * hand.a) * smoothstep(-.35, .55, hand.g + .4 * grit.g) * smoothstep(-.1, .5, soft.r + .25) * (1. - .6 * face) + .75 * smoothstep(.62, .1, back) * smoothstep(.05, .5, soft.b + .6 * c.r + .5 * grit.a), 0., 1.) * (1. - wet);
-  dust *= mix(.55, 1., crust); vec3 earth = groundColor / max(max(groundColor.r, groundColor.g), max(groundColor.b, 1e-4)); earth = mix(vec3(1.), earth, .75) * vec3(.42, .36, .3);
+  dust *= mix(.55, 1., crust) * (1. - .85 * vPart.z); vec3 earth = groundColor / max(max(groundColor.r, groundColor.g), max(groundColor.b, 1e-4)); earth = mix(vec3(1.), earth, .75) * vec3(.42, .36, .3);
   skin = mix(skin, earth, dust * .8); skRough = mix(skRough, .95, dust); skCoat *= 1. - dust;
 
   // Horn grows in rings from the skin outwards; the tip is rubbed smooth.
@@ -241,6 +241,7 @@ export const skinSurface = /* glsl */`
   float level = length(slope); slope *= 1. / (1. + .28 * level); // no groove is steeper than light can show
   slope -= N * dot(N, slope);
   skFlat = normalize(vTurn * N); skNormal = normalize(vTurn * normalize(N - slope));
+  skin = mix(skin, skin * vec3(1.12, .84, .74), .6 * vPart.z * flesh * smoothstep(.5, .1, back)); // the bare inside of an ear shows its blood
   skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .035, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.6, .24, .14), vec3(.8, .45, .28), vein) * (.85 + .3 * near.g);
   skOpen = clamp(vTone.x, 0., 1.); skCave = (1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain))) * mix(.66, 1., smoothstep(.1, .7, vTone.x)); // a hollow gets less of everything
   skLost = min(lost, .35); float alpha = skRough * skRough; skRough = clamp(sqrt(sqrt(alpha * alpha + skLost)), .12, 1.);
