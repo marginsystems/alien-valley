@@ -29,8 +29,9 @@ window.takes = {
     const door = out(g, 9), m = near(g, of(g, 'strider'))[0]
     if (t < 2.2) return; a.go(...door); const k = ease(4, 6.4, t), f = m.a.focus; a.see(door[0] + (f.x - door[0]) * k + (1 - k) * Math.sin(g.home.heading) * 9, 33 * 0 + g.player.eye.y - .1 + (f.y - g.player.eye.y + .1) * k, door[1] + (f.z - door[1]) * k + (1 - k) * Math.cos(g.home.heading) * 9, dt, 3)
   }},
-  strider: {secs: 10, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'strider')[0]; const x = m.w.x - 9, z = m.w.z + 4; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 5, () => a.body(near(g, of(g, 'strider'))[0], 1 / 60, 4)) }, play(a, g, t, dt) {
-    const m = a.star ??= near(g, of(g, 'strider'))[0]; a.head(m, dt, 3, -.1 - .25 * ease(0, 6, t)); a.want.scan = t > 3.6
+  // The curious one comes over by itself, as close as it dares, and looks.
+  strider: {secs: 12, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'strider')[0], s = g.world.sun.direction, u = Math.atan2(s.x, s.z), x = m.w.x + Math.sin(u + .9) * 11, z = m.w.z + Math.cos(u + .9) * 11; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); const gap = () => Math.hypot(near(g, of(g, 'strider'))[0].w.x - x, near(g, of(g, 'strider'))[0].w.z - z); for (let i = 0; i < 60 * 30 && (i < 60 || gap() > 7); i++) run(g, a, 1 / 60, () => a.head(near(g, of(g, 'strider'))[0], 1 / 60, 4)) }, play(a, g, t, dt) {
+    const m = a.star ??= near(g, of(g, 'strider'))[0]; a.head(m, dt, 3.4, .02); a.want.scan = t > 1.2 && t < 7
   }},
   herd: {secs: 10, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; cast(g, [['grazer', ...out(g, 32, 12)], ['strider', ...out(g, 50, -16)]]); run(g, a, 1)
     // Across the sun, so that it draws the backs.
@@ -39,7 +40,7 @@ window.takes = {
     const m = a.star ??= near(g, of(g, 'grazer').filter(m => !m.young))[0]; a.want.crouch = true; a.body(m, dt, 2.6, .3); a.want.scan = t > 1.6
   }},
   crab: {secs: 7, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'crab')[0], x = m.w.x - 7, z = m.w.z - 5; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 2, () => { a.body(near(g, of(g, 'crab'))[0], 1 / 60, 4); a.want.crouch = true }) }, play(a, g, t, dt) {
-    const m = a.star ??= near(g, of(g, 'crab'))[0], w = m.w, e = g.player.pos, to = Math.atan2(e.x - w.x, e.z - w.z) - .4; a.body(m, dt, 2.4, .15); a.go(w.x + Math.sin(to) * 4.6, w.z + Math.cos(to) * 4.6, {crouch: t < 2.6, pace: .9}); a.want.scan = t > 2
+    const m = a.star ??= near(g, of(g, 'crab'))[0], w = m.w, e = g.player.pos, to = Math.atan2(e.x - w.x, e.z - w.z) - .4; a.body(m, dt, 4, .1); a.go(w.x + Math.sin(to) * 4.6, w.z + Math.cos(to) * 4.6, {crouch: t < 2.6, pace: .9}); a.want.scan = t > 2
   }},
   flight: {secs: 23, ready(g, a) { g.begin(); g.time = 90; known(g, 'grazer', 'strider'); g.next = .01; run(g, a, 22)
     // Into the way of the great herd.
