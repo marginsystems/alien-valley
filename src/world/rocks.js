@@ -19,7 +19,8 @@ const FADE = .82;                                    // from this share of the e
 export async function loadRocks(at, uniforms, look) {
   const anisotropy = look.fine, wrong = look.error;
   const [meta, geo, file, colour, relief] = await Promise.all([
-    json(`${at}rocks.json`), bytes(`${at}rocks.bin`), bytes(`${at}placed.bin`), pixels(`${at}rocks_colour.webp`, look.texture), pixels(`${at}rocks_relief.avif`, look.texture)]);
+    json(`${at}rocks.json`), bytes(`${at}rocks.bin`), bytes(`${at}placed.bin`), 
+    pixels(`${at}rocks_colour.webp`, look.texture).then(p => layers(p, { srgb: true, anisotropy })), pixels(`${at}rocks_relief.avif`, look.texture).then(p => layers(p, { anisotropy }))]);
   const view = new DataView(file), count = file.byteLength / 32;
   const rows = Math.ceil(count / 256), table = new Float32Array(256 * 3 * rows * 4);
   const X = new Float32Array(count), Y = new Float32Array(count), Z = new Float32Array(count), R = new Float32Array(count), S = new Float32Array(count), K = new Uint8Array(count), stones = new Uint8Array(count * 2);
@@ -37,8 +38,8 @@ export async function loadRocks(at, uniforms, look) {
   placed.needsUpdate = true;
   const own = {
     uPlaced: { value: placed },
-    uRockColour: { value: layers(colour, { srgb: true, anisotropy }) },
-    uRockRelief: { value: layers(relief, { anisotropy }) },
+    uRockColour: { value: colour },
+    uRockRelief: { value: relief },
   };
 
   // The pebbles use the same stone, placed by other code.

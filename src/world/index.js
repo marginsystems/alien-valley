@@ -39,6 +39,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   quality = Math.min(2, Math.max(0, Math.round(quality) || 0));
   const look = { ...QUALITY[quality], quality, defines: { QUALITY: quality, ...contactDefines(quality) } }, shadowSize = look.shadow;
   // Nine tenths of the wait are the bytes, the rest is unpacking and handing them to the graphics card.
+  thrift.renderer = renderer;
   begin(assets, share => onProgress(share * .9));
   // Without tone mapping everything towards the sun clips to white. A page that has chosen one keeps it.
   if (renderer.toneMapping === THREE.NoToneMapping) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85; }

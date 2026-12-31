@@ -1,6 +1,6 @@
 // Fetching and unpacking what tools/world has baked.
 import * as THREE from 'three';
-import { sent, thrift } from '../animal/thrift.js';
+import { gone, thrift } from '../animal/thrift.js';
 import { FILES } from './files.js';
 
 const coming = new Map();
@@ -82,7 +82,7 @@ export function surface(texture, { srgb = false, repeat = false, mips = true, an
 
 // Square layers stacked in one picture become the layers of a texture array.
 export const layers = (p, options) =>
-  sent(surface(new THREE.DataArrayTexture(new Uint8Array(p.data.buffer, p.data.byteOffset, p.data.byteLength), p.width, p.width, p.height / p.width), options));
+  gone(surface(new THREE.DataArrayTexture(new Uint8Array(p.data.buffer, p.data.byteOffset, p.data.byteLength), p.width, p.width, p.height / p.width), options));
 
 // Random values to read smooth noise from.
 export function noiseMap() {

@@ -29,6 +29,8 @@ let number = Math.max(1, +(ask.get('valley') ?? 1) | 0)
 // On a phone memory is short: one thing after the other, one body at a time, and no array stays in the page once the
 // graphics card has it.
 thrift.on = quality === 0
+// A phone that takes the graphics card away from a page in the background has nothing left to fill it from: load again.
+if (thrift.on) canvas.addEventListener('webglcontextrestored', () => location.reload())
 const nursery = new Nursery(thrift.on ? {many: 1, fresh: true} : {}), grow = (seed, wish) => nursery.grow(seed, wish), here = valley(number)
 // The first animals grow while the valley loads.
 // On few processors the graphics driver needs them more than the animals do, until the first picture is there.
