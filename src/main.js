@@ -43,17 +43,21 @@ async function arrive(v) {
 // Everything is drawn once behind the veil: a graphics card prepares a thing when it sees it for the first time, and
 // that must not happen while somebody plays.
 async function rehearse(g) {
-  const at = camera.position.clone(), turn = camera.quaternion.clone(), breath = () => new Promise(r => setTimeout(r)), look = a => { camera.position.set(a.focus.x + a.size + 2, a.focus.y + 1, a.focus.z + 1); camera.lookAt(a.focus); camera.updateMatrixWorld(); a.detail(camera.position); a.mesh.visible = a.shade.visible = true; for (const e of a.eyes) e.visible = true; world.update(1 / 60, camera, a.focus, 24); renderer.render(scene, camera) }
+  const at = camera.position.clone(), turn = camera.quaternion.clone(), breath = () => new Promise(r => setTimeout(r)), seen = new Set(), look = a => { camera.position.set(a.focus.x + a.size + 2, a.focus.y + 1, a.focus.z + 1); camera.lookAt(a.focus); camera.updateMatrixWorld(); a.mesh.visible = a.shade.visible = true; for (const e of a.eyes) e.visible = true; world.update(1 / 60, camera, a.focus, 24); const {looks, shades} = a.wear, all = !seen.has(a.wear); seen.add(a.wear)
+    for (let i = all ? looks.length - 1 : 0; i >= 0; i--) { a.mesh.geometry = looks[i]; a.shade.geometry = shades[Math.min(i, shades.length - 1)]; renderer.render(scene, camera) } }
   for (const h of g.herds) for (const m of h.members) { look(m.a); await breath() }
   // The other kinds of skin too, on a borrowed body: they come with the next herds. Kept, or their shaders are thrown away.
   if (!rehearse.skins) {
-    const m = g.minds[0], own = m && g.grown.get(m.kind.form)?.ready, seen = new Set(g.minds.map(m => m.a.skin.kind)); rehearse.skins = []
-    if (own) for (const kind of ['hide', 'scales', 'smooth']) if (!seen.has(kind)) {
-      const plan = {...own.plan, skin: {...own.plan.skin, kind}}, a = new Creature({...own, shared: null}, {ground: g.ground, scene, place: {x: m.w.x, z: m.w.z, heading: 0}, skin: make.skin({plan})})
+    const m = g.minds[0], own = m && g.grown.get(m.kind.form)?.ready, had = new Set(g.minds.map(m => m.a.skin.kind)); rehearse.skins = []
+    if (own) for (const kind of ['hide', 'scales', 'smooth']) if (!had.has(kind)) {
+      const plan = {...own.plan, skin: {...own.plan.skin, kind}}, a = new Creature({...own, shared: null}, {ground: g.ground, scene, place: {x: m.w.x, z: m.w.z, heading: 0}, skin: make.skin({plan, laid: own.laid})})
       await renderer.compileAsync(a.group, camera, scene).catch(() => {}); look(a); await breath(); scene.remove(a.group); rehearse.skins.push(a)
     }
   }
   const a = g.minds[0]?.a; if (a) { plate(a, {renderer, scene, sun: world.sun.direction, draw: c => renderer.render(scene, c)}); await breath() }
+  // The hand with the scanner up, and a scan that glows.
+  const hand = up => { for (let i = 0; i < 40; i++) tool.update(.05, {speed: 0, crouch: 0, turn: {x: 0, y: 0}, raise: up, storm: 0}) }
+  hand(1); if (a) a.skin.scan.y = .3; g.draw(1 / 60); await breath(); if (a) a.skin.scan.y = 0; hand(0)
   if (!rehearse.storm) { rehearse.storm = true; storm.start({from: 4.75, warn: 2, hold: 6}); for (let i = 0; i < 6; i++) { storm.update(1, camera.position); g.draw(1 / 60); await breath() } storm.flash?.(.01, 0, 0); storm.update(.1, camera.position); g.draw(1 / 60); storm.clear(); await breath() }
   camera.position.copy(at); camera.quaternion.copy(turn); camera.updateMatrixWorld()
 }

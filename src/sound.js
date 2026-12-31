@@ -8,7 +8,9 @@ function noise(ctx, secs, brown) { // the same hiss every time
 }
 export class Sound {
   constructor(ctx, out = ctx.destination) {
-    this.ctx = ctx; this.out = ctx.createGain(); const c = ctx.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 4; c.attack.value = .004; c.release.value = .22; this.out.connect(c); c.connect(out)
+    this.ctx = ctx; this.out = ctx.createGain(); const c = ctx.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 4; c.attack.value = .004; c.release.value = .22; this.out.connect(c)
+    // The last word: nothing gets louder than the loudspeaker allows.
+    const top = ctx.createDynamicsCompressor(), after = ctx.createGain(); top.threshold.value = -4; top.knee.value = 0; top.ratio.value = 20; top.attack.value = .001; top.release.value = .12; after.gain.value = .72; c.connect(top); top.connect(after); after.connect(out); this.many = 0; this.last = 0
     this.hiss = noise(ctx, 2); this.brown = noise(ctx, 8, true); this.n = 0
   }
   wind(when = 0, level = .1) {
@@ -21,6 +23,8 @@ export class Sound {
   }
   // mass on the foot in kg, force 0..1, far = metres to the ear, size = how big the scene is, pan -1..1
   step({mass, force = .5, far = 5, pan = 0, tip = false, quiet = 1}, when = this.ctx.currentTime) {
+    // A herd that runs: many feet melt together, each one quieter, and far ones are not heard one by one.
+    this.many = this.many * Math.exp(-Math.max(0, when - this.last) / .3) + 1; this.last = Math.max(this.last, when); if (this.many > 9) { if (this.many > 16 && far > 9 + (this.n % 3) * 9) { this.n++; this.many -= 1; return } quiet *= Math.pow(9 / this.many, .6) }
     const {ctx} = this, big = clamp(Math.log10(Math.max(1, mass)) / 4.2, 0, 1), loud = lerp(.05, 1, Math.pow(big, 1.5)) * (.45 + .55 * force) * clamp(5 / (3 + far), 0, 1.1) * lerp(1, 1.9, big) * quiet; if (loud < .004) return
     const v = 1 + .16 * Math.sin(++this.n * 12.9898), out = ctx.createStereoPanner(), air = ctx.createBiquadFilter(); out.pan.value = clamp(pan, -.8, .8); air.type = 'lowpass'; air.frequency.value = clamp(16000 / (1 + far * .06), 1800, 16000); air.connect(out); out.connect(this.out)
     const hit = (buffer, type, hz, q, level, attack, fall, late = 0) => {

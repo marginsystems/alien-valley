@@ -7,8 +7,9 @@ export const reachOf = a => clamp(9 + a.size * 2.4, 12, 36)
 
 export class Scanner {
   constructor(ground) { this.ground = ground; this.shares = new Map(); this.target = null; this.on = false; this.raise = 0; this.vRaise = 0; this.still = 0; this.glow = 0; this.lit = null }
-  // Nothing of the ground may stand between the eye and the animal's middle or its back.
+  // Nothing of the ground, and no wall (`wall(eye, a)`, given by the game), may stand between the eye and the animal's middle or its back.
   clearView(eye, a) {
+    if (this.wall?.(eye, a.focus)) return false
     for (const up of [0, a.size * .3]) {
       let free = true; for (let i = 1; i < 14; i++) { const q = i / 14, x = lerp(eye.x, a.focus.x, q), z = lerp(eye.z, a.focus.z, q); if (this.ground.height(x, z) > lerp(eye.y, a.focus.y + up, q)) { free = false; break } }
       if (free) return true

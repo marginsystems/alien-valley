@@ -20,7 +20,7 @@ export class Game {
     Object.assign(this, {renderer, scene, camera, world, storm, pod, tool, valley, make, hud, home: place}); const g = this.solid = world.ground
     // For the animals the pod is a big boulder.
     this.ground = {...g, stone: (x, z) => { for (const c of pod.solid) if (Math.hypot(x - c.x, z - c.z) < c.r + .9) return 5; return g.stone?.(x, z) ?? 0 }}
-    this.r = seeded(seed ^ valley.number * 101); this.player = new Player(g, place); this.player.pod = pod; this.scanner = new Scanner(g); this.minds = []; this.herds = []; this.grown = new Map(); this.found = new Map(); this.stored = new Set(); this.known = new Set(); this.sounds = null
+    this.r = seeded(seed ^ valley.number * 101); this.player = new Player(g, place); this.player.pod = pod; this.scanner = new Scanner(g); this.scanner.wall = (e, f) => this.wall(e, f); this.minds = []; this.herds = []; this.grown = new Map(); this.found = new Map(); this.stored = new Set(); this.known = new Set(); this.sounds = null
     this.state = 'title'; this.time = 0; this.wave = 0; this.next = FIRST; this.sky = null; this.air = 1; this.black = 0; this.queue = []; this.passers = []; this.shut = true; this.storms = 0; this.you = {x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, crouch: 0, hidden: true}; this.told = new Set(); this.lit = 0; this.lamp = 0
     this.player.place(pod.stand, 0); this.player.yaw = pod.stand.heading; pod.door(false)
   }
@@ -121,6 +121,13 @@ export class Game {
     if (this.inside > .8 && play) this.store()
     pod.update(dt, {eye: p.eye, storm: storm.at(this.home.x, this.home.z)}); storm.shelter = this.inside * smooth(.4, .98, closed)
     this.board(); this.show(dt, want)
+  }
+
+  // Do the walls of the pod stand between two places? From inside one sees out through the window and the open door.
+  wall(e, f) {
+    const {x, z, heading} = this.home, s = Math.sin(heading), c = Math.cos(heading), D = [1.45, 1.55], ex = e.x - x, ez = e.z - z, fx = f.x - x, fz = f.z - z, a = ex * s + ez * c, b = ex * c - ez * s, da = fx * s + fz * c - a, db = fx * c - fz * s - b
+    if (Math.abs(a) < D[0] && Math.abs(b) < D[1]) { const q = da > 0 ? (D[0] - a) / da : (-D[0] - a) / da, at = Math.abs(b + db * q); return !(da > 0 ? this.pod.open > .5 && at < .62 : at < 1.05) }
+    let lo = 0, hi = 1; for (const [o, d, h] of [[a, da, D[0]], [b, db, D[1]]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > h) return false; continue } const p = (-h - o) / d, q = (h - o) / d; lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q)) } return lo < hi
   }
 
   // Circles nobody walks through: trunks of the small ones, feet of the big ones.

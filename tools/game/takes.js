@@ -21,18 +21,18 @@ const out = (g, d, side = 0) => { const {x, z, heading: h} = g.home; return [x +
 const storm = g => ({x: Math.sin(g.from ?? 4.75), z: Math.cos(g.from ?? 4.75)})
 
 window.takes = {
-  out: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4 }, play(a, g, t, dt) {
+  out: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90 }, play(a, g, t, dt) {
     const door = out(g, 9), m = near(g, of(g, 'grazer'))[0]
     if (t < 2.2) return; a.go(...door); const k = ease(4, 6.4, t), f = m.a.focus; a.see(door[0] + (f.x - door[0]) * k + (1 - k) * Math.sin(g.home.heading) * 9, 33 * 0 + g.player.eye.y - .1 + (f.y - g.player.eye.y + .1) * k, door[1] + (f.z - door[1]) * k + (1 - k) * Math.cos(g.home.heading) * 9, dt, 3)
   }},
   strider: {secs: 10, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'strider')[0]; const x = m.w.x - 9, z = m.w.z + 4; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 5, () => a.body(near(g, of(g, 'strider'))[0], 1 / 60, 4)) }, play(a, g, t, dt) {
     const m = a.star ??= near(g, of(g, 'strider'))[0]; a.head(m, dt, 3, -.1 - .25 * ease(0, 6, t)); a.want.scan = t > 3.6
   }},
-  herd: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = near(g, of(g, 'grazer'))[0]; const x = m.w.x + 11, z = m.w.z + 6; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 1.5, () => a.body(m, 1 / 60, 4)) }, play(a, g, t, dt) {
-    const m = a.star ??= near(g, of(g, 'grazer').filter(m => !m.young))[0], w = m.w, e = g.player.pos, to = Math.atan2(e.x - w.x, e.z - w.z) + .5, r = 9.5; a.body(m, dt, 2.6, .1); a.go(w.x + Math.sin(to) * r, w.z + Math.cos(to) * r, {crouch: t < 3, pace: .8}); a.want.scan = t > 2.5
+  herd: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = near(g, of(g, 'grazer'))[0]; const x = m.w.x + 13, z = m.w.z + 9; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 1.5, () => { a.body(m, 1 / 60, 4); a.want.crouch = true }) }, play(a, g, t, dt) {
+    const m = a.star ??= near(g, of(g, 'grazer').filter(m => !m.young))[0]; a.want.crouch = true; a.body(m, dt, 2.6, .3); a.want.scan = t > 1.6
   }},
   crab: {secs: 7, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90; const m = of(g, 'crab')[0], x = m.w.x - 7, z = m.w.z - 5; a.stand(x, z, Math.atan2(m.w.x - x, m.w.z - z)); run(g, a, 2, () => { a.body(near(g, of(g, 'crab'))[0], 1 / 60, 4); a.want.crouch = true }) }, play(a, g, t, dt) {
-    const m = a.star ??= near(g, of(g, 'crab'))[0], w = m.w, e = g.player.pos, to = Math.atan2(e.x - w.x, e.z - w.z) - .4; a.body(m, dt, 2.4, .15); a.go(w.x + Math.sin(to) * 4.6, w.z + Math.cos(to) * 4.6, {crouch: t < 2.6, pace: .9})
+    const m = a.star ??= near(g, of(g, 'crab'))[0], w = m.w, e = g.player.pos, to = Math.atan2(e.x - w.x, e.z - w.z) - .4; a.body(m, dt, 2.4, .15); a.go(w.x + Math.sin(to) * 4.6, w.z + Math.cos(to) * 4.6, {crouch: t < 2.6, pace: .9}); a.want.scan = t > 2
   }},
   flight: {secs: 24, ready(g, a) { g.begin(); g.time = 90; known(g, 'grazer', 'strider'); g.next = .01; const s = storm(g), x = g.home.x - 15, z = g.home.z + 5; a.stand(x, z, Math.atan2(s.x, s.z)); run(g, a, 29, () => { const s = storm(g); a.face(Math.atan2(s.x, s.z), .04, 1 / 60, 3) }) }, play(a, g, t, dt) {
     const s = storm(g), wall = Math.atan2(s.x, s.z), {home} = g, p = g.player.pos; g.shut && t < 1 && g.toggleDoor()
