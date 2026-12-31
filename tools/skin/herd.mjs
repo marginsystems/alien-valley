@@ -1,7 +1,7 @@
 // What ten animals cost: node tools/skin/herd.mjs kind,kind width height (on a machine with a graphics card)
 // Draws the same picture many times, with the herd and without it in short turns, and waits for the card each time.
 import {open} from '../film/browser.mjs'
-const [kinds = 'grazer,runner,hexer', width = 1920, height = 1080] = process.argv.slice(2), {page, errors, close} = await open('?play&bare=pod,storm&quality=1', {width: +width, height: +height})
+const [kinds = 'grazer,runner,hexer', width = 1920, height = 1080] = process.argv.slice(2), {page, errors, close} = await open('?play&quality=1', {width: +width, height: +height})
 console.log(await page.evaluate(() => { const g = parts.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : '' }))
 for (const f of kinds.split(',')) console.log(f, await page.evaluate(async f => {
   const g = game(), {T, camera, renderer, scene, world} = parts, gl = renderer.getContext(), k = g.valley.species.find(s => s.form === f), px = new Uint8Array(4); g.ready = true; g.begin(); await g.body(k); g.empty()

@@ -3,7 +3,7 @@
 import {mkdirSync} from 'node:fs'
 import {open, snap} from '../film/browser.mjs'
 const [out = 'shots/near', kinds = '', views = 'side,head,chest,hip,foot', valley = 1, width = 1920, height = 1080] = process.argv.slice(2); mkdirSync(out, {recursive: true})
-const {page, errors, close} = await open(`?play&bare=pod,storm&quality=1&valley=${valley}`, {width: +width, height: +height})
+const {page, errors, close} = await open(`?play&quality=1&valley=${valley}`, {width: +width, height: +height})
 const forms = kinds ? kinds.split(',') : await page.evaluate(() => game().valley.species.map(k => k.form))
 await page.evaluate(async forms => { const g = game(); g.ready = true; g.begin(); await Promise.all(forms.map(f => g.body(g.valley.species.find(s => s.form === f)))); g.empty(); document.querySelectorAll('#hud, .hud').forEach(e => e.style.display = 'none') }, forms)
 for (const f of forms) {
@@ -27,7 +27,7 @@ for (const f of forms) {
       }[view]
       const [eye, at, fov] = see(); eye.y = Math.max(eye.y, world.ground.height(eye.x, eye.z) + .12); camera.position.copy(eye); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(at); camera.updateMatrixWorld()
       a.detail(eye, 2 * Math.tan(fov * Math.PI / 360) / renderer.domElement.height, 1); a.shade.visible = a.mesh.visible = true; for (const e of a.eyes) e.visible = true
-      world.update(1 / 60, camera, a.focus, a.size * 1.4 + 2); renderer.render(scene, camera)
+      world.update(1 / 60, camera, a.focus, a.size * 1.4 + 2); parts.tool.update(1 / 60, {}); renderer.render(scene, camera)
     }, view)
     await snap(page, `${out}/${f}-${view}.jpg`, 92); console.log(f, view, Date.now() - t0, 'ms')
   }

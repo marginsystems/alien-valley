@@ -3,6 +3,7 @@ import {Vector3} from 'three'
 import {clamp, lerp, smooth, seeded} from './random.js'
 import {sculpt} from './flesh.js'
 import {createRig} from './rig.js'
+import {mould} from './mould.js'
 
 const v = (x, y, z) => new Vector3(x, y, z), SHADE = [.018, .05, .12, .22], SHARE = [.34, .32, .26, .2]
 
@@ -124,6 +125,8 @@ export function assemble(plan, walker) {
     }
   }
 
+  const last = mould(plan, walker, f); last?.run(pos, normal, tone, part, total)
+
   // ---- both halves, then the hard parts ----
   const out = {position: [], normal: [], tone: [], part: [], grain: [], bone: [], weight: [], index: []}
   const best = [0, 0, 0, 0], w = [0, 0, 0, 0], top4 = (o, map) => { best.fill(0); w.fill(0); for (let q = 0; q < nb; q++) { const a = weight[o + q]; if (a <= w[3]) continue; let k = 3; while (k > 0 && a > w[k - 1]) { w[k] = w[k - 1]; best[k] = best[k - 1]; k-- } w[k] = a; best[k] = q } const s = w[0] + w[1] + w[2] + w[3]; for (let k = 0; k < 4; k++) { out.bone.push(map ? twin[best[k]] : best[k]); out.weight.push(w[k] / s) } }
@@ -168,7 +171,7 @@ export function assemble(plan, walker) {
   // Along the back. Parts here ride on the bones of the spine and the tail.
   const chain = [...rig.ids.tail.slice().reverse(), ...rig.ids.spine, ...rig.ids.neck], links = chain.map(b => segs[b])
   const ride = p => { const w = chain.map((b, i) => { const s = links[i], q = s.a.clone().add(s.b).multiplyScalar(.5); return [b, Math.pow(1 / Math.max(.02 * H, Math.hypot(p.z - q.z, (p.y - q.y) * .5)), 4)] }).sort((a, b) => b[1] - a[1]).slice(0, 4), s = w.reduce((a, q) => a + q[1], 0); return w.map(q => [q[0], q[1] / s]) }
-  const topOf = z => { let y = f.table[clamp(Math.round((z - f.z0) / f.dz), 0, f.N) * 4] + D; for (let i = 0; i < 60; i++) { const d = f.field(0, y, z, f.all, count); if (d < H * .001) break; y -= Math.max(d * .8, H * .001) } return y }
+  const topOf = z => { let y = f.table[clamp(Math.round((z - f.z0) / f.dz), 0, f.N) * 4] + D; for (let i = 0; i < 60; i++) { const d = f.field(0, y, z, f.all, count); if (d < H * .001) break; y -= Math.max(d * .8, H * .001) } return y + (last ? last.lift(y, z) : 0) }
   const from = f.z0 + D * .1, to = f.z1 - f.neckR * .2, long = to - from, rh = x.ridgeHeight
   if (x.ridge === 'spines' || x.ridge === 'plates') {
     const n = Math.round(clamp(long / (D * (x.ridge === 'plates' ? .3 : .17)), 8, 26))
