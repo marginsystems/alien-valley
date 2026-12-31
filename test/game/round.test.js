@@ -1,0 +1,42 @@
+// Whole visits without a picture: real ground, real animals, the real pod's walls, a plain storm.
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import * as T from 'three'
+import {openGround} from '../../src/world/ground.js'
+import {raise} from '../../src/animal/raise.js'
+import {Game} from '../../src/game/game.js'
+import {Bot} from '../../src/game/bot.js'
+import {valley} from '../../src/game/valley.js'
+import {createStorm, createPod, createTool} from '../../src/game/standin.js'
+
+const at = p => new URL('../../public/world/' + p, import.meta.url), ground = openGround({top: readFileSync(at('top.bin')), info: JSON.parse(readFileSync(at('top.json')))})
+const bodies = new Map(), grow = async (seed, wish) => { const k = JSON.stringify([seed, wish]); if (!bodies.has(k)) { const g = raise({seed, wish, plain: true}); bodies.set(k, g) } return {...bodies.get(k)} }
+const light = {sunDirection: {value: new T.Vector3(.6, .4, .5).normalize()}}, plain = () => ({material: new T.MeshBasicMaterial(), eye: new T.MeshBasicMaterial(), update() {}, dispose() {}})
+async function visit(number = 1) {
+  const scene = new T.Scene(), world = {ground, light, sun: {direction: light.sunDirection.value}, step() {}, clear() {}, update() {}}, place = {x: 3, z: 32, heading: 1.15}
+  const g = new Game({scene, camera: new T.PerspectiveCamera(), world, storm: createStorm(), pod: createPod({world, place}), tool: createTool(), valley: valley(number), place, make: {skin: plain, grow}}); await g.prepare(0); g.populate(0); g.ready = true; g.begin(); return g
+}
+const rest = () => new Promise(r => setTimeout(r, 0)), sane = g => { assert.ok(Number.isFinite(g.player.eye.x + g.player.eye.y + g.player.eye.z), 'the eye has a place'); for (const m of g.minds) assert.ok(Number.isFinite(m.w.x + m.w.z + m.w.head.base.y), m.kind.form + ' has a place') }
+
+test('a careful visitor fills the guide', async () => {
+  const g = await visit(), bot = new Bot(g); let t = 0, charged = 0
+  for (; t < 1500 && g.state === 'play'; t++) { for (let i = 0; i < 60; i++) { g.advance(1 / 60, bot.update(1 / 60)); if (g.player.down > 0) charged++ } sane(g); await rest() }
+  console.log(`eight kinds in ${Math.floor(t / 60)} min ${t % 60} s, ${g.storms} storms, knocked down for ${(charged / 60).toFixed(1)} s`)
+  assert.equal(g.stored.size, 8); assert.equal(g.state, 'end'); assert.ok(g.storms >= 2 && g.storms <= 5)
+})
+test('who stays outside wakes up in the pod and has lost what was carried', async () => {
+  const g = await visit(); const still = {x: 0, z: 0, turnX: 0, turnY: 0, hits: []}, k = g.valley.species[0]
+  g.player.pos.set(-8, 0, 20); g.found.set(k, {page: null}); g.known.add(k); g.next = 2
+  for (let i = 0; i < 60 * 95; i++) { g.advance(1 / 60, still); if (i % 60 === 0) await rest() }
+  assert.equal(g.found.size, 0); assert.equal(g.known.size, 0); assert.ok(g.inside > .5, 'back in the pod'); assert.ok(g.shut); assert.ok(g.air > .5)
+})
+test('nobody walks through the pod or falls through the ground', async () => {
+  const g = await visit(3), p = g.player; g.pod.door(false); g.shut = true; g.turning = 0
+  for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; p.pos.set(3 + Math.sin(a) * 9, 0, 32 + Math.cos(a) * 9); p.pos.y = ground.height(p.pos.x, p.pos.z); p.y = p.pos.y; p.yaw = a + Math.PI; for (let i = 0; i < 240; i++) { p.update(1 / 60, {x: 0, z: 1, run: true}); assert.ok(!g.pod.inside(p.pos), 'the door is shut'); assert.ok(p.pos.y > ground.height(p.pos.x, p.pos.z) - .3) } }
+})
+test('frames of any length, also none at all, leave everybody somewhere', async () => {
+  const g = await visit(), bot = new Bot(g), r = [0, 1 / 60, 0, 1 / 240, .05, 1e-7, 1 / 30, 1 / 144, 0]
+  for (let i = 0; i < 1500; i++) { const dt = r[i % r.length]; g.advance(dt, bot.update(dt)) }
+  sane(g); assert.ok(g.time > 5)
+})

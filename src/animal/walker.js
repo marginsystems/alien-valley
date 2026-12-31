@@ -23,7 +23,7 @@ export class Walker {
     this.T = Math.sqrt(leg / G)
     this.x = x; this.z = z; this.yaw = heading
     this.v = 0; this.a = 0; this.w = 0; this.bend = 0
-    this.want = {speed: 0, turn: 0}
+    this.want = {speed: 0, turn: 0, gaze: null, low: 0, call: 0} // gaze: a point it looks at, low 0..1: nose to the ground, call 0..1: mouth open
     this.clock = 0; this.rate = 0; this.duty = .7; this.moving = 0; this.gallop = 0; this.effort = 0
     this.time = 0; this.events = []
     this.random = seeded(plan.seed ^ 0x51ed)
@@ -383,9 +383,11 @@ export class Walker {
     // The neck at rest: up from the shoulders, then over.
     const seg = neck.length / neck.n, run = clamp(this.froude ?? 0, 0, 2.5) / 2.5 * (plan.giant ? 0 : 1)
     let y = 0, z = 0
+    // Nose to the ground: as far down as the neck reaches.
+    const low = head.low ?? 0, down = low ? -Math.asin(clamp((root.y - this.ground.height(root.x + Math.sin(yaw) * neck.length * .7, root.z + Math.cos(yaw) * neck.length * .7) - plan.head.length * .62) / neck.length, -.2, .97)) : 0
     this.neckRest[0].set(0, 0, 0)
     for (let i = 0; i < neck.n; i++) {
-      const t = (i + .5) / neck.n, a = (neck.rise * (1 - .35 * run) + slope * .25) * lerp(.72, 1.2, Math.sin(t * Math.PI * .72)) * (t > .75 ? .8 : 1)
+      const t = (i + .5) / neck.n, up = (neck.rise * (1 - .35 * run) + slope * .25) * lerp(.72, 1.2, Math.sin(t * Math.PI * .72)) * (t > .75 ? .8 : 1), a = low ? lerp(up, down * lerp(.55, 1.15, t), low) : up
       y += Math.sin(a) * seg; z += Math.cos(a) * seg; this.neckRest[i + 1].set(0, y, z)
     }
     const nod = plan.pairs > 1 && plan.stance !== 'arch' ? -(this.girdles[plan.pairs - 1].load - 1) * .035 * plan.height * this.moving : 0
@@ -396,7 +398,7 @@ export class Walker {
       head.vx += (wx * wx * (tx - head.dx) - 1.7 * wx * head.vx) * dt; head.dx += head.vx * dt
       head.vz += (wx * wx * (tz - head.dz) - 1.7 * wx * head.vz) * dt; head.dz += head.vz * dt
       // Level through the bounce of the body: the eyes need a steady picture.
-      head.vy += (wy * wy * (root.y + y + nod - head.y) - 1.7 * wy * (head.vy - (root.y - (head.root ?? root.y)) / dt * .55)) * dt; head.y += head.vy * dt
+      head.vy += (wy * wy * (root.y + y + nod - head.y) - 1.7 * wy * (head.vy - (root.y - (head.root ?? root.y)) / Math.max(dt, 1e-4) * .55)) * dt; head.y += head.vy * dt
     }
     head.root = root.y
     const c = Math.cos(yaw), s = Math.sin(yaw), goal = head.base.set(root.x + head.dx * c + head.dz * s, head.y, root.z - head.dx * s + head.dz * c)
@@ -410,7 +412,7 @@ export class Walker {
       N[0].copy(root); for (let i = 1; i <= n; i++) { d.subVectors(N[i], N[i - 1]).setLength(seg); N[i].copy(N[i - 1]).add(d) }
     }
     head.base.copy(N[n])
-    const wantYaw = yaw + lookYaw, wantPitch = -plan.head.tilt + (head.pitchNow ?? 0) + run * .12 + slope * .35
+    const wantYaw = yaw + lookYaw, wantPitch = lerp(-plan.head.tilt + (head.pitchNow ?? 0) + run * .12 + slope * .35, Math.min(-.75, down * .8), low)
     if (now) { head.yaw = wantYaw; head.pitch = wantPitch; head.vyaw = head.vpitch = 0 } else {
       const wh = 4.5 / T
       head.vyaw += (wh * wh * wrap(wantYaw - head.yaw) - 1.8 * wh * (head.vyaw - this.w)) * dt; head.yaw += head.vyaw * dt
@@ -458,13 +460,20 @@ export class Walker {
     this.breath += dt * lerp(.28, 1.3, this.effort) / k; this.lungs = Math.sin(this.breath * Math.PI * 2) * lerp(.6, 1, this.effort)
     head.until -= dt
     if (head.until < 0) { const still = 1 - this.moving * .75; head.until = r.range(1.2, 4) * Math.sqrt(k); head.look = r.range(-.75, .75) * still; head.lookPitch = r.range(-.25, .2) * still }
-    const into = clamp(this.w * T * 1.1, -.5, .5)
-    head.lookNow = (head.lookNow ?? 0) + (head.look * (1 - .8 * this.moving) + into - (head.lookNow ?? 0)) * (1 - Math.exp(-dt / (.55 * T)))
-    head.pitchNow = (head.pitchNow ?? 0) + (head.lookPitch - (head.pitchNow ?? 0)) * (1 - Math.exp(-dt / (.8 * T)))
-    head.eye = clamp(head.look * (1 - .8 * this.moving) + into - head.lookNow, -.35, .35)
+    const into = clamp(this.w * T * 1.1, -.5, .5), g = this.want.gaze
+    let look = head.look * (1 - .8 * this.moving) + into, pitch = head.lookPitch, eye = look
+    if (g) { // the eyes reach it first, the head follows as far as the neck goes
+      const dx = g.x - head.base.x, dz = g.z - head.base.z, far = Math.hypot(dx, dz), at = wrap(Math.atan2(dx, dz) - this.spine[this.parts].yaw)
+      eye = at; look = Math.abs(at) > 2.5 ? look : clamp(at, -1.25, 1.25); pitch = clamp(Math.atan2(g.y - head.base.y, Math.max(far, .3)) * .8 + plan.head.tilt * .6, -.7, .6)
+    }
+    head.low = (head.low ?? 0) + ((this.want.low ?? 0) - (head.low ?? 0)) * (1 - Math.exp(-dt / (1.1 * T)))
+    head.lookNow = (head.lookNow ?? 0) + (look - (head.lookNow ?? 0)) * (1 - Math.exp(-dt / ((g ? .4 : .55) * T)))
+    head.pitchNow = (head.pitchNow ?? 0) + (pitch - (head.pitchNow ?? 0)) * (1 - Math.exp(-dt / (.8 * T)))
+    head.eye = clamp(eye - head.lookNow, -.35, .35)
     head.nextBlink -= dt; if (head.nextBlink < 0) { head.blink = 1; head.nextBlink = r.range(1.8, 6.5) }
     head.blink = Math.max(0, head.blink - dt / (.2 * Math.sqrt(k)))
-    head.jaw = .02 + this.effort * .13 * (.6 + .4 * Math.sin(this.breath * Math.PI * 2))
+    const chew = head.low > .6 ? .5 + .5 * Math.sin(this.time * 7.5 / Math.sqrt(k)) : 0
+    head.jaw = Math.max(.02 + this.effort * .13 * (.6 + .4 * Math.sin(this.breath * Math.PI * 2)) + .05 * chew * head.low, (this.want.call ?? 0) * .34)
     let vy = 0; for (const g of this.girdles) vy += g.vy / this.girdles.length
     const w = 15 / k, push = (vy - this.lastVy) / Math.max(dt, 1e-4); this.lastVy = vy
     this.vj.y += (-w * w * this.jiggle.y - .5 * w * this.vj.y - push) * dt; this.jiggle.y = clamp(this.jiggle.y + this.vj.y * dt, -.05 * plan.height, .05 * plan.height)

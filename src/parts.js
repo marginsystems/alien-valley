@@ -1,6 +1,10 @@
-// Ground and skin are built apart. Until they are here, the stand-ins take their place.
+// World, skin, storm, pod and scanner are built apart. Until one of them is here, a plain stand-in takes its place.
 import * as plain from './animal/standin.js'
-const world = import.meta.glob('./world/index.js'), skin = import.meta.glob('./skin/index.js')
-const w = Object.values(world)[0], s = Object.values(skin)[0]
-export const createWorld = w ? (await w()).createWorld : plain.createWorld
-export const createSkin = s ? (await s()).createSkin : plain.createSkin
+import * as bare from './game/standin.js'
+const all = import.meta.glob(['./world/index.js', './skin/index.js', './storm/index.js', './pod/index.js', './tool/index.js']), ask = new URLSearchParams(globalThis.location?.search)
+const from = async (folder, name, other) => all[`./${folder}/index.js`] && !ask.get('bare')?.includes(folder) ? (await all[`./${folder}/index.js`]())[name] : other
+export const createWorld = await from('world', 'createWorld', plain.createWorld)
+export const createSkin = await from('skin', 'createSkin', plain.createSkin)
+export const createStorm = await from('storm', 'createStorm', bare.createStorm)
+export const createPod = await from('pod', 'createPod', bare.createPod)
+export const createTool = await from('tool', 'createTool', bare.createTool)
