@@ -1,0 +1,21 @@
+# Credits
+
+Everything here is CC0 or made in code.
+
+## World
+
+From [Poly Haven](https://polyhaven.com) ([CC0](https://polyhaven.com/license)):
+
+| Asset | By | Used for |
+| --- | --- | --- |
+| [Qwantani Late Afternoon (Pure Sky)](https://polyhaven.com/a/qwantani_late_afternoon_puresky) | Greg Zaal, Jarod Guest | sky, sun, all light |
+| [Gravelly Sand](https://polyhaven.com/a/gravelly_sand) | Dario Barresi | open ground |
+| [Sandy Gravel 02](https://polyhaven.com/a/sandy_gravel_02) | Dario Barresi | gathered sand |
+| [Cliff Side](https://polyhaven.com/a/cliff_side) | James Ray Cock, Jenelle van Heerden, Dario Barresi | bare rock |
+| [Namaqualand Boulder 03](https://polyhaven.com/a/namaqualand_boulder_03), [04](https://polyhaven.com/a/namaqualand_boulder_04), [05](https://polyhaven.com/a/namaqualand_boulder_05), [06](https://polyhaven.com/a/namaqualand_boulder_06) | Dario Barresi, Greg Zaal, Jenelle van Heerden | boulders |
+| [Namaqualand Boulders 01](https://polyhaven.com/a/namaqualand_boulders_01), [Rocks 01](https://polyhaven.com/a/namaqualand_rocks_01), [Stones 01](https://polyhaven.com/a/namaqualand_stones_01) | Dario Barresi, Greg Zaal, Jenelle van Heerden | stones |
+
+Changes: rocks cut to three levels of detail and repacked, textures levelled and repacked, the sun taken out of the sky
+photo and drawn as a disc again.
+
+Made in code: the land, its light, the colours of the layers, dust, footprints.

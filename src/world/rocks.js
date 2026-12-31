@@ -1,0 +1,176 @@
+// The scanned rocks. Each frame every rock picks its level of detail by how large its error would be on screen,
+// so a change of level is smaller than a pixel. One draw per shape and level.
+import * as THREE from 'three';
+import { HAZE, NOISE, SKY } from './glsl.js';
+import { bytes, json, layers, pixels } from './load.js';
+
+const VERTEX = /* glsl */`
+uniform highp sampler2D uPlaced;
+attribute float id;
+vec3 spin(vec4 q, vec3 v) { vec3 t = 2. * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+vec4 placed(int k) { int i = int(id); return texelFetch(uPlaced, ivec2((i % 256) * 3 + k, i / 256), 0); }
+`;
+
+export async function loadRocks(at, uniforms, anisotropy) {
+  const [meta, geo, file, colour, relief] = await Promise.all([
+    json(`${at}rocks.json`), bytes(`${at}rocks.bin`), bytes(`${at}placed.bin`), pixels(`${at}rocks_colour.webp`), pixels(`${at}rocks_relief.avif`)]);
+  const view = new DataView(file), count = file.byteLength / 32;
+  const rows = Math.ceil(count / 256), table = new Float32Array(256 * 3 * rows * 4);
+  const X = new Float32Array(count), Y = new Float32Array(count), Z = new Float32Array(count), R = new Float32Array(count), S = new Float32Array(count), K = new Uint8Array(count);
+  for (let i = 0; i < count; i++) {
+    const o = i * 32, t = (Math.floor(i / 256) * 768 + (i % 256) * 3) * 4, f = k => view.getFloat32(o + k * 4, true);
+    X[i] = f(0); Y[i] = f(1); Z[i] = f(2); K[i] = view.getUint8(o + 24); R[i] = view.getFloat32(o + 28, true);
+    const rock = meta.rocks[K[i]];
+    S[i] = f(3);
+    table.set([X[i], Y[i], Z[i], S[i] * rock.scale], t);
+    for (let k = 0; k < 4; k++) table[t + 4 + k] = view.getInt16(o + 16 + k * 2, true) / 32767;
+    table.set([rock.layer, view.getUint8(o + 25) / 255, view.getUint8(o + 26) / 255, view.getUint8(o + 27) / 255], t + 8);
+  }
+  const placed = new THREE.DataTexture(table, 768, rows, THREE.RGBAFormat, THREE.FloatType);
+  placed.needsUpdate = true;
+  const own = {
+    uPlaced: { value: placed },
+    uRockColour: { value: layers(colour, { srgb: true, anisotropy }) },
+    uRockRelief: { value: layers(relief, { anisotropy }) },
+  };
+
+  const material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, dithering: true });
+  material.name = 'valley rocks';
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms, own);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${VERTEX}\nattribute vec2 at; varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint;`)
+      .replace('#include <beginnormal_vertex>', 'vec4 place = placed(0), turn = placed(1); vStone = placed(2); vec3 objectNormal = spin(turn, normal); vFace = objectNormal;')
+      .replace('#include <begin_vertex>', `vec3 local = spin(turn, position * place.w);
+        vec3 transformed = place.xyz + local; vWorld = transformed; vAt = at;
+        vUp = local.y / place.w; vTint = fract(id * .61803);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${NOISE}${SKY}${HAZE}
+        uniform highp sampler2DArray uRockColour, uRockRelief; uniform vec3 uBounce, uSoil;
+        varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint;
+        float landSun; float landOpen;`)
+      .replace('#include <map_fragment>', /* glsl */`
+        vec3 at = vec3(vAt, vStone.x);
+        vec3 stone = texture(uRockColour, at).rgb;
+        vec3 relief = texture(uRockRelief, at).rgb;
+        vec3 n = normalize(vFace);
+        // Tangent frame from the picture's own directions on the surface.
+        vec3 wx = dFdx(vWorld), wy = dFdy(vWorld); vec2 ux = dFdx(vAt), uy = dFdy(vAt);
+        vec3 a = cross(wy, n), b = cross(n, wx);
+        vec3 t = a * ux.x + b * uy.x, u = a * ux.y + b * uy.y;
+        float s = inversesqrt(max(max(dot(t, t), dot(u, u)), 1e-20));
+        vec3 bump = relief * 2. - 1.; bump.z = sqrt(max(0., 1. - dot(bump.xy, bump.xy)));
+        n = normalize(t * s * bump.x - u * s * bump.y + n * bump.z);
+        // Every rock its own shade: paler, darker, more rust or more grey.
+        float light = dot(stone, vec3(.3, .55, .15));
+        stone = mix(stone, vec3(light) * vec3(1.18, .98, .80), .30 + .35 * fract(vTint * 7.3));
+        stone *= mix(.72, 1.22, fract(vTint * 3.7));
+        // Soil lies on what faces up, and climbs a little at the foot.
+        float grit = noise1(vWorld.xz * 23. + vWorld.y * 17.) * .5 + noise1(vWorld.xz * 71.) * .5;
+        float dusty = smoothstep(.55, .98, n.y + (grit - .5) * .5) * .5 + (1. - smoothstep(.05, .34, vUp + (grit - .5) * .16)) * .55;
+        stone = mix(stone, uSoil * (.75 + .5 * grit), clamp(dusty, 0., .8));
+        landSun = mix(vStone.y, vStone.z, smoothstep(.1, .6, vUp));
+        landOpen = vStone.w * mix(.42, 1., smoothstep(.02, .5, vUp)) * mix(.6, 1., n.y * .5 + .5);
+        diffuseColor.rgb = stone;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(relief.b * 1.05, .45, 1.);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= landSun;'))
+      .replace('#include <aomap_fragment>', /* glsl */`
+        reflectedLight.indirectDiffuse *= landOpen;
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - landOpen) * .35;
+        reflectedLight.indirectSpecular *= landOpen;`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = inHaze(outgoingLight, vWorld);\n#include <opaque_fragment>');
+  };
+  const depth = new THREE.MeshDepthMaterial();
+  depth.onBeforeCompile = shader => {
+    shader.uniforms.uPlaced = own.uPlaced;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${VERTEX}`)
+      .replace('#include <begin_vertex>', 'vec4 place = placed(0); vec3 transformed = place.xyz + spin(placed(1), position * place.w);');
+  };
+
+  const group = new THREE.Group();
+  group.name = 'rocks';
+  const total = new Uint32Array(meta.rocks.length);
+  for (let i = 0; i < count; i++) total[K[i]]++;
+  const lists = [], casts = [];
+  meta.rocks.forEach((rock, k) => {
+    rock.lods.forEach((l, level) => {
+      const part = (T, n, o) => new T(geo, o, n);
+      const make = shadow => {
+        const g = new THREE.InstancedBufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(part(Int16Array, l.vertices * 4, l.position), 4, true));
+        if (!shadow) {
+          g.setAttribute('normal', new THREE.BufferAttribute(part(Int8Array, l.vertices * 4, l.normal), 4, true));
+          g.setAttribute('at', new THREE.BufferAttribute(part(Uint16Array, l.vertices * 2, l.uv), 2, true));
+        }
+        g.setIndex(new THREE.BufferAttribute(part(Uint16Array, l.indices, l.index), 1));
+        const id = new THREE.InstancedBufferAttribute(new Float32Array(total[k]), 1).setUsage(THREE.DynamicDrawUsage);
+        g.setAttribute('id', id);
+        g.instanceCount = 0;
+        const mesh = new THREE.Mesh(g, material);
+        mesh.frustumCulled = false;
+        mesh.matrixAutoUpdate = false;
+        group.add(mesh);
+        return { mesh, geometry: g, id, count: 0 };
+      };
+      const list = make(false);
+      list.mesh.receiveShadow = true;
+      list.mesh.renderOrder = -1;                    // rocks hide ground, so they go first
+      lists.push(list);
+      if (level < 2) {
+        const cast = make(true);
+        cast.mesh.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+        cast.mesh.castShadow = true;
+        cast.mesh.customDepthMaterial = depth;
+        cast.mesh.onBeforeShadow = () => { cast.geometry.instanceCount = cast.count; };
+        cast.mesh.onAfterShadow = () => { cast.geometry.instanceCount = 0; };
+        casts.push(cast);
+      }
+    });
+  });
+
+  const frustum = new THREE.Frustum(), matrix = new THREE.Matrix4(), size = new THREE.Vector2(), eye = new THREE.Vector3();
+  const flush = list => {
+    list.id.clearUpdateRanges();
+    if (list.count) { list.id.addUpdateRange(0, list.count); list.id.needsUpdate = true; }
+    list.mesh.visible = list.count > 0;
+  };
+  return {
+    group, count,
+    update(renderer, camera, focus, radius, sun) {
+      renderer.getDrawingBufferSize(size);
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+      const planes = frustum.planes, scale = size.y * .5 * camera.projectionMatrix.elements[5];
+      for (const l of lists) l.count = 0;
+      for (const l of casts) l.count = 0;
+      const reach = radius + 1, far = radius * 2.2 + 14;
+      for (let i = 0; i < count; i++) {
+        const x = X[i], y = Y[i], z = Z[i], r = R[i], k = K[i], lods = meta.rocks[k].lods;
+        const d = Math.max(.05, Math.hypot(x - eye.x, y - eye.y, z - eye.z) - r), px = scale / d;
+        let seen = r * px > .7;
+        for (let p = 0; seen && p < 6; p++) { const q = planes[p]; if (q.normal.x * x + q.normal.y * y + q.normal.z * z + q.constant < -r) seen = false; }
+        if (seen) {
+          const e = S[i] * px;
+          const level = lods[2].error * e < .9 ? 2 : lods[1].error * e < .9 ? 1 : 0;
+          const l = lists[k * 3 + level];
+          l.id.array[l.count++] = i;
+        }
+        // Into the shadow map: what stands close to the animal, or between it and the sun.
+        const ax = x - focus.x, az = z - focus.z, along = ax * sun.x + az * sun.z;
+        if (along > -reach - r && along < far + r && Math.abs(ax * sun.z - az * sun.x) < reach + r) {
+          const l = casts[k * 2 + (lods[1].error * S[i] * px < 1.5 ? 1 : 0)];
+          l.id.array[l.count++] = i;
+        }
+      }
+      for (const l of lists) { l.geometry.instanceCount = l.count; flush(l); }
+      for (const l of casts) flush(l);
+    },
+    dispose() {
+      for (const l of [...lists, ...casts]) { l.geometry.dispose(); l.mesh.material.dispose(); }
+      material.dispose(); depth.dispose();
+      for (const u of Object.values(own)) u.value.dispose();
+    },
+  };
+}

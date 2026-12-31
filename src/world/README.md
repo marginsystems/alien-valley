@@ -1,0 +1,26 @@
+# The valley
+
+`createWorld` builds everything in the `World` part of [CONTRACT.md](../../CONTRACT.md). What a page has to set itself:
+
+```js
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to 5 km away
+```
+
+- Call `world.update(dt, camera, focus, radius)` once per frame before `renderer.render`. `focus` is the middle of the
+  animal, `radius` has to hold the whole animal: the live shadow map is fitted to it.
+- Put animals on `world.ground.height`, or feet sink. In Node: `openGround({top, info})` with `public/world/top.bin`
+  (ArrayBuffer) and `public/world/top.json` (parsed).
+- `heading` turns around Y: 0 looks along +Z, so a step ahead is `x + sin(heading)`, `z + cos(heading)`.
+- Light numbers are measured in the sky photo. `sunColor` is what `DirectionalLight` gives: a matt surface shines back
+  `albedo / PI * sunColor * dot(n, sun)`. `skyColor` and `groundColor` need no PI: `albedo * mix(groundColor, skyColor, up)`.
+  `scene.environment` already holds both, so a `MeshStandardMaterial` needs neither.
+- There is no `scene.fog`. Ground, rocks, sky and dust carry the haze themselves, brighter towards the sun. For an
+  animal it is under 3 percent at 60 m: `exp(-hazeDensity * distance)`, towards `hazeColor`, before tone mapping.
+- `world.step` takes the sole's radius. On a scanned rock it leaves no print and little dust. A print stays 90 seconds.
+
+How it is made: `tools/world/fetch.py` (sources), `rocks.mjs`, `surfaces.mjs`, `sky.py` (packing), `land.py` and `bake.py`
+(land, rocks, light). Look at it: `npx vite`, then `/tools/world/view.html`. Pictures: `tools/world/shoot.mjs`.
