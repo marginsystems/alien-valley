@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CONTACT } from './contact.js';
 import { HAZE, NOISE, SKY } from './glsl.js';
 import { bytes, json, layers, pixels } from './load.js';
+import { UNDER } from './weather.js';
 
 const VERTEX = /* glsl */`
 uniform highp sampler2D uPlaced;
@@ -52,7 +53,7 @@ export async function loadRocks(at, uniforms, look) {
         vec3 transformed = place.xyz + local; vWorld = transformed; vAt = at;
         vUp = local.y / place.w; vTint = ${tint};`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${NOISE}${SKY}${HAZE}${CONTACT}
+      .replace('#include <common>', `#include <common>\n${NOISE}${SKY}${HAZE}${CONTACT}${UNDER}
         uniform highp sampler2DArray uRockColour, uRockRelief; uniform vec3 uBounce, uSoil;
         varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint; varying float vPart;
         float landSun; float landOpen;`)
@@ -87,8 +88,9 @@ export async function loadRocks(at, uniforms, look) {
         diffuseColor.rgb = stone;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(relief.b * 1.05, .45, 1.);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= landSun;'))
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color = sunUnder( vWorld.xz, directLight.color ) * landSun;'))
       .replace('#include <aomap_fragment>', /* glsl */`
+        landOpen *= skyUnder(vWorld.xz);
         reflectedLight.indirectDiffuse *= landOpen;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - landOpen) * .35;
         reflectedLight.indirectSpecular *= landOpen;`)

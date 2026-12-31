@@ -1,0 +1,92 @@
+// The storm on its own. Drag to look, W A S D to walk, Space starts a storm from where you look, M turns the sound on,
+// H stands in the shelter. tools/storm/shots.mjs drives the same page through window.still and window.time.
+import * as THREE from 'three';
+import { createWorld } from '../../src/world/index.js';
+import { createStorm } from '../../src/storm/index.js';
+
+const ask = new URLSearchParams(location.search), quality = +(ask.get('quality') ?? 1);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+document.body.append(renderer.domElement);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, .05, 12000);
+const size = (w, h) => { renderer.setPixelRatio(1); renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+size(innerWidth, innerHeight);
+const world = await createWorld({ renderer, scene, camera, quality }), loaded = performance.now();
+const storm = await createStorm({ renderer, scene, camera, world, quality });
+const made = performance.now() - loaded;
+
+// Something to be hidden by the dust: grey posts of 2 m at 4, 8, 16, 32 and 64 m, and a plain cabin to look out of.
+const grey = new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: .85 }), posts = new THREE.Group();
+for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.05 + i * .05, .05 + i * .05, 2, 20), grey); m.castShadow = m.receiveShadow = true; posts.add(m); }
+const cabin = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: 0x3b3a38, roughness: .7, side: THREE.DoubleSide });
+for (const [w, h, x, y] of [[3.4, .95, 0, -.52 - .95 / 2 + .02], [3.4, .8, 0, .55 + .4], [.7, 2.4, -1.35, 0], [.7, 2.4, 1.35, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .12), dark); m.position.set(x, y, -.9); cabin.add(m); }
+scene.add(posts, cabin);
+const focus = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3();
+
+function look(o, w, h) {
+  size(w, h); camera.fov = o.fov ?? 65; camera.updateProjectionMatrix();
+  const [x, z] = o.at ?? [0, 0], y = world.ground.height(x, z) + (o.up ?? 1.7), a = o.heading ?? 0, p = o.pitch ?? .06;
+  camera.position.set(x, y, z); camera.lookAt(aim.set(x + Math.sin(a) * Math.cos(p), y + Math.sin(p), z + Math.cos(a) * Math.cos(p))); camera.updateMatrixWorld(); eye.copy(camera.position);
+  posts.visible = !!o.posts; cabin.visible = !!o.cabin; cabin.position.copy(camera.position); cabin.quaternion.copy(camera.quaternion);
+  if (o.posts) posts.children.forEach((m, i) => { const r = 4 * 2 ** i, b = a + [-.22, .16, -.08, .25, .02][i], px = x + Math.sin(b) * r, pz = z + Math.cos(b) * r; m.position.set(px, world.ground.height(px, pz) + .95, pz); });
+  focus.set(x + Math.sin(a) * 6, 0, z + Math.cos(a) * 6); focus.y = world.ground.height(focus.x, focus.z);
+}
+const frame = dt => { storm.update(dt, eye); world.update(dt, camera, focus, 5); };
+let last = null;
+// The storm runs up to `t` seconds and one picture is taken. Shots with the same storm, in order of time, go on from the last.
+window.still = (o, w = 1280, h = 720) => {
+  look(o, w, h);
+  const key = JSON.stringify([o.storm, o.at, o.shelter]);
+  if (key !== last || storm.time > o.t || storm.phase === 'calm') { storm.clear(); storm.start(o.storm); last = key; }
+  storm.shelter = o.shelter ?? 0;
+  while (storm.time < o.t - 1e-6 && storm.phase !== 'calm') storm.update(Math.min(1 / 30, o.t - storm.time), eye);
+  if (o.steps) for (const s of o.steps) world.step({ ...s, y: world.ground.height(s.x, s.z) });
+  world.update(o.wait ?? 1 / 30, camera, focus, 5);
+  renderer.render(scene, camera);
+  const f = v => +v.toFixed(3);
+  return { picture: renderer.domElement.toDataURL('image/jpeg', .93), phase: storm.phase, eta: f(storm.eta), at: f(storm.at(eye.x, eye.z)), wind: storm.wind.toArray().map(f), sun: world.light.sunColor.value.toArray().map(f), sky: world.light.skyColor.value.toArray().map(f) };
+};
+// Milliseconds a picture takes on the graphics card at `t` seconds, and what is left of it without the storm.
+window.time = (o, w, h, frames = 120) => {
+  window.still(o, w, h);
+  const gl = renderer.getContext(), dot = new Uint8Array(4), go = n => { for (let i = 0; i < n; i++) { if (storm.phase !== 'calm') storm.update(0, eye); world.update(0, camera, focus, 5); renderer.render(scene, camera); } gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); };
+  const measure = () => { go(20); const t = performance.now(); go(frames); return (performance.now() - t) / frames; };
+  const all = measure(); storm.clear(); const calm = measure();
+  return { all, calm };
+};
+// Three things that must not show: the first picture of a storm, the last one, and any trace of it afterwards. The largest
+// step of any pixel, 0 to 255, and how many are more than two steps off.
+window.seams = (o, w, h) => {
+  const gl = renderer.getContext(), read = () => { world.update(0, camera, focus, 5); renderer.render(scene, camera); const a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+  const apart = (a, b) => { let most = 0, many = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); if (d > most) most = d; if (d > 2) many++; } return [most, many]; };
+  storm.clear(); storm.shelter = 0; look(o, w, h); read(); const calm = read();
+  storm.start(o.storm); storm.update(1 / 60, eye); const first = read();
+  while (storm.time < storm.end - 1 / 30) storm.update(1 / 60, eye);
+  const last = read(); storm.clear(); const after = read();
+  return { first: apart(calm, first), last: apart(after, last), after: apart(calm, after) };
+};
+window.valley = { world, storm, scene, camera, renderer, THREE, frame, look };
+window.ready = `the storm was made in ${(made / 1000).toFixed(2)} s`;
+
+if (!navigator.webdriver) {
+  const keys = new Set(), place = world.ground.starts[0]; let yaw = 0, pitch = .05, from = 1.8, audio = null;
+  camera.position.set(place.x, 0, place.z); posts.visible = cabin.visible = false;
+  addEventListener('keydown', e => {
+    keys.add(e.code);
+    if (e.code === 'Space') { from = yaw + Math.PI; storm.start({ from, warn: +(ask.get('warn') ?? 60), hold: +(ask.get('hold') ?? 40) }); }
+    if (e.code === 'KeyH') storm.shelter = storm.shelter ? 0 : 1;
+    if (e.code === 'KeyM') { if (!audio) { audio = new AudioContext(); storm.sound(audio, audio.destination); } else audio.state === 'running' ? audio.suspend() : audio.resume(); }
+  });
+  addEventListener('keyup', e => keys.delete(e.code)); addEventListener('resize', () => size(innerWidth, innerHeight));
+  addEventListener('pointermove', e => { if (e.buttons) { yaw -= e.movementX * .003; pitch -= e.movementY * .003; } });
+  let before = performance.now();
+  renderer.setAnimationLoop(t => {
+    const dt = Math.min(.05, (t - before) / 1000); before = t;
+    const v = (keys.has('ShiftLeft') ? 12 : 3) * dt, f = (keys.has('KeyW') ? v : 0) - (keys.has('KeyS') ? v : 0), s = (keys.has('KeyD') ? v : 0) - (keys.has('KeyA') ? v : 0);
+    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    camera.position.x += -Math.sin(yaw) * f + Math.cos(yaw) * s; camera.position.z += -Math.cos(yaw) * f - Math.sin(yaw) * s;
+    camera.position.y = world.ground.height(camera.position.x, camera.position.z) + 1.7; camera.updateMatrixWorld(); eye.copy(camera.position);
+    focus.set(eye.x, eye.y - 1.7, eye.z); frame(dt); renderer.render(scene, camera);
+  });
+}

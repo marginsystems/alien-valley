@@ -28,13 +28,14 @@ vec3 hazeLight(vec3 d) {
 // Air between the eye and a point. Denser near the ground.
 export const HAZE = /* glsl */`
 uniform float uHaze;
+uniform vec3 uAir;                                   // 1 in clean air, less when a storm keeps the sun off it
 vec3 inHaze(vec3 colour, vec3 world) {
   vec3 v = world - cameraPosition;
   float far = length(v);
   float a = max(cameraPosition.y, 0.) / 260., b = max(world.y, 0.) / 260.;
   float thin = abs(b - a) < .001 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a);
   float through = exp(-uHaze * far * thin);
-  return mix(hazeLight(v / max(far, 1e-4)), colour, through);
+  return mix(hazeLight(v / max(far, 1e-4)) * uAir, colour, through);
 }
 `;
 
