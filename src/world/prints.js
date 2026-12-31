@@ -70,7 +70,7 @@ vec4 printsAt(vec2 p, vec3 world) {
   }
   sum.z = clamp(sum.z, -.22, .16);
   // Loose sand holds no steep wall: however hard the foot, its sides lean less than forty degrees.
-  sum.xy /= 1. + 1.1 * length(sum.xy);
+  sum.xy /= 1. + 1.19 * length(sum.xy);
   return sum;
 }
 `;

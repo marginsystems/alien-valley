@@ -49,6 +49,7 @@ export class Hud {
   marker(show, x, y, text, angle) { this.pod.set(show); if (!show) return; const s = $('#pod').style; s.left = (x * 100).toFixed(2) + '%'; s.top = (y * 100).toFixed(2) + '%'; if (this.podText.textContent !== text) this.podText.textContent = text; this.podArrow.style.transform = `rotate(${angle.toFixed(3)}rad)`; }
   card(kind, page, facts) { const f = $('#found'); f.replaceChildren(page, Object.assign(document.createElement('div'), {innerHTML: `<h2>${kind.name}</h2><p>${facts}</p><p class="mood">${kind.mood}</p>`})); this.found.a = 0; this.found.v = 0; this.found.last = -1; this.foundFor = 8 }
   // The eight pages of the guide.
+  // On a page with an animal the picture shows what was found; a line of words more would not fit on a small screen.
   book(species, found, stored, words, finds) {
     const box = $('#pages'); if (!this.cell.length) for (const s of species) { const c = document.createElement('article'); c.append(document.createElement('figure'), document.createElement('div')); box.append(c); this.cell.push({el: c, state: ''}) }
     species.forEach((s, i) => {
