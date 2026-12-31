@@ -15,18 +15,18 @@ export function createLoose({bins, mesh, paint, hull}) {
   let rest = 0, now = 0, seed = 6271; const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647, bulb = items[0], low = new T.Vector3()
 
   // Dust: each grain falls from its place in a joint of the ceiling, spreads and is gone before the next one starts.
-  const n = 260, born = new Float32Array(n * 3), luckOf = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const k = i % 5, t = luck() * 2 - 1; born.set(k === 0 ? [t * 1.12, CEILING - .01, -1.0] : k === 1 ? [t * 1.12, CEILING - .01, 1.02] : k === 2 ? [1.13, CEILING - .01, t] : k === 3 ? [-.75 + .02 * t, CEILING - .14, t * .85] : [t * .52, 2.75, 1.21], i * 3); luckOf.set([luck(), luck(), luck(), luck()], i * 4) }
+  const n = 460, born = new Float32Array(n * 3), luckOf = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const k = i % 5, t = luck() * 2 - 1; born.set(k === 0 ? [t * 1.12, CEILING - .01, -1.0] : k === 1 ? [t * 1.12, CEILING - .01, 1.02] : k === 2 ? [1.13, CEILING - .01, t] : k === 3 ? [-.75 + .02 * t, CEILING - .14, t * .85] : [t * .52, 2.75, 1.21], i * 3); luckOf.set([luck(), luck(), luck(), luck()], i * 4) }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(born, 3)); g.setAttribute('luck', new T.BufferAttribute(luckOf, 4))
   const fall = {uNow: {value: 0}, uMuch: {value: 0}, uScale: {value: 700}, uLampIn: U.uLampIn, groundColor: U.groundColor, skyColor: U.skyColor}
   const dust = new T.Points(g, new T.ShaderMaterial({uniforms: fall, transparent: true, depthWrite: false, vertexShader: /* glsl */`
-    attribute vec4 luck; uniform float uNow, uMuch, uScale; varying float vA;
-    void main() {
-      float spot = floor(position.x * 3.) + floor(position.z * 3.) * 7., beat = .5 + .5 * sin(uNow * (.5 + .3 * fract(spot * .37)) + spot * 2.4), life = 1.5 + luck.x * 1.6, t = fract(uNow / life + luck.y), s = t * life, reach = min(4.4 * s * s * .5, .9 * s * (.8 + .5 * luck.z)); // grains reach their speed soon
-      vec3 p = position; p.y -= reach; p.xz += (vec2(luck.z, luck.w) - .5) * (.04 + .22 * t) + .03 * vec2(sin(s * 3. + luck.w * 6.), cos(s * 2.6 + luck.z * 6.)) * t;
-      vA = smoothstep(.0, .06, t) * smoothstep(1., .55, t) * smoothstep(.25, .85, beat * uMuch * 1.3) * (.35 + .65 * luck.w); if (p.y < ${FLOOR.toFixed(2)}) vA = 0.;
-      vec4 e = viewMatrix * modelMatrix * vec4(p, 1.); gl_Position = projectionMatrix * e; gl_PointSize = clamp((.0022 + .0040 * luck.z * luck.z) * uScale / max(-e.z, .1), 1., 7.);
-    }`, fragmentShader: /* glsl */`uniform vec3 uLampIn, groundColor, skyColor; varying float vA;
-    void main() { float r = length(gl_PointCoord - .5) * 2., a = vA * smoothstep(1., .2, r) * .55; if (a < .004) discard; gl_FragColor = vec4(vec3(.42, .29, .18) * (uLampIn * .018 + groundColor * .28 + skyColor * .12), a);
+    attribute vec4 luck; uniform float uNow, uMuch, uScale; varying float vA, vSoft;
+    void main() { vSoft = step(.80, luck.z); // every fifth is a small cloud, the rest are grains
+      float spot = floor(position.x * 3.) + floor(position.z * 3.) * 7., beat = .5 + .5 * sin(uNow * (.5 + .3 * fract(spot * .37)) + spot * 2.4), life = 1.5 + luck.x * 1.6, t = fract(uNow / life + luck.y), s = t * life, reach = mix(min(4.4 * s * s * .5, .9 * s * (.8 + .5 * luck.z)), .26 * s, vSoft); // grains reach their speed soon
+      vec3 p = position; p.y -= reach; p.xz += (vec2(luck.z, luck.w) - .5) * (.04 + .22 * t) * (1. + vSoft) + .03 * vec2(sin(s * 3. + luck.w * 6.), cos(s * 2.6 + luck.z * 6.)) * t;
+      vA = smoothstep(.0, .06, t) * smoothstep(1., .55, t) * smoothstep(.25, .85, beat * uMuch * 1.3) * mix(.45 + .55 * luck.w, .10, vSoft); if (p.y < ${FLOOR.toFixed(2)}) vA = 0.;
+      vec4 e = viewMatrix * modelMatrix * vec4(p, 1.); gl_Position = projectionMatrix * e; gl_PointSize = clamp(mix(.0032 + .0052 * luck.z * luck.z, .05 + .12 * t, vSoft) * uScale / max(-e.z, .25), 1.2, 160.); if (vSoft > .5) vA *= smoothstep(.3, .8, -e.z);
+    }`, fragmentShader: /* glsl */`uniform vec3 uLampIn, groundColor, skyColor; varying float vA, vSoft;
+    void main() { float r = length(gl_PointCoord - .5) * 2., a = vA * mix(smoothstep(1., .3, r) * .8, pow(max(0., 1. - r), 1.5), vSoft); if (a < .004) discard; gl_FragColor = vec4(vec3(.42, .29, .18) * (uLampIn * .018 + groundColor * .28 + skyColor * .12), a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`})); dust.frustumCulled = false; dust.renderOrder = 4; dust.visible = false; hull.add(dust)

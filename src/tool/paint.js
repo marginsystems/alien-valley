@@ -28,18 +28,17 @@ bool tlIs(int m) { return int(vMat + .5) == m; }
 float tlWeave(vec2 q) { vec2 c = floor(q), f = fract(q) - .5; float over = step(.5, fract((c.x + c.y) * .5)); return mix((1. - 3.4 * f.x * f.x) * (.8 + .2 * cos(6.2832 * f.y)), (1. - 3.4 * f.y * f.y) * (.8 + .2 * cos(6.2832 * f.x)), over); }
 vec2 tlFlat(vec3 p) { vec3 n = abs(vPodN); return n.z > n.x && n.z > n.y ? p.xy : n.x > n.y ? p.zy : p.xz; }
 float tlHeight(vec3 p, vec2 u) {
+  float h = 0.;
   #ifdef GLOVE
     vec2 q = tlFlat(p); vec4 g = texture(uGrain, q * 11.); float cloth = .00016 * tlWeave(q * vec2(1150., 1150.)) + g.r * .0011 + g.g * .00022, rubber = .00010 * texture(uGrain, q * 34.).g + .00012 * smoothstep(.3, .6, cos(q.x * 1800.) * cos(q.y * 1800.)), strap = .00022 * tlWeave(q * vec2(620., 900.));
-    return mix(mix(cloth, rubber, tlRubber), strap, tlStrap);
-  #else
-    #ifdef LCD
-      return 0.;
-    #endif
-    if (tlIs(${M.rubber})) return .00006 * texture(uGrain, u * 40.).g + .00005 * texture(uGrain, u * 9.).r;
-    if (tlIs(${M.plastic})) return .000045 * texture(uGrain, u * 60.).g; // the fine grain of moulded plastic
-    if (tlIs(${M.metal})) return -.00004 * texture(uGrain, u * 9.).b;
-    return .000028 * texture(uGrain, u * 46.).g + .00006 * texture(uGrain, u * 12.).r - .00003 * texture(uGrain, u * 6.).b;
+    h = mix(mix(cloth, rubber, tlRubber), strap, tlStrap);
+  #elif !defined(LCD)
+    if (tlIs(${M.rubber})) h = .00006 * texture(uGrain, u * 40.).g + .00005 * texture(uGrain, u * 9.).r;
+    else if (tlIs(${M.plastic})) h = .000045 * texture(uGrain, u * 60.).g; // the fine grain of moulded plastic
+    else if (tlIs(${M.metal})) h = -.00004 * texture(uGrain, u * 9.).b;
+    else h = .000028 * texture(uGrain, u * 46.).g + .00006 * texture(uGrain, u * 12.).r - .00003 * texture(uGrain, u * 6.).b;
   #endif
+  return h;
 }
 `
 const surface = /* glsl */`

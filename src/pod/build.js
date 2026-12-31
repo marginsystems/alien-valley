@@ -30,19 +30,18 @@ function gather(list) {
   }
   return out
 }
-// The baked light lies in one picture twice as high as wide: three shares above, the fourth below.
 // Four grey pictures in one file, one for each way light comes in: as colours of one picture they would spoil each other.
-async function readLight(url, mark) {
+async function readLight(url, mark, quality) {
   try {
-    const about = await (await fetch(`${url}light.json`)).json(), size = about.size, bitmap = await createImageBitmap(await (await fetch(`${url}light.webp`)).blob(), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
-    const canvas = document.createElement('canvas'); canvas.width = canvas.height = size * 2; const pen = canvas.getContext('2d', {willReadFrequently: true}); pen.drawImage(bitmap, 0, 0); bitmap.close()
-    const a = new Uint32Array(size * size); for (let c = 0; c < 4; c++) { const part = new Uint32Array(pen.getImageData(c % 2 * size, (c >> 1) * size, size, size).data.buffer); for (let i = 0; i < a.length; i++) a[i] |= (part[i] & 255) << c * 8 } canvas.width = canvas.height = 1
-    const t = new T.DataTexture(new Uint8Array(a.buffer), size, size); t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; t.fits = about.mark === mark; if (!t.fits) console.warn('The baked light of the pod is older than its shape: run tools/pod/bake.sh'); return t
+    const about = await (await fetch(`${url}light.json`)).json(), whole = about.size, size = quality ? whole : whole / 2, bitmap = await createImageBitmap(await (await fetch(`${url}light.webp`)).blob(), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = size; const pen = canvas.getContext('2d', {willReadFrequently: true}), all = new Uint8Array(size * size * 4)
+    for (let c = 0; c < 4; c++) { pen.drawImage(bitmap, c % 2 * whole, (c >> 1) * whole, whole, whole, 0, 0, size, size); const part = pen.getImageData(0, 0, size, size).data; for (let i = 0; i < all.length; i += 4) all[i + c] = part[i] } bitmap.close(); canvas.width = canvas.height = 1
+    const t = new T.DataTexture(all, size, size); t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; t.fits = about.mark === mark; if (!t.fits) console.warn('The baked light of the pod is older than its shape: run tools/pod/bake.sh'); return t
   } catch (e) { console.warn('No baked light for the pod', e.message); const t = new T.DataTexture(new Uint8Array([215, 140, 40, 60]), 1, 1); t.needsUpdate = true; return t }
 }
 
-export async function buildPod({renderer, scene, world, spot, board, assets = `${import.meta.env?.BASE_URL ?? '/'}pod/`}) {
-  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()), model = buildModel(SHEET), {bins} = model, bake = await readLight(assets, model.mark), own = createOwnShadow({renderer, world}), marks = drawMarks(anisotropy), paint = createPaint({world, anisotropy, bake, own, marks}), U = paint.uniforms
+export async function buildPod({renderer, scene, world, spot, board, quality = 1, assets = `${import.meta.env?.BASE_URL ?? '/'}pod/`}) {
+  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()), model = buildModel(SHEET), {bins} = model, bake = await readLight(assets, model.mark, quality), own = createOwnShadow({renderer, world, size: quality ? 2048 : 1024}), marks = drawMarks(anisotropy), paint = createPaint({world, anisotropy, bake, own, marks}), U = paint.uniforms
   const group = new T.Group(), hull = new T.Group(), feet = new T.Group(); group.add(hull, feet)
   const shell = mesh(bins.hull, paint.material), cabin = mesh(bins.cabin, paint.material); cabin.castShadow = false; cabin.userData.own = true; hull.add(shell, cabin) // the shell throws the cabin's shadow on the valley
   const hinge = new T.Group(); hinge.position.set(0, DOOR.hinge.y, DOOR.hinge.z); const leaf = mesh(bins.door, paint.material); hinge.add(leaf); hull.add(hinge)
@@ -72,7 +71,7 @@ export async function buildPod({renderer, scene, world, spot, board, assets = `$
     pose(angle) { hinge.rotation.x = -angle; strut(angle, s); for (const r of rods) { r.rod.position.y = s.y; r.rod.position.z = s.z; r.sleeve.rotation.x = r.rod.rotation.x = s.lean } this.angle = angle },
     // Lamps follow the daylight; in a storm the supply dips now and then, and the lamp over the door leads home.
     update(dt, {open, storm, within, now, far = 0, eye}) {
-      for (const [i, b] of bolts.entries()) b.visible = i === 1 ? far < 9 : far < 22; cabin.visible = far < 60
+      for (const [i, b] of bolts.entries()) b.visible = far < (i === 1 ? 9 : 22) * (quality ? 1 : .55); cabin.visible = far < 60
       group.updateWorldMatrix(true, false); U.uPod.value.copy(group.matrixWorld).invert(); U.uDoor.value = open; U.uDust.value = ease(U.uDust.value, storm, dt, .4)
       const day = world.light.sunColor?.value, bright = day ? clamp((day.r + day.g + day.b) / 20, 0, 1) : 1
       if (dt && hold <= 0 && luck() < dt * storm * .8) { hold = .08 + .16 * luck(); sink = .38 + .4 * luck() } hold -= dt; dip = ease(dip, hold > 0 ? sink : 1, dt, hold > 0 ? 17 : 5); const tremble = 1 - storm * .05 * (Math.sin(now * 61) * Math.sin(now * 23.7))

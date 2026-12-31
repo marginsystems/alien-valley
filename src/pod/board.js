@@ -10,7 +10,7 @@ export function createBoard({anisotropy = 4} = {}) {
   const sheets = [0, 1].map(() => {
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H
     const t = new T.CanvasTexture(canvas); t.colorSpace = T.SRGBColorSpace; t.anisotropy = anisotropy
-    return {canvas, pen: canvas.getContext('2d'), texture: t}
+    return {canvas, pen: canvas.getContext('2d', {willReadFrequently: true}), texture: t}
   })
   const uniforms = {uSheetA: {value: sheets[0].texture}, uSheetB: {value: sheets[1].texture}, uTurn: {value: 0}}
   let front = 0, was = '', next = null, turn = 0, waited = 9

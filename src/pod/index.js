@@ -18,7 +18,7 @@ export const pods = new Set() // the scanner asks these how dark it is
 
 export async function createPod({renderer, scene, world, place = {x: 0, z: 0, heading: 0}, quality = 1}) {
   const spot = stand(world.ground, place), door = createDoor(false), walk = createWalk({spot, angle: () => door.angle})
-  const board = createBoard({anisotropy: Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 1)}), model = await buildPod({renderer, scene, world, spot, board}), {group} = model
+  const board = createBoard({anisotropy: Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 1)}), model = await buildPod({renderer, scene, world, spot, board, quality}), {group} = model
   group.name = 'pod'; group.position.set(spot.x, spot.y, spot.z); group.rotation.y = spot.heading; scene.add(group)
   const q = {x: 0, y: 0, z: 0}, s = Math.sin(spot.heading), c = Math.cos(spot.heading), at = spot.out({x: 0, y: FLOOR, z: ROOM.back + .31})
   let sound = null, now = 0, chance = 7919, groan = 2, far = 99, within = 0

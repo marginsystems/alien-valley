@@ -4,7 +4,7 @@ const W = 384, H = 256, INK = '#1c211b', PALE = '#7f8a77', BACK = '#a9b39c', FON
 
 export function createScreen({anisotropy = 4} = {}) {
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H
-  const g = canvas.getContext('2d'), texture = new T.CanvasTexture(canvas); texture.colorSpace = T.SRGBColorSpace; texture.anisotropy = anisotropy
+  const g = canvas.getContext('2d', {willReadFrequently: true}), texture = new T.CanvasTexture(canvas); texture.colorSpace = T.SRGBColorSpace; texture.anisotropy = anisotropy
   let want = {mode: 'idle'}, shown = {share: 0, far: 0}, was = '', wait = 0, now = 0
   const text = (s, x, y, size, {weight = 600, color = INK, align = 'left', most = 0} = {}) => { do { g.font = `${weight} ${size}px ${FONT}` } while (most && g.measureText(s).width > most && --size > 11); g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y) }
   const metres = v => v === undefined || !isFinite(v) ? '--' : v < 10 ? v.toFixed(1) : v.toFixed(0)
@@ -37,8 +37,8 @@ else if (warn) { const eta = isFinite(d.storm) && d.storm > 0; text(!d.note || d
       now += dt; wait -= dt; const k = 1 - Math.exp(-dt * 12), far = isFinite(want.far) ? want.far : shown.far
       shown.share += ((want.mode === 'done' ? 1 : want.share ?? 0) - shown.share) * k; shown.far += (far - shown.far) * k
       if (wait > 0) return
-      const moving = want.mode === 'scan' || want.mode === 'search', key = `${want.mode}|${want.name}|${want.note}|${want.legs}|${want.height}|${isFinite(want.storm) ? Math.floor(want.storm) : ''}|${Math.round(shown.share * 200)}|${metres(shown.far)}|${moving ? Math.floor(now * 15) : want.mode === 'warn' ? Math.floor(now * 2) : ''}`
-      if (key !== was) { was = key; wait = .062; draw() }
+      const moving = (want.mode === 'scan' || want.mode === 'search') && !(shown.share > .45 && want.legs), key = `${want.mode}|${want.name}|${want.note}|${want.legs}|${want.height}|${isFinite(want.storm) ? Math.floor(want.storm) : ''}|${Math.round(shown.share * 200)}|${metres(shown.far)}|${moving ? Math.floor(now * 11) : want.mode === 'warn' ? Math.floor(now * 2) : ''}`
+      if (key !== was) { was = key; wait = .09; draw() }
     },
     dispose() { texture.dispose() }
   }

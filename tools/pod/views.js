@@ -31,6 +31,11 @@ export const VIEWS = {
   gale_turn: {from: [0, 2.5, -.62], to: [.12, 2.2, 3], fov: 64, open: 0, real: 19},
   gale_near: {from: [2.5, 1.7, 8], to: [0, 2.2, 0], soil: true, fov: 64, open: 1, real: 16},
   gale_far: {from: [6, 1.7, 19], to: [0, 2.6, 0], soil: true, fov: 64, open: 1, real: 18},
+  skin: {from: [2.75, 2.1, 1.9], to: [1.2, 2.0, .9], fov: 64, open: 0},
+  sill_near: {from: [.35, 2.45, 2.9], to: [-.1, 1.0, 1.2], fov: 64, open: 1},
+  half: {from: [2.6, 1.7, 5.2], to: [0, 1.9, 1.0], soil: true, fov: 64, open: .45},
+  store: {from: [-.25, 2.5, .25], to: [-1.2, 1.75, -.35], fov: 64, open: 0},
+  up: {from: [0, 2.5, -.3], to: [.3, 3.0, .6], fov: 64, open: 0},
   sixty: {from: [28, 1.7, 53], to: [0, 1.4, 0], soil: true, fov: 64, open: 1},
   low_in: {from: [0, 2.5, -.3], to: [0, 2.0, -3], fov: 65, open: 0, hand: {raise: 0}, show: {mode: 'warn', far: 3}}
 }
