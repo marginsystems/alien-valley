@@ -277,7 +277,7 @@ export class Walker {
     // Legs swing wide at speed, so the trunk rides a little lower.
     const half = this.travel / 2 * this.moving, w0 = 1.9 / T
     for (const g of this.girdles) {
-      const pad = plan.stance === 'column' ? g.sole : 0, l = this.legs[this.girdles.indexOf(g) * 2], out = g.footOut - g.hipOut, long = l.reach * (plan.stance === 'column' ? .985 : .955)
+      const pad = plan.stance === 'column' ? g.sole : 0, l = this.legs[this.girdles.indexOf(g) * 2], out = g.footOut - g.hipOut, long = l.reach * (pad ? lerp(.985, .95, smooth(.08, .35, this.froude ?? 0)) : .955)
       const ride = Math.min(g.ride, Math.sqrt(Math.max(.2 * H * H, long * long - half * half - out * out)) + g.hipDrop + pad) - (this.moving * (pad ? .004 : .015) * H)
       const push = lerp(1, g.sum / (2 * this.duty), this.moving)
       g.load = push
@@ -510,13 +510,15 @@ export class Walker {
       toe = .5
     }
     const ankle = l.ankle.copy(ball).addScaledVector(M, c), long = a + b
-    const need = ankle.distanceTo(hip), soft = long * (stance === 'column' ? .97 : .86), most = long * .985
+    const need = ankle.distanceTo(hip), soft = long * (stance === 'column' ? .95 : .86), most = long * .985; let kink = 0
     if (need > soft) { // straighten the foot bone towards the hip, early and little by little
       const goal = soft + (most - soft) * (1 - Math.exp(-(need - soft) / (most - soft)))
       K.copy(D).normalize(); let k = 0
       for (let s = .5; s > .002; s /= 2) { P.w = 0; const q = this.f7 ??= V(); q.copy(M).lerp(K, k + s).normalize(); if (ankle.copy(ball).addScaledVector(q, c).distanceTo(hip) > goal) k += s }
-      const q = this.f7.copy(M).lerp(K, Math.min(1, k + .002)).normalize(); ankle.copy(ball).addScaledVector(q, c)
-    }
+      kink = Math.min(1, k + .002)
+    } else K.copy(D).normalize()
+    kink = this.follow(l, 'kink', kink, dt)
+    if (kink > .001) ankle.copy(ball).addScaledVector((this.f7 ??= V()).copy(M).lerp(K, Math.min(1, kink)).normalize(), c)
     D.subVectors(ankle, hip); let d = D.length(); D.divideScalar(d)
     // Close to straight the knee would snap. It approaches instead, and the hip gives the rest.
     const from = long * .95, eff = d > from ? from + (long * .998 - from) * (1 - Math.exp(-(d - from) / (long * .998 - from))) : Math.max(d, Math.abs(a - b) * 1.02, long * .28)
