@@ -21,8 +21,9 @@ export class Chase {
     for (const k of ['x', 'y', 'z']) [this.at[k], this.v[k]] = spring(this.at[k], this.v[k], focus[k] + (this.lead?.[k] ?? 0), k === 'y' ? 3.2 : 6.5);
     [this.yaw, this.vy] = spring(this.yaw, this.vy, turn, 5); [this.pitch, this.vp] = spring(this.pitch, this.vp, this.want.pitch, 7); [this.far, this.vf] = spring(this.far, this.vf, goal, 3.2)
     const p = c.position.set(this.at.x + Math.sin(this.yaw) * Math.cos(this.pitch) * this.far, this.at.y + Math.sin(this.pitch) * this.far, this.at.z + Math.cos(this.yaw) * Math.cos(this.pitch) * this.far)
-    // The camera rises over mounds and boulders that would hide the animal.
-    let need = 0; for (let i = 0; i < 14; i++) { const q = i / 16, x = p.x + (this.at.x - p.x) * q, z = p.z + (this.at.z - p.z) * q; need = Math.max(need, (this.ground.height(x, z) + Math.max(.1, size * .06) - p.y - (this.at.y - size * .25 - p.y) * q) / (1 - q)) }
+    // The camera rises over mounds and boulders that would hide the animal, down to its feet.
+    const foot = Math.min(this.at.y - size * .25, this.ground.height(this.at.x, this.at.z) + size * .09)
+    let need = 0; for (let i = 0; i < 12; i++) { const q = i / 16, x = p.x + (this.at.x - p.x) * q, z = p.z + (this.at.z - p.z) * q; need = Math.max(need, (this.ground.height(x, z) + size * .03 - p.y - (foot - p.y) * q) / (1 - q)) }
     this.over = (this.over ?? need) + (need - (this.over ?? need)) * (1 - Math.exp(-dt * (need > (this.over ?? 0) ? 6 : 1.5))); p.y += Math.min(this.over, this.far * .4)
     const floor = this.ground.height(p.x, p.z) + Math.max(.1, size * .05); if (p.y < floor) p.y = floor
     c.lookAt(this.at); c.near = Math.max(.02, this.far * .03); c.far = 4000; c.updateProjectionMatrix()

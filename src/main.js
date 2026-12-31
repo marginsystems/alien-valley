@@ -27,7 +27,8 @@ addEventListener('resize', size); size()
 
 const make = (grown, place) => { const a = new Creature(grown, {ground, scene, place, skin: parts.createSkin({plan: grown.plan, light: world.light, renderer, laid: grown.laid})}); a.pilot = new Pilot(a.walker, ground, grown.plan.seed); return a }
 const add = (grown, place) => { const a = make(grown, place); animals.push(a); return a }
-const start = ground.starts?.[0] ?? {x: 0, z: 0, heading: 0}
+// The first one stands with the low sun on its flank and the striped cliffs behind.
+const start = {x: -32, z: 20, heading: 1.1}
 
 // The new one is met a little further on, outside the picture. The camera travels to it, nothing pops.
 const eyeTo = new T.Vector3(), looks = new T.Vector3()

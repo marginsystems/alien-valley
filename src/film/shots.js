@@ -22,7 +22,7 @@ export const list = {
   turn: {secs: 4.5, cast: [one(D, 35, null, 'trot', {act: [[-9, 'trot', undefined], [.4, 'trot', .75], [3.6, 'trot', 0]]})], camera: {side: [1.35, 1.0], far: [3.4, 3.2], up: .18, fov: 28}},
   giant: {secs: 8, cast: [one(wide, 1, 'giant', 'walk'), {seed: 24, form: 'grazer', x: -10.5, z: -25.5, heading: 1.1, pace: 1.7}], camera: {side: [.85, 1.25], far: [1.8, 2.2], up: [-.12, 0], fov: 34}},
   under: {secs: 4.5, cast: [one(wide, 1, 'giant', 'walk')], camera: {on: 'feet', side: 1.05, far: .9, up: .06, fov: 34}},
-  herd: {secs: 9, cast: [herd(24, 'grazer', 0, 0), herd(3, 'crawler', 1.2, -3.2), herd(12, 'strider', 4.6, 1.2), herd(2, 'hexer', -4.6, 2.2), herd(8, 'strand', .6, 5.2), herd(28, null, 7.4, 5.6), herd(5, 'runner', -3, 8), herd(25, null, -7.6, -.6), herd(37, null, 4, 9.5), herd(22, null, -8.2, 6.4), herd(40, null, 11, 9), herd(1, 'giant', -3, 25, 1.7), herd(22, 'giant', 14, 46, 1.6)], camera: {side: [.95, 1.3], far: [3.7, 4.6], up: [.04, .14], fov: 34, even: true}}
+  herd: {secs: 9, cast: [herd(24, 'grazer', 0, 0), herd(3, 'crawler', 1.2, -3.2), herd(12, 'strider', 4.6, 1.2), herd(2, 'hexer', -4.6, 2.2), herd(8, 'strand', .6, 5.2), herd(28, null, 7.4, 5.6), herd(5, 'runner', -3, 8), herd(25, null, -7.6, -.6), herd(37, null, 4, 9.5), herd(22, null, -8.2, 6.4), herd(40, null, 11, 9), herd(1, 'giant', -3, 25, 1.7), herd(22, 'giant', 14, 46, 1.6)], camera: {side: [.95, 1.3], far: [4.2, 4.8], up: [.05, .14], fov: 34, even: true}}
 }
 // One key press, one animal: the same lane and lens, cut on every press.
 export const presses = [10, 12, 14, 25, 28, 22, 46, 29, 24, 37, 38, 48, 44, 51, 35, 40]
