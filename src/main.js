@@ -91,7 +91,7 @@ keep(game); count()
 const lines = touch ? 'Left thumb walks, right thumb looks.' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> run <kbd>C</kbd> crouch <kbd>E</kbd> door <kbd>Tab</kbd> guide, left button scans'
 $('#keysline').innerHTML = lines; let paused = false
 const play = () => { paused = game.resting = false; hud.pause.set(false); input.on = true; if (!touch) input.lock() }
-const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = game.resting = true; input.on = false; input.drop(); hud.pause.set(true) }
+const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = game.resting = true; input.on = false; input.drop(); input.free(); hud.pause.set(true) }
 $('#go').onclick = () => { if (game.state === 'title') { game.begin(); play(); listen(loud, true) } }
 $('#on').onclick = play; $('#sound').onclick = $('#sound2').onclick = () => listen()
 $('#stay').onclick = () => { game.state = 'play'; play() }
