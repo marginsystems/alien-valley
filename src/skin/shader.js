@@ -128,8 +128,8 @@ export const skinSurface = /* glsl */`
   vec3 P = vRest.xyz, N = normalize(vRestN.xyz), G = vGrain.xyz - N * dot(N, vGrain.xyz); G = dot(G, G) > 1e-5 ? normalize(G) : normalize(cross(N, vec3(.31, .9, .23))); vec3 B = cross(N, G);
   vec3 dx = dFdx(P), dy = dFdy(P); float pixel = .5 * (length(dx) + length(dy)), grain = skinLook.x, tall = skinBody.x;
   vec3 w = pow(abs(N), vec3(5.)); w = max(w / (w.x + w.y + w.z) - .08, 0.); w /= w.x + w.y + w.z;
-  vec4 wide = texture(skinNoise, P / (tall * 1.1) + skinBody.z), near = texture(skinNoise, P / (grain * 34.) + .37);
-  vec4 soft = wide * 2. - 1., grit = near * 2. - 1.;
+  vec4 wide = texture(skinNoise, P / (tall * 1.1) + skinBody.z), near = texture(skinNoise, P / (grain * 34.) + .37), palm = texture(skinNoise, P / (.62 * sqrt(tall)) + skinBody.w * 1.7);
+  vec4 soft = wide * 2. - 1., grit = near * 2. - 1., hand = palm * 2. - 1.; // the size of the animal, of a few folds, and of a hand
   float back = vTone.y, crease = vTone.z, leg = vTone.w, along = vRest.w, tip = max(0., vGrain.w), face = max(0., -vGrain.w), limb = tip, big = smoothstep(1.4, 5., tall);
   float horn = smoothstep(.36, .62, vPart.x + .16 * grit.a), wet = smoothstep(.15, .75, vPart.y), flesh = 1. - horn;
   vec3 slope = vec3(0.); float lost = 0., cave = 0., high = .5, l1, tint = 1., crust = 0., lines = 0.;
@@ -142,14 +142,14 @@ export const skinSurface = /* glsl */`
   #else
     float loose = max(crease, vRestN.w);
   #endif
-  float folding = clamp(smoothstep(mix(.12, .08, big), mix(.75, .5, big), loose + .15 * soft.g + .12 * big * grit.r) + skinFolds * smoothstep(-.1, .6, soft.b * .5 + soft.r), 0., 1.) * flesh * (1. - .85 * smoothstep(.15, .6, face));
+  float folding = clamp(smoothstep(mix(.12, .08, big), mix(.75, .5, big), loose + .15 * soft.g + .12 * big * grit.r) + skinFolds * smoothstep(-.1, .6, soft.b * .5 + soft.r), 0., 1.) * flesh * (1. - .7 * smoothstep(.15, .6, face)) * (1. - .8 * vPart.z);
   if (folding > 0.) {
     float l = grain * FOLD_LONG, narrow = mix(.13, .18, big), k = 1. - smoothstep(.3, .75, pixel / (l * narrow)); vec3 a = skFold(along / l + mix(.5, .3, big) * grit.g + .35 * soft.r + .12 * big * grit.b, l, grain * FOLD_DEEP * folding * mix(1., .7, big), narrow, P / (l * mix(24., 12., big)), mix(.1, .16, big) + .3 * folding);
     slope -= G * a.x * mix(.35, 1., k); lost += folding * .05 * (1. - k); cave = max(cave, folding * a.y * mix(.4, 1., k)); lines = folding * a.y * k;
   }
 
   #ifdef SKIN_HIDE
-    float quiet = (1. - .82 * smoothstep(.12, .62, face)) * mix(.4, 1., smoothstep(.12, .45, back)), gate = (quiet * (.3 + .55 * smoothstep(-.5, .7, grit.r + .7 * soft.g)) + .75 * crease * (1. - .6 * smoothstep(.12, .62, face))) * skinStyle.x;
+    float quiet = (1. - .6 * smoothstep(.12, .62, face)) * mix(.45, 1., smoothstep(.12, .45, back)) * (1. - .75 * vPart.z), gate = (quiet * (.3 + .55 * smoothstep(-.5, .7, grit.r + .7 * soft.g)) + .75 * crease * (1. - .6 * smoothstep(.12, .62, face))) * skinStyle.x * (1. - .8 * vPart.z);
     vec4 a = skRelief(P + grit.rga * grain * .5, dx, dy, w, skinMapSize.x * grain * skinStyle.z, grain * .3 * gate, l1); slope += a.xyz * flesh; lost += l1; high = a.w;
     if (pixel < grain * .06) { float k = 1. - smoothstep(.02, .06, pixel / grain); vec4 b = skRelief(P + 3.1, dx, dy, w, skinMapSize.x * grain * skinStyle.z / 6.3, grain * .03 * k, l1); slope += b.xyz * flesh; high += (b.w - .7) * .25 * k; }
     // From further away the fine net is smaller than a pixel. Its place is taken by the same net, four times as large.
@@ -162,15 +162,15 @@ export const skinSurface = /* glsl */`
       if (k > 0.) { vec3 f = skFold(along / l + .34 * grit.r + .14 * grit.a + .9 * soft.b, l, grain * (.14 + .14 * smoothstep(.1, .6, loose)) * mix(.5, 1., smoothstep(.15, .5, back)), .2, P / (grain * 11.) + .23, .04 + .28 * field); slope -= G * f.x * k; cave = max(cave, .6 * f.y * k); lines = max(lines, f.y * k * .8); }
     }
     float deepest = (1. - smoothstep(.22, .62, high)) * min(1., .25 + .75 * gate), calm = smoothstep(.02, .2, pixel / grain); cave = max(cave, deepest * .45); tint = mix(1. - .22 * deepest, 1. - .06 * deepest, calm) * mix(1., .93 + .1 * smoothstep(.6, .95, high), 1. - calm); crust = deepest;
-    skRough = mix(.62, .84, deepest) + .06 * grit.a; skSoft = .5;
+    skRough = mix(.74, .92, deepest) + .07 * grit.a - .12 * smoothstep(.1, .7, hand.g + .3 * hand.a); skSoft = .3;
   #endif
 
   #ifdef SKIN_SMOOTH
-    float gate = mix(.18, 1., smoothstep(.25, .75, back + .12 * soft.g)) * (.75 + .5 * grit.r) * (1. - .7 * wet);
+    float gate = mix(.18, 1., smoothstep(.25, .75, back + .12 * soft.g)) * (.75 + .5 * grit.r) * (1. - .7 * wet) * (1. - .85 * vPart.z);
     vec4 a = skRelief(P + grit.rga * grain * .4, dx, dy, w, skinMapSize.x * grain, grain * .62 * gate, l1); slope += a.xyz * flesh; lost += l1; high = a.w;
     if (pixel < grain * .12) { float k = 1. - smoothstep(.05, .12, pixel / grain); vec4 b = skRelief(P + 3.1, dx, dy, w, skinMapSize.x * grain / 4.3, grain * .05 * k, l1); slope += b.xyz * flesh; high += (b.w - .4) * .12 * k; }
     float wart = smoothstep(.34, .6, high) * gate; cave = max(cave, .7 * (1. - smoothstep(.1, .3, high))); tint = mix(.8, 1.05, smoothstep(.15, .4, high)) * (1. + .22 * wart * grit.g);
-    skRough = mix(.5, .4, wart); skSoft = 1.; skCoat = flesh * (.55 + .35 * grit.g);
+    skRough = mix(.66, .5, wart) + .08 * hand.g; skSoft = .55; skCoat = flesh * .34 * smoothstep(-.1, .8, hand.g + .5 * grit.g) * smoothstep(.2, .6, back); // moist only here and there
   #endif
 
   #ifdef SKIN_SCALES
@@ -186,7 +186,7 @@ export const skinSurface = /* glsl */`
       high = mix(.5, .5 + s.top, show); lost += (1. - show) * .05;
     } else lost += .05 * flesh;
     if (pixel < grain * .12) { float k = 1. - smoothstep(.05, .12, pixel / grain); vec4 b = skRelief(P + 3.1, dx, dy, w, skinMapSize.x * grain * .22, grain * .018 * k * (1. + 2. * bare), l1); slope += b.xyz * flesh; tint *= 1. + (b.w - .5) * .22 * k; }
-    crust = cave; skRough = mix(.46, .6, luck.w) + .3 * cave; skSoft = .35;
+    crust = cave; skRough = mix(.5, .7, luck.w) + .28 * cave + .1 * hand.g; skSoft = .2;
   #endif
 
   // Pigment. A pattern belongs to the back and the flanks and dies out on the belly.
@@ -206,17 +206,23 @@ export const skinSurface = /* glsl */`
   skin *= exp2(.34 * soft.g + .3 * blotch + .14 * c.a + .1 * grit.r - .35 * freckle * (.4 + .6 * back) * flesh);
   skin *= mix(vec3(1.), vec3(1.1, 1., .86), soft.a * .7 + .35 * grit.g + .3 * blotch); skin = mix(skin, vec3(grey) * vec3(1.06, 1., .94), .22 * smoothstep(-.1, .7, soft.r - .4 * c.g));
   float worn = skinStyle.w * smoothstep(.1, .8, soft.r + .5 * grit.r + .3 * (1. - leg)) * (1. - cave); skin = mix(skin, sqrt(skin) * .62, .3 * worn);
+  // Pale kinds would be white paper in this sun. Dirt stays in the hollows, and what is rubbed a lot turns pale and grey.
+  skin *= 1. - .3 * smoothstep(.22, .7, dot(skin, vec3(.3, .6, .1))); skin *= mix(vec3(.66, .6, .56), vec3(1.), smoothstep(.1, .7, vTone.x + .1 * grit.g));
+  float rub = smoothstep(.16, .5, .62 * hand.r + .5 * hand.a + .3 * soft.b) * flesh, fleck = smoothstep(.5, .62, hand.a + .28 * soft.g) * flesh * (1. - .6 * face);
+  skin *= exp2(.42 * hand.g + .16 * hand.a); skin = mix(skin, vec3(dot(skin, vec3(.3, .6, .1))) * vec3(1.32, 1.2, 1.06), .34 * rub); skin *= 1. - .3 * fleck;
+  // Old scratches: short pale lines, a few on each side.
+  { float at1 = abs(hand.r - .24 + .1 * hand.a), wide1 = .012 + 1.2 * pixel / (.62 * sqrt(tall)) * 4., scar = (1. - smoothstep(wide1 * .4, wide1, at1)) * smoothstep(.22, .34, soft.a * .7 + .5 * hand.g) * flesh * (1. - smoothstep(.02, .05, wide1)); skin = mix(skin, sqrt(skin) * vec3(.62, .52, .47), .5 * scar); }
   skin *= tint * (1. - .42 * cave * (1. - smoothstep(.05, .5, pixel / grain) * .6)) * (1. - .3 * crease);
 
   skin *= 1. - mix(.2, .42, big) * lines;
   // Legs darken downwards, joints and toes harden, and the very tip is scuffed pale again.
-  float low = smoothstep(.1, .85, limb + .12 * grit.r + .08 * soft.r) * flesh, joint = smoothstep(.05, .22, crease + .04 * grit.a) * smoothstep(.02, .2, limb) * flesh, toe = smoothstep(.88, .97, limb + .04 * grit.r) * flesh;
+  float low = smoothstep(.1, .85, limb + .12 * grit.r + .08 * soft.r) * flesh, joint = smoothstep(.05, .22, crease + .04 * grit.a) * smoothstep(.02, .2, limb) * flesh, toe = smoothstep(.76, 1., limb + .07 * grit.r + .1 * hand.r) * flesh;
   skin = mix(skin, skin * vec3(.4, .36, .34), skinLegs.x * low); float hard = skinLegs.y * max(joint * .85, toe);
   skin = mix(skin, mix(skin, skinHorn, .6) * vec3(.36, .32, .3), hard); skRough = mix(skRough, .4 + .12 * grit.g, .7 * hard); skin = mix(skin, sqrt(skin) * .55, skinLegs.y * .6 * smoothstep(.97, 1., limb + .02 * grit.a) * flesh);
 
   // Feet and shins carry the ground around, and it stays longest in the grooves.
-  float dust = skinLook.w * clamp((1. - smoothstep(.02, .6, leg + .22 * grit.r + .1 * soft.g)) * mix(.95, .4, hard) * mix(1., .55, skinLegs.y) + mix(.3, .9, big) * smoothstep(.2, 1., N.y) * (.5 + .5 * grit.g) * smoothstep(.0, .5, soft.r + .2) + .75 * smoothstep(.62, .1, back) * smoothstep(.05, .5, soft.b + .6 * c.r + .5 * grit.a), 0., 1.) * (1. - wet);
-  dust *= mix(.55, 1., crust); vec3 earth = groundColor / max(max(groundColor.r, groundColor.g), max(groundColor.b, 1e-4)); earth = mix(vec3(1.), earth, .75) * vec3(.42, .36, .3);
+  float dust = skinLook.w * clamp((1. - smoothstep(.08, .5, leg + .3 * hand.r + .12 * hand.a + .1 * soft.g)) * mix(.95, .4, hard) * mix(1., .55, skinLegs.y) + mix(.6, .9, big) * smoothstep(.25, .95, N.y + .12 * hand.a) * smoothstep(-.35, .55, hand.g + .4 * grit.g) * smoothstep(-.1, .5, soft.r + .25) * (1. - .6 * face) + .75 * smoothstep(.62, .1, back) * smoothstep(.05, .5, soft.b + .6 * c.r + .5 * grit.a), 0., 1.) * (1. - wet);
+  dust *= mix(.55, 1., crust) * (1. - .85 * vPart.z); vec3 earth = groundColor / max(max(groundColor.r, groundColor.g), max(groundColor.b, 1e-4)); earth = mix(vec3(1.), earth, .75) * vec3(.42, .36, .3);
   skin = mix(skin, earth, dust * .8); skRough = mix(skRough, .95, dust); skCoat *= 1. - dust;
 
   // Horn grows in rings from the skin outwards; the tip is rubbed smooth.
@@ -227,6 +233,7 @@ export const skinSurface = /* glsl */`
     slope += horn * old * (G * (.12 * cos(ring + .5 * sin(ring)) * k * (.55 + .6 * grit.a) + .09 * cos(year) * (.4 + .9 * grit.r)) + B * fibre.a * .12);
     vec3 plate = skinHorn * mix(.62, 1.1, smoothstep(0., .5, tip)) * (1. + .22 * fibre.a + .1 * grit.g) * (1. - .16 * k * old * (1. - rise)) * (1. - .08 * old * smoothstep(-.2, -.9, sin(year))); plate = mix(plate, skinHorn * vec3(.4, .36, .33), .75 * smoothstep(.55, 1., tip + .1 * fibre.r));
     plate = mix(plate, earth, .5 * skinLook.w * old * (1. - smoothstep(0., .5, leg)));
+    float bare = smoothstep(.13, .24, tip + .07 * grit.r + .05 * fibre.r); plate = mix(skin * .82, plate, bare); // the skin creeps up a little way
     skin = mix(skin, plate, horn); skRough = mix(skRough, mix(.62, .34, smoothstep(.4, 1., tip)) + .1 * fibre.a, horn); skSoft *= flesh; cave = mix(cave, .7 * (1. - smoothstep(0., .1, tip)), horn);
   }
   // Lips, nostrils and the rim of the eye are dark and wet.
@@ -235,8 +242,9 @@ export const skinSurface = /* glsl */`
   float level = length(slope); slope *= 1. / (1. + .28 * level); // no groove is steeper than light can show
   slope -= N * dot(N, slope);
   skFlat = normalize(vTurn * N); skNormal = normalize(vTurn * normalize(N - slope));
-  skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .12, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.5, .16, .09), vec3(.8, .43, .26), vein) * (.75 + .5 * near.g);
-  skOpen = clamp(vTone.x, 0., 1.); skCave = 1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain));
+  skin = mix(skin, skin * vec3(1.12, .84, .74), .6 * vPart.z * flesh * smoothstep(.5, .1, back)); // the bare inside of an ear shows its blood
+  skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .035, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.72, .4, .29), vec3(.9, .6, .46), vein) * (.85 + .3 * near.g);
+  skOpen = clamp(vTone.x, 0., 1.); skCave = (1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain))) * mix(.72, 1., smoothstep(.08, .6, vTone.x)); // a hollow gets less of everything
   skLost = min(lost, .35); float alpha = skRough * skRough; skRough = clamp(sqrt(sqrt(alpha * alpha + skLost)), .12, 1.);
   diffuseColor.rgb = clamp(skin, .004, .9);
 }
@@ -262,7 +270,7 @@ void RE_Direct_Skin(const in IncidentLight directLight, const in vec3 geometryPo
   reflectedLight.directDiffuse += d * veil * directLight.color * BRDF_Lambert(material.diffuseContribution) * (1. - F);
   // Sun behind a thin sheet of skin.
   float through = saturate(-flat1 * .85 + .15) * .5 + .8 * pow(saturate(dot(-geometryViewDir, normalize(l + skFlat * .25))), 5.);
-  reflectedLight.directDiffuse += skThin * through * shade * directLight.color * skGlow * RECIPROCAL_PI * .42;
+  reflectedLight.directDiffuse += skThin * through * shade * directLight.color * skGlow * RECIPROCAL_PI * .62;
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Skin
@@ -274,7 +282,7 @@ export const skinSky = /* glsl */`
   vec3 n = transformNormalByInverseViewMatrix(geometryNormal, viewMatrix), flat1 = transformNormalByInverseViewMatrix(skFlat, viewMatrix); n = normalize(mix(n, flat1, .35 * skSoft));
   float open = .5 + .5 * n.y; vec3 hold = skBounce(skOpen * skCave, material.diffuseColor);
   iblIrradiance += skAbove(n) * open * hold + PI * groundColor * (1. - open) * mix(.3, .85, skOpen) * mix(1., skCave, .7);
-  if (skThin > .01) iblIrradiance += skThin * skAbove(-flat1) * skGlow * .12;
+  if (skThin > .01) iblIrradiance += skThin * skAbove(-flat1) * skGlow * .2;
   float nv = saturate(dot(geometryNormal, geometryViewDir)), hide = computeSpecularOcclusion(nv, skOpen * skCave, material.roughness);
   radiance += skMirror(geometryViewDir, geometryNormal, material.roughness) * hide * mix(vec3(1.), vec3(1.5, 1.35, 1.15), skWet); // a film of tears mirrors more, and flesh warms it
   #ifdef USE_CLEARCOAT
