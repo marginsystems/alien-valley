@@ -124,7 +124,7 @@ export class Walker {
     o.x = x; o.z = z; o.yaw = yaw
     return o
   }
-  goalSpeed() { return clamp(this.want.speed, 0, this.plan.top) }
+  goalSpeed() { return clamp(this.want.speed, 0, this.plan.top) * (1 - .85 * clamp(this.near ?? 0, 0, 1)) } // `near`: something big close ahead
   pull(goal) { return G * (this.plan.giant ? .07 : .22) * (goal < this.v ? 1.35 : 1) }
   get twist() { return (this.plan.giant ? .22 : .7) / (this.T * this.T) * .32 }
   goalTurn() {
@@ -197,7 +197,7 @@ export class Walker {
       if (l.stands) {
         const due = p >= beta && p < beta + (1 - beta) * .6 && l.since > .35 * beta / Math.max(this.rate, calm)
         const late = l.back > this.travel * .5 * 1.3 + .06 * h && foot > .1 * Math.sqrt(G * h) && l.since > .1 * T, far = l.stretch > .985 && l.since > .12 * T && l.back > 0 && this.v > .1 * Math.sqrt(G * h)
-        if ((due && (foot > .08 * Math.sqrt(G * h) || l.error > tol * .6)) || late || (far && flying < this.legs.length / 2)) { this.lift(l); flying++ }
+        if ((due && (foot > .08 * Math.sqrt(G * h) || l.error > tol * .6)) || late || (far && (flying < this.legs.length / 2 || (l.stretch > 1.02 && plan.pairs === 2)))) { this.lift(l); flying++ }
       } else {
         const goal = p < beta ? 1 : (p - beta) / (1 - beta)
         l.u += dt * swing * (1 + clamp(3 * (goal - l.u), -.4, .8))
@@ -508,10 +508,12 @@ export class Walker {
       toe = .5
     }
     const ankle = l.ankle.copy(ball).addScaledVector(M, c), long = a + b
-    if (ankle.distanceTo(hip) > long * .985) { // straighten the foot bone towards the hip
+    const need = ankle.distanceTo(hip), soft = long * (stance === 'column' ? .97 : .86), most = long * .985
+    if (need > soft) { // straighten the foot bone towards the hip, early and little by little
+      const goal = soft + (most - soft) * (1 - Math.exp(-(need - soft) / (most - soft)))
       K.copy(D).normalize(); let k = 0
-      for (let s = .5; s > .01; s /= 2) { P.w = 0; const q = this.f7 ??= V(); q.copy(M).lerp(K, k + s).normalize(); if (ankle.copy(ball).addScaledVector(q, c).distanceTo(hip) > long * .985) k += s }
-      const q = this.f7.copy(M).lerp(K, Math.min(1, k + .01)).normalize(); ankle.copy(ball).addScaledVector(q, c)
+      for (let s = .5; s > .002; s /= 2) { P.w = 0; const q = this.f7 ??= V(); q.copy(M).lerp(K, k + s).normalize(); if (ankle.copy(ball).addScaledVector(q, c).distanceTo(hip) > goal) k += s }
+      const q = this.f7.copy(M).lerp(K, Math.min(1, k + .002)).normalize(); ankle.copy(ball).addScaledVector(q, c)
     }
     D.subVectors(ankle, hip); let d = D.length(); D.divideScalar(d)
     // Close to straight the knee would snap. It approaches instead, and the hip gives the rest.

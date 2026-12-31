@@ -2,16 +2,28 @@
 import {clamp, seeded} from './random.js'
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 
-// Which way round a boulder. Small stones are for the feet, big ones for the head.
+// Which way round a boulder. Small stones are for the feet, big ones for the head. What is close ahead also slows it.
 export function clear(w, ground, turn) {
-  if (!ground.stone) return turn
-  const H = w.plan.height, far = Math.max(1.6 * H, w.v * 1.6) + w.z1, half = w.plan.width * .5 + H * .25; let left = 0, right = 0
-  for (const d of [.45, .75, 1.05]) for (const s of [-1, -.4, .4, 1]) {
-    const a = w.yaw + s * .32, x = w.x + Math.sin(a) * far * d + Math.cos(w.yaw) * half * s * .6, z = w.z + Math.cos(a) * far * d - Math.sin(w.yaw) * half * s * .6
-    const over = clamp((ground.stone(x, z) / H - .22) / .4, 0, 1) * (1.5 - d); if (s > 0) left = Math.max(left, over); else right = Math.max(right, over)
+  w.near = 0
+  if (ground.half) { // the edge of the valley floor
+    const out = Math.max(Math.abs(w.x), Math.abs(w.z)) - (ground.half - 5 - w.z1), away = Math.sin(w.yaw) * w.x + Math.cos(w.yaw) * w.z
+    if (out > 0 && away > 0) turn = clamp(towards(w, 0, 0) * 1.5, -1, 1)
   }
-  if (left + right < .02) return turn
-  return clamp(turn + (left > right || (left === right && turn < 0) ? -1 : 1) * Math.max(left, right) * 2, -1, 1)
+  if (!ground.stone) return turn
+  const H = w.plan.height, tall = o => clamp((o / H - .2) / .35, 0, 1), half = w.plan.width * .5 + H * .3, s = Math.sin(w.yaw), c = Math.cos(w.yaw), nose = w.z1, far = nose + Math.max(1.8 * H, w.v * 1.7)
+  let left = 0, right = 0
+  for (let i = 0; i < 7; i++) {
+    const q = i / 6, d = nose * .6 + (far - nose * .6) * q
+    for (const e of [-1, -.35, .35, 1]) {
+      const a = e * half * (1 + q * .5), over = tall(ground.stone(w.x + s * d + c * a, w.z + c * d - s * a)); if (!over) continue
+      const push = over * (1.35 - q); if (e > 0) left = Math.max(left, push); else right = Math.max(right, push)
+      w.near = Math.max(w.near, over * (1 - q) * (Math.abs(e) < .5 ? 1 : .6))
+    }
+  }
+  if (left + right < .02) { w.dodge = 0; return turn }
+  // The side once chosen is kept until it is past.
+  const way = w.dodge ||= left > right + .05 ? -1 : right > left + .05 ? 1 : turn < 0 ? -1 : 1
+  return clamp(turn * (1 - Math.max(left, right)) + way * Math.max(left, right) * 2, -1, 1)
 }
 // Steers to a point.
 export function towards(w, x, z) { return clamp(wrap(Math.atan2(x - w.x, z - w.z) - w.yaw) * 1.7, -1, 1) }
