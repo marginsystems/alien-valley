@@ -4,7 +4,7 @@ export const FILES = {
   'cover_near.webp': 1373002,
   'ground_colour.avif': 2159624,
   'ground_relief.avif': 3259268,
-  'light_far.webp': 981200,
+  'light_far.webp': 952446,
   'light_near.webp': 710334,
   'placed.bin': 157792,
   'rocks.bin': 1407020,

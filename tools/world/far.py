@@ -533,9 +533,9 @@ gray = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8)
 own = {'B': G[::8, ::8].copy(), 'C': Cn.astype(np.float32), 'D': Dn.astype(np.float32)}; Cf, Df = own['C'], own['D']
 far_sun = [[], [], []]; far_open = []
 for k, cell_, f, reach_, scale in (('B', .5, .5, 2600., 1.75), ('C', 2., 2., 5200., 1.75), ('D', 8., 8., 6000., 1.7)):
-    ground_only = G if k == 'B' else T               # stones out there take their light from here, so none stands in its own shade
+    ground_only = G if k == 'B' else T               # stones out there take their sun and sky from B alone, so B is baked without them: none stands in its own shade
     for d, S in enumerate(SUNS): far_sun[d].append(gray(sunny(1024, cell_, S, ground_only, Cf, Df, f, reach_ * (2 if d else 1), own[k], .012 + .3 * cell_, -1, 1e9)))
-    far_open.append(gray(openness(1024, cell_, T, Cf, Df, f, scale, own[k], -1, 1e9))); log('light', k)
+    far_open.append(gray(openness(1024, cell_, ground_only, Cf, Df, f, scale, own[k], -1, 1e9))); log('light', k)
 Image.fromarray(np.vstack([v_ for p in zip(far_sun[0], far_open) for v_ in p])).save(out / 'light_far.webp', quality=86, method=5)
 for d in (1, 2): Image.fromarray(np.vstack(far_sun[d])).save(out / f'day{d}_far.webp', quality=86, method=5)
 
