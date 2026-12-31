@@ -7,7 +7,8 @@ const one = (lane, seed, form, pace, rest = {}) => ({seed, form, ...lane, pace, 
 const herd = (seed, form, ahead, deep, pace = 1.5) => ({seed, form, x: -17.5 + ahead * .891 - deep * .746, z: -34 + ahead * .454 + deep * .666, heading: 1.1, pace})
 
 export const list = {
-  face: {secs: 4, cast: [one(A, 9, 'grazer', 'walk', {act: [[0, 'walk'], [1.0, 0]]})], camera: {on: 'head', side: [.75, .95], far: [4.2, 3.4], up: .12, fov: 24}},
+  face: {secs: 4.2, cast: [one(A, 14, null, 'walk', {act: [[0, 'walk'], [.9, 0]]})], camera: {on: 'head', side: [.6, .85], far: [4.4, 3.3], up: .12, fov: 24}},
+  gaze: {secs: 3, cast: [one(A, 9, 'grazer', 'walk', {act: [[0, 'walk'], [.6, 0]]})], camera: {on: 'head', side: [.75, .95], far: [4.0, 3.3], up: .12, fov: 24}},
   first: {secs: 4.5, cast: [one(C, 12, 'strider', 'walk')], camera: {side: [.7, 1.25], far: [3.0, 3.3], up: [.02, .1], fov: 30}},
   strider: {secs: 3.5, cast: [one(A, 22, null, 'top')], camera: {side: [1.05, 1.6], far: [3.4, 2.9], up: .08, fov: 26, even: true}},
   grazer: {secs: 4, cast: [one(B, 24, 'grazer', 'walk')], camera: {side: [.95, 1.45], far: [2.6, 2.8], up: .08, fov: 28}},
@@ -26,4 +27,4 @@ export const list = {
 // One key press, one animal: the same lane and lens, cut on every press.
 export const presses = [10, 12, 14, 25, 28, 22, 46, 29, 24, 37, 38, 48, 44, 51, 35, 40]
 for (const seed of presses) list['press' + seed] = {secs: .75, cast: [one(A, seed, null, 'walk', {warm: 2.3 + seed % 7 * .13})], camera: {side: 1.15, far: 2.8, up: .08, fov: 28, sway: 0}}
-export const order = ['face', 'first', 'strider', 'grazer', 'feet', 'gallop', 'crawler', 'hexer', 'strand', 'crab', ...presses.map(s => 'press' + s), 'rough', 'turn', 'giant', 'under', 'herd']
+export const order = ['face', 'first', 'strider', 'gaze', 'grazer', 'feet', 'gallop', 'crawler', 'hexer', 'strand', 'crab', ...presses.map(s => 'press' + s), 'rough', 'turn', 'giant', 'under', 'herd']
