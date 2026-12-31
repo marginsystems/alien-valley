@@ -27,8 +27,8 @@ One round takes 8 to 12 minutes.
 
 | Folder | Owner |
 | --- | --- |
-| `src/storm/`, `src/world/`, `public/world/`, `public/storm/`, `tools/storm/`, `tools/world/`, `test/storm/`, `test/world/` | **storm** (cloud session) |
-| `src/pod/`, `src/tool/`, `public/pod/`, `tools/pod/`, `test/pod/` | **pod** (cloud session) |
+| `src/storm/`, `src/world/`, `public/world/`, `public/storm/`, `tools/storm/`, `tools/world/`, `test/storm/`, `test/world/` | **storm** |
+| `src/pod/`, `src/tool/`, `public/pod/`, `tools/pod/`, `test/pod/` | **pod** |
 | everything else: `src/game/`, `src/animal/`, `src/skin/`, `src/main.js`, `src/lab.js`, `index.html`, `tools/film/` | **game** |
 
 Stay in your folders. `CONTRACT.md` still says how the valley, the skin and the animals work (metres, Y up,

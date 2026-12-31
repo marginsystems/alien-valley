@@ -1,11 +1,15 @@
-# Alien valley
+# Alien Valley
 
-Private. A game on foot in one valley: find eight kinds of animals nobody has seen, scan them, pick up what they leave in the
+**[Play it on Open Web Arcade](https://openwebarcade.com/games/alien-valley)**, free, in the browser.
+
+A game on foot in one valley: find eight kinds of animals nobody has seen, scan them, pick up what they leave in the
 sand, and be back in the landing pod when the dust storm comes. Every animal grows from a seed in code and walks properly on
 any number of legs. `index.html` is the game, `lab.html` the animal test it began with.
 
 [GAME.md](GAME.md) is the design, [CONTRACT.md](CONTRACT.md) says how animals, ground and skin meet, [CREDITS.md](CREDITS.md)
-lists the scans and their licences.
+lists the scans and their licences. The code is [MIT](LICENSE), the scans are CC0.
+
+Run it: `npm install`, `npm run dev`, then http://localhost:5311.
 
 ## How the game is put together
 | Folder | What |
@@ -16,12 +20,13 @@ lists the scans and their licences.
 | `src/game/bot.js` | Plays a round by itself (`?bot`) |
 | `src/storm/`, `src/pod/`, `src/tool/`, `src/world/` | Dust storm, landing pod, hand scanner, ground and light |
 
-| Check (all on a Mergestorm machine) | Command |
+| Check | Command |
 | --- | --- |
 | Tests | `npm test` |
 | A whole round with pictures | `node tools/game/play.mjs out minutes width every` |
 | A visitor with keyboard, mouse or fingers | `node tools/game/real.mjs out width height [phone]` |
 | Frame times on a graphics card | `sh tools/nvidia.sh out "FREE=1 node tools/game/speed.mjs out 1920 1080 175"` |
+| The published game, from its arcade page | `node tools/game/live.mjs https://openwebarcade.com/games/alien-valley out` |
 | The things in the sand up close | `node tools/game/finds.mjs out width` |
 | The film | `FFMPEG=module node tools/game/film.mjs out "take take" fps width height`, then `tools/game/cut.mjs` |
 
@@ -34,7 +39,7 @@ Address switches: `?valley=7` another valley, `?quality=0..2`, `?mute`, `?bot` p
 4. `src/animal/walker.js`: walks it. Stride, gait and lift follow from speed, leg length and gravity; feet that stand never move; each foot looks for its own ground.
 5. `src/animal/pilot.js`: wanders, looks around, goes round boulders.
 
-## Commands (all on a Mergestorm machine)
+## Commands
 | What | Command |
 | --- | --- |
 | Foot slide, joint speed, belly height | `sh tools/measure2.sh first count logfile` |
