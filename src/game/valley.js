@@ -31,3 +31,4 @@ export function valley(number = 1) {
 export const words = n => ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][n] ?? String(n)
 export const weight = kg => kg > 1500 ? (kg / 1000).toFixed(kg > 9950 ? 0 : 1) + ' t' : Math.round(kg / (kg > 200 ? 10 : 1)) * (kg > 200 ? 10 : 1) + ' kg'
 export const metres = h => h.toFixed(h < 1 ? 2 : 1) + ' m'
+export const mph = speed => Math.round(Math.abs(speed) * 3600 / 1609.344) + ' mph'

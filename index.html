@@ -12,7 +12,15 @@
 <canvas id="view" aria-label="The valley, seen through your visor"></canvas>
 <div id="dark"></div>
 <div id="hud">
-  <span id="dot"></span><svg id="line" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" pathLength="100"/></svg><div id="aim"><div id="tag"></div></div>
+  <span id="dot"></span>
+  <div id="line" aria-hidden="true">
+    <svg viewBox="0 0 64 64">
+      <path d="M32 0v5m0 54v5M0 32h5m54 0h5"/>
+      <circle cx="32" cy="32" r="24"/><circle cx="32" cy="32" r="24" pathLength="100"/>
+    </svg>
+    <span></span>
+  </div>
+  <div id="aim"><div id="tag"></div></div>
   <div id="pod"><i></i><span></span></div>
   <div id="news" aria-live="polite"></div>
   <div id="low"><div id="count"></div><div id="hint" aria-live="polite"></div></div>

@@ -39,12 +39,33 @@ const key = k => `<kbd>${k}</kbd>`
 export class Hud {
   constructor(touch) {
     this.touch = touch; this.root = $('#hud'); this.all = new Show(this.root, {y: 0}); this.tag = new Words($('#tag'), {y: 6}); this.hint = new Words($('#hint'), {y: 10}); this.news = new Words($('#news'), {y: -10}); this.count = new Words($('#count'), {y: 8})
-    this.dot = $('#dot'); this.ring = 0; this.vRing = 0; this.line = new Show($('#line'), {y: 0}); this.bar = $('#line circle:last-child'); this.pod = new Show($('#pod'), {y: 0}); this.podText = $('#pod span'); this.podArrow = $('#pod i'); this.found = new Show($('#found'), {y: 0, x: 40, k: 110}); this.guide = new Show($('#guide'), {y: 18}); this.title = new Show($('#title'), {y: 16}); this.end = new Show($('#end'), {y: 18}); this.pause = new Show($('#pause'), {y: 10}); this.pads = new Show($('#pads'), {y: 12}); this.self = new Show($('#self'), {y: 18}); this.tags = new Map(); this.nameBox = $('#names')
+    this.dot = $('#dot'); this.ring = 0; this.vRing = 0; this.line = new Show($('#line'), {y: 0}); this.bar = $('#line circle:last-child'); this.percent = $('#line span'); this.pod = new Show($('#pod'), {y: 0}); this.podText = $('#pod span'); this.podArrow = $('#pod i'); this.found = new Show($('#found'), {y: 0, x: 40, k: 110}); this.guide = new Show($('#guide'), {y: 18}); this.title = new Show($('#title'), {y: 16}); this.end = new Show($('#end'), {y: 18}); this.pause = new Show($('#pause'), {y: 10}); this.pads = new Show($('#pads'), {y: 12}); this.self = new Show($('#self'), {y: 18}); this.tags = new Map(); this.nameBox = $('#names')
     this.dark = $('#dark'); this.black = $('#black'); this.shows = [this.all, this.line, this.pod, this.found, this.guide, this.title, this.end, this.pause, this.pads, this.self]; this.words = [this.tag, this.hint, this.news, this.count]; this.cell = []; this.foundFor = 0; this.newsFor = 0
   }
   key(name, touch) { return this.touch ? `<b>${touch}</b>` : key(name) }
+  // Clearance for the instrument, in half-screen units. Transforms used to
+  // slide the controls into view do not affect their final layout offsets.
+  padRoom() {
+    if (!this.touch) return
+    const w = innerWidth, h = innerHeight, pad = this.pads.el
+    if (this.room?.w !== w || this.room.h !== h) {
+      const below = pad.offsetLeft < w / 2
+      this.room = {w, h, right: below ? 1 : 2 * pad.offsetLeft / w - 1, bottom: below ? 2 * pad.offsetTop / h - 1 : 1}
+    }
+    return this.room
+  }
   // `aim`: {name, line, share, close} or null
-  aim(aim) { const words = aim && !aim.quiet; this.tag.say(words ? `<b>${aim.name}</b><p>${aim.line}</p>` : '', words ? aim.key : ''); this.wantRing = aim ? aim.close ? 1 : .55 : 0; this.line.set(aim && aim.share > 0); if (aim?.share > 0) this.bar.style.strokeDashoffset = (100 - aim.share * 100).toFixed(2) }
+  aim(aim) {
+    const words = aim && !aim.quiet
+    this.tag.say(words ? `<b>${aim.name}</b><p>${aim.line}</p>` : '', words ? aim.key : '')
+    this.wantRing = aim ? aim.close ? 1 : .55 : 0
+    const share = aim?.share ?? 0
+    this.line.set(share > 0)
+    if (share > 0) this.bar.style.strokeDashoffset = (100 - share * 100).toFixed(2)
+    // Yield the space under the ring to instructions as soon as the player lets go.
+    const count = share > 0 && aim.quiet ? Math.floor(share * 100) + '%' : ''
+    if (this.percent.textContent !== count) this.percent.textContent = count
+  }
   tell(html, secs = 5) { this.news.say(html); this.newsFor = secs }
   marker(show, x, y, text, angle) { this.pod.set(show); if (!show) return; const s = $('#pod').style; s.left = `clamp(100px, ${(x * 100).toFixed(2)}%, calc(100% - 100px))`; s.top = (y * 100).toFixed(2) + '%'; if (this.podText.textContent !== text) this.podText.textContent = text; this.podArrow.style.transform = `rotate(${angle.toFixed(3)}rad)`; }
   card(kind, page, facts) { const f = $('#found'); f.replaceChildren(page, Object.assign(document.createElement('div'), {innerHTML: `<h2>${kind.name}</h2><p>${facts}</p><p class="mood">${kind.mood}</p>`})); this.found.a = 0; this.found.v = 0; this.found.last = -1; this.foundFor = 8 }
@@ -73,8 +94,8 @@ export class Hud {
   update(dt) {
     if (this.foundFor > 0) { this.foundFor -= dt; this.found.set(this.foundFor > 0) }
     if (this.newsFor > 0) { this.newsFor -= dt; if (this.newsFor <= 0) this.news.say('') }
-    this.vRing += (260 * ((this.wantRing ?? 0) - this.ring) - 26 * this.vRing) * dt; this.ring += this.vRing * dt; const r = 4 + this.ring * 20
-    this.dot.style.width = this.dot.style.height = r.toFixed(1) + 'px'; this.dot.style.backgroundColor = `rgba(255, 246, 232, ${(.85 * clamp(1 - this.ring * 1.6, 0, 1)).toFixed(3)})`; this.dot.style.borderColor = `rgba(255, 246, 232, ${clamp(this.ring * 1.2, 0, .8).toFixed(3)})`
+    this.vRing += (260 * ((this.wantRing ?? 0) - this.ring) - 26 * this.vRing) * dt; this.ring += this.vRing * dt; const r = 5 + this.ring * 25
+    this.dot.style.width = this.dot.style.height = r.toFixed(1) + 'px'; this.dot.style.backgroundColor = `rgba(255, 246, 232, ${(.85 * clamp(1 - this.ring * 1.6, 0, 1)).toFixed(3)})`; this.dot.style.borderColor = `rgba(255, 246, 232, ${clamp(this.ring * 1.2, 0, .96).toFixed(3)})`
     for (const s of this.shows) s.update(dt); for (const w of this.words) w.update(dt)
   }
   shade(faint, black) { this.dark.style.opacity = clamp(faint, 0, 1).toFixed(3); this.black.style.opacity = clamp(black, 0, 1).toFixed(3) }

@@ -11,13 +11,13 @@ import {Player} from './player.js'
 import {Scanner} from './scan.js'
 import {plate} from './plate.js'
 import {Finds} from './finds.js'
-import {words, weight, metres} from './valley.js'
+import {words, weight, metres, mph} from './valley.js'
 import {heard} from '../sound.js'
 import {DOOR, HULL, PANE} from '../pod/plan.js'
 
 const FIRST = 170, REST = 180, KNOW = 7, WARN = 56, HOLD = 32, AIR = 15 // seconds
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
-export const facts = s => `${words(s.plan.legs)} legs, ${metres(s.plan.height)} at the hip, ${weight(s.plan.mass)}, up to ${Math.round(s.plan.top * 3.6)} km/h`
+export const facts = s => `${words(s.plan.legs)} legs, ${metres(s.plan.height)} at the hip, ${weight(s.plan.mass)}, up to ${mph(s.plan.top)}`
 
 export class Game {
   // `make`: {skin({plan, laid, twin}), grow(seed, wish)}: pictures are optional, tests leave them out.
@@ -396,16 +396,16 @@ export class Game {
 
   // ---- what the scanner's screen and the words say ----
   show(dt, want) {
-    const {scanner: s, storm, tool, hud, player: p} = this, t = s.target, k = t?.kind, known = k && this.known.has(k), coming = storm.phase === 'coming', state = {mode: 'idle', name: '', share: 0, far: s.far, legs: k?.plan.legs ?? 0, height: k?.plan.height ?? 0, note: `${this.found.size} of 8`, storm: storm.eta}
-    if (t) { state.mode = s.on ? 'scan' : known ? 'done' : 'search'; state.name = known ? k.name : 'Unknown'; state.share = known ? 1 : s.share; state.note = known ? 'In your guide' : s.close ? 'Hold to scan' : 'Too far' }
+    const {scanner: s, storm, tool, hud, player: p} = this, t = s.target, k = t?.kind, known = k && this.known.has(k), coming = storm.phase === 'coming', state = {mode: 'idle', name: '', share: 0, far: s.far, legs: k?.plan.legs ?? 0, height: k?.plan.height ?? 0, count: this.found.size, note: `${this.found.size} of 8`, storm: storm.eta}
+    if (t) { state.mode = s.on ? 'scan' : known ? 'done' : 'search'; state.name = known ? k.name : 'Unknown'; state.share = known ? 1 : s.share; state.note = known ? 'In your guide' : s.on ? 'Hold steady' : s.close ? 'Hold to scan' : 'Too far' }
     if (coming && !s.on && !(t && !known)) { state.mode = 'warn'; state.note = 'Storm' }
-    tool.show(state); tool.update(dt, {speed: p.speed, crouch: p.crouch, turn: {x: (want?.turnX ?? 0) / Math.max(dt, 1e-3), y: (want?.turnY ?? 0) / Math.max(dt, 1e-3)}, raise: clamp(s.raise, 0, 1.1), storm: this.exposed ?? 0})
+    tool.show(state); tool.update(dt, {room: hud?.padRoom?.(), speed: p.speed, crouch: p.crouch, turn: {x: (want?.turnX ?? 0) / Math.max(dt, 1e-3), y: (want?.turnY ?? 0) / Math.max(dt, 1e-3)}, raise: clamp(s.raise, 0, 1.1), storm: this.exposed ?? 0})
     if (!hud) return
-    const play = this.state === 'play' && !this.resting, hold = hud.touch ? 'Hold Scan' : 'Hold the left button'
+    const play = this.state === 'play' && !this.resting, hold = hud.touch ? 'Hold Scan' : 'Hold the left button to scan'
     hud.all.set(play && !this.reading && this.black < .5); hud.title.set(this.state === 'title' && this.ready && !this.dressing); hud.end.set(this.state === 'end' && this.time - this.took > 2.2); hud.guide.set(this.reading && play); hud.pads.set(play && hud.touch && !this.reading)
     if (this.reading) hud.book(this.valley.species, this.found, this.stored, facts, this.finds)
     if (t !== this.aimed) { this.aimed = t; this.aimedFor = 0 } this.aimedFor += dt
-    hud.aim(t && play && !this.reading && !(known && this.aimedFor > 2.6) ? {quiet: s.on, key: k.form + (known ? '+' : ''), name: known ? k.name : `Unknown, ${words(k.plan.legs).toLowerCase()} legs`, line: known ? 'In your guide' : s.close ? hold + ' to scan' : `${Math.round(s.far)} m, get closer`, share: known ? 0 : s.share, close: s.close && !known} : play && !this.reading && !t && this.finds.near ? {key: 'near ' + this.finds.near.name, name: this.finds.near.name, line: hud.touch ? 'Tap Scan to take it' : `${hud.key('E')} take it`, share: 0, close: true} : play && !this.reading && !t && this.finds.seen ? {key: 'seen', name: 'Something in the sand', line: `${Math.round(this.finds.seen.middle.distanceTo(p.eye))} m`, share: 0, close: false} : null)
+    hud.aim(t && play && !this.reading && !(known && this.aimedFor > 2.6) ? {quiet: s.on, key: k.form + (known ? '+' : ''), name: known ? k.name : `Unknown, ${words(k.plan.legs).toLowerCase()} legs`, line: known ? 'In your guide' : s.close ? hold : `${Math.round(s.far)} m, get closer`, share: known ? 0 : s.share, close: s.close && !known} : play && !this.reading && !t && this.finds.near ? {key: 'near ' + this.finds.near.name, name: this.finds.near.name, line: hud.touch ? 'Tap Scan to take it' : `${hud.key('E')} take it`, share: 0, close: true} : play && !this.reading && !t && this.finds.seen ? {key: 'seen', name: 'Something in the sand', line: `${Math.round(this.finds.seen.middle.distanceTo(p.eye))} m`, share: 0, close: false} : null)
     // What to do now, one line at a time.
     this.board2 = play && !this.finds.near && !this.atDoor() ? this.beside() : null
     let hint = ''

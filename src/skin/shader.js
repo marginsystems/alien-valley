@@ -430,11 +430,17 @@ export const scanPars = 'uniform vec4 skinScan;\n'
 export const scan = /* glsl */`
 if (skinScan.y > 0.) {
   float at = vRest.z, wide = max(fwidth(at), 1e-5), front = skinScan.x - at;
-  float sheet = 1. - smoothstep(.0, 1., abs(front) / max(wide * 1.6, skinScan.z * .1));
-  float ring = abs(fract(at / skinScan.z) - .5) * skinScan.z, rings = 1. - smoothstep(wide * .5, wide * 1.7, ring);
-  rings *= step(0., front) * exp(-front / skinScan.w) * smoothstep(.7, .35, wide / skinScan.z);
-  float facing = .25 + .75 * abs(dot(normalize(vNormal), normalize(vViewPosition)));
-  gl_FragColor.rgb += vec3(1., .74, .46) * (sheet * 1.5 + rings * .42) * facing * skinScan.y;
+  // Keep the leading edge readable over a sunlit belly and a dark back.
+  // At grazing angles suppress unresolved rings before they shimmer.
+  float band = front / max(wide * 2., skinScan.z * .24);
+  float sheet = 1. - smoothstep(.18, 1., abs(band));
+  float edge = 1. - smoothstep(.1, 1., abs(band + .88));
+  float ring = abs(fract(at / skinScan.z) - .5) * skinScan.z;
+  float rings = 1. - smoothstep(wide * .4, wide * 1.45, ring);
+  rings *= step(0., front) * exp(-max(front, 0.) / skinScan.w) * (1. - smoothstep(.28, .65, wide / skinScan.z));
+  float facing = .38 + .62 * abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  gl_FragColor.rgb *= 1. - .64 * edge * skinScan.y;
+  gl_FragColor.rgb += vec3(1., .75, .4) * (sheet * 1.48 + rings * .53) * facing * skinScan.y;
 }
 `
 export const haze = /* glsl */`

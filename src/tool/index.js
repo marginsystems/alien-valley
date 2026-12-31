@@ -8,7 +8,7 @@ import {buildHand} from './build.js'
 import {pods} from '../pod/index.js'
 
 export async function createTool({renderer, scene, camera, world, quality = 1}) {
-  const screen = createScreen({anisotropy: Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 1)}), motion = createMotion(), hand = await buildHand({renderer, world, sheet: screen.texture}), {group} = hand, U = hand.uniforms
+  const screen = createScreen({anisotropy: Math.min(16, renderer?.capabilities.getMaxAnisotropy() ?? 1)}), motion = createMotion(), hand = await buildHand({renderer, world, sheet: screen.texture}), {group} = hand, U = hand.uniforms
   const hold = new T.Object3D(), local = new T.Matrix4(), eye = new T.Vector3(), win = new T.Color(), toWin = new T.Vector3(), room = new T.Color(); group.name = 'scanner'; group.matrixAutoUpdate = false
   group.traverse(o => { o.frustumCulled = false; o.renderOrder = -10 })
   const own = group.updateMatrixWorld
@@ -18,7 +18,7 @@ export async function createTool({renderer, scene, camera, world, quality = 1}) 
   const tool = {
     group, triangles: hand.triangles,
     update(dt, state = {}) {
-      now += dt; if (camera.isPerspectiveCamera) motion.fit(Math.tan(camera.fov * Math.PI / 360) / camera.zoom, camera.aspect); motion.update(dt, state); screen.update(dt, U.uLit.value < .1 ? 2 : U.uLit.value < .7 ? 1 : 0); const a = motion.at
+      now += dt; if (camera.isPerspectiveCamera) motion.fit(Math.tan(camera.fov * Math.PI / 360) / camera.zoom, camera.aspect, state.room); motion.update(dt, state); screen.update(dt, U.uLit.value < .1 ? 2 : U.uLit.value < .7 ? 1 : 0); const a = motion.at
       const steps = Math.max(1, Math.ceil(dt * 90)), h = dt / steps; for (let i = 0; i < steps; i++) { vLow += (120 * ((away ? 1 : 0) - low) - 20 * vLow) * h; low += vLow * h } group.visible = low < .97; hold.position.set(a.x, a.y - .34 * low, a.z); hold.rotation.set(a.pitch, a.yaw, a.roll, 'YXZ'); hold.updateMatrix(); local.copy(hold.matrix)
       // The light where it is held: the open sky, or window and lamp of a pod.
       group.updateMatrixWorld(true); eye.setFromMatrixPosition(group.matrixWorld); U.uLit.value = 1; U.uWin.value.setRGB(0, 0, 0); U.uRoom.value.setRGB(0, 0, 0); U.uBulbIn.value.setRGB(0, 0, 0)

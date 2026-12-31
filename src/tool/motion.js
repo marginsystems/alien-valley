@@ -5,23 +5,33 @@
 // the edge), `far` its distance. So it stays in the same place of every screen, and on a narrow one moves in and away
 // until it fits.
 import {LCD} from './shape.js'
-export const HELD = {low: {x: .43, y: -.70, far: .47, pitch: -.40, yaw: -.16, roll: -.09}, high: {x: .32, y: -.48, far: .345, pitch: -.17, yaw: -.20, roll: -.02}}
+export const HELD = {low: {x: .44, y: -.67, far: .415, pitch: -.32, yaw: -.16, roll: -.09}, high: {x: .32, y: -.49, far: .308, pitch: -.14, yaw: -.20, roll: -.02}}
 const mix = (a, b, k) => a + (b - a) * k, KEYS = ['x', 'y', 'z', 'pitch', 'yaw', 'roll'], STEP = 1 / 240, WIDE = .094
 
 // Where its origin has to be so that the display's middle is there. `tall` is the tangent of half the view's height.
-export function held(h, tall, aspect, out = {}) {
+export function held(h, tall, aspect, out = {}, room) {
   const slim = Math.min(1, Math.max(0, (1.25 - aspect) / .7)), far = Math.max(h.far + .09 * slim, WIDE * 1.06 / (tall * aspect)), half = tall * aspect * far
-  const x = Math.min(h.x * tall * Math.min(aspect, 1.9) * far, half - WIDE), y = h.y * tall * far, cp = Math.cos(h.pitch), sp = Math.sin(h.pitch), cw = Math.cos(h.yaw), sw = Math.sin(h.yaw), b = LCD.y * cp - LCD.z * sp, c = LCD.y * sp + LCD.z * cp
+  const top = tall * far
+  // Let the thumb pads sit beside the glass in landscape and below it
+  // in portrait. Allow for the rolled corner and the sway of a stride.
+  const right = room?.right < 1 ? room.right * half - LCD.w * .75 : half - WIDE
+  const bottom = room?.bottom < 1 ? -room.bottom * top + LCD.h * .78 : -top
+  const x = Math.min(h.x * top * Math.min(aspect, 1.9), half - WIDE, right), y = Math.max(h.y * top, bottom)
+  const cp = Math.cos(h.pitch), sp = Math.sin(h.pitch), cw = Math.cos(h.yaw), sw = Math.sin(h.yaw), b = LCD.y * cp - LCD.z * sp, c = LCD.y * sp + LCD.z * cp
   out.x = x - c * sw; out.y = y - b; out.z = -far - c * cw; out.pitch = h.pitch; out.yaw = h.yaw; out.roll = h.roll; return out
 }
 export function createMotion() {
   const low = held(HELD.low, .6249, 1.78), high = held(HELD.high, .6249, 1.78), at = {...low}, v = Object.fromEntries(KEYS.map(k => [k, 0])), turn = {x: 0, y: 0}, want = {...low}
-  let walk = 0, time = 0, rest = 0, pace = 0, down = 0, shake = 0, tall0 = .6249, wide0 = 1.78
+  let walk = 0, time = 0, rest = 0, pace = 0, down = 0, shake = 0, tall0 = .6249, wide0 = 1.78, room0
   return {
     at,
     // The picture has another shape now: be there at once, the picture itself has jumped too.
-    fit(tall, aspect) {
-      if (Math.abs(aspect - wide0) < 1e-3 && Math.abs(tall - tall0) < 1e-4) return; const jump = Math.abs(aspect - wide0) > 1e-3, was = KEYS.map(k => [low[k], high[k]]); held(HELD.low, tall, aspect, low); held(HELD.high, tall, aspect, high); tall0 = tall; wide0 = aspect
+    fit(tall, aspect, room) {
+      const jump = Math.abs(aspect - wide0) >= 1e-3 || room !== room0
+      if (!jump && Math.abs(tall - tall0) < 1e-4) return
+      const was = KEYS.map(k => [low[k], high[k]])
+      held(HELD.low, tall, aspect, low, room); held(HELD.high, tall, aspect, high, room)
+      tall0 = tall; wide0 = aspect; room0 = room
       KEYS.forEach((k, i) => { const d = jump ? mix(low[k] - was[i][0], high[k] - was[i][1], this.raise ?? 0) : 0; at[k] += d })
     },
     raise: 0,

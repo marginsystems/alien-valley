@@ -43,7 +43,7 @@ export class Scanner {
     const goal = this.on ? 1 : 0; this.glow += (goal - this.glow) * (1 - Math.exp(-dt * (goal ? 9 : 5))); if (this.on) { if (this.lit !== a) { this.dark(); this.sweep = 0 } this.lit = a }
     if (this.lit) {
       const s = this.lit.skin.scan, [z0, z1] = this.lit.wear.span, long = z1 - z0; this.sweep = (this.sweep ?? 0) + dt / clamp(long * .5, .8, 3.2)
-      if (s) { s.x = z0 - long * .05 + (this.sweep % 1) * long * 1.35; s.y = this.glow * .55; s.z = clamp(long / 60, .02, .14); s.w = long * .16 }
+      if (s) { s.x = z0 + ((this.sweep % 1) * 1.24 - .04) * long; s.y = this.glow * .82; s.z = clamp(long / 40, .035, .26); s.w = long * .11 }
       if (this.glow < .01) this.dark()
     }
     return done

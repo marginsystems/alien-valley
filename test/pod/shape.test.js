@@ -69,3 +69,17 @@ test('the bulb at the window swings clear of pane and heads', () => {
   const b = LOOSE.bulb2, reach = Math.sin(.55) * b.long + .055 // .55 is as far as a pendulum goes in loose.js
   assert.ok(b.z - reach > -HULL.deep + .052 + .01, 'pane'); assert.ok(b.z + reach < ROOM.back + .3 - .12, 'a head at the desk'); assert.ok(Math.abs(b.x) + reach < PANE.half)
 })
+
+test('touch controls leave the whole scanner display visible when lowered and raised', () => {
+  for (const [w, h, x, y] of [[390, 844, 16, 726], [320, 568, 16, 450], [667, 375, 489, 203], [1024, 768, 845, 596]]) {
+    const room = {right: x > w / 2 ? 2 * x / w - 1 : 1, bottom: x > w / 2 ? 1 : 2 * y / h - 1}
+    const tall = Math.tan((w > h ? 32 : 37) * Math.PI / 180)
+    for (const pose of [HELD.low, HELD.high]) {
+      const at = held(pose, tall, w / h, {}, room)
+      for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+        const [u, v] = seen(at, tall, w / h, [dx * LCD.w / 2, LCD.y + dy * LCD.h / 2, LCD.z])
+        assert.ok(u > 0 && v > .5 && (u * w < x || v * h < y), `${w}×${h} at ${[u, v]}`)
+      }
+    }
+  }
+})
