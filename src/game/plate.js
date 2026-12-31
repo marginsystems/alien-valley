@@ -14,7 +14,8 @@ export function plate(a, {renderer, scene, sun, draw}) {
   const mid = (span[0] + span[1]) / 2, floor = w.legs.reduce((sum, l) => sum + l.plant.y, 0) / w.legs.length; at.set(w.x + s * mid * .8, floor + up * .5, w.z + c * mid * .8)
   const camera = new T.PerspectiveCamera(fov, W / H, .1, far * 3); camera.position.copy(at).addScaledVector(way, far); camera.position.y += far * .06; camera.lookAt(at); camera.updateMatrixWorld()
   // On a slope the legs or the head would leave the page: then the camera goes along and further back.
-  const ends = [...w.legs.flatMap(l => [l.knee, l.ankle, l.foot]), ...w.tail.map(t => t.p), w.head.base, w.head.base.clone().addScaledVector(w.head.dir, a.plan.head.length)], q = new T.Vector3(), box = new T.Box3()
+  // The first point of the tail is left out: without a tail nobody sets it, and it lies at the origin of the world.
+  const ends = [...w.legs.flatMap(l => [l.knee, l.ankle, l.foot]), ...w.tail.slice(1).map(t => t.p), w.head.base, w.head.base.clone().addScaledVector(w.head.dir, a.plan.head.length)], q = new T.Vector3(), box = new T.Box3()
   let foot = .5 + up * .5 / (2 * need), dist = camera.position.distanceTo(at)
   for (let i = 0; i < 2; i++) {
     box.makeEmpty(); for (const e of ends) box.expandByPoint(q.copy(e).project(camera))
