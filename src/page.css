@@ -8,7 +8,7 @@ html, body { height: 100%; overflow: hidden; background: #2b2824; color: var(--i
 #dark { background: radial-gradient(ellipse at center, #1a0f0700 20%, #1a0f07cc 62%, #120a05 100%); opacity: 0 }
 #black { background: #0c0907; opacity: 0 }
 #dot { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 4px; height: 4px; border-radius: 50%; border: 1.5px solid transparent; background-color: #fff6e8 }
-#aim { position: absolute; left: 50%; top: calc(50% + 30px); translate: -50% 0; width: 260px; display: grid; gap: 7px; justify-items: center; text-align: center }
+#aim { position: absolute; left: 50%; top: calc(50% + max(30px, 5.2vh)); translate: -50% 0; width: 260px; display: grid; gap: 7px; justify-items: center; text-align: center }
 #tag, #hint, #news, #count { display: grid } #tag > *, #hint > *, #news > *, #count > * { grid-area: 1 / 1 }
 #tag b { font-weight: 600; font-size: 16px } #tag p { color: var(--dim); font-size: 14px }
 #pod { position: absolute; translate: -50% -50%; display: grid; justify-items: center; gap: 5px; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap }
