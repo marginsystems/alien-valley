@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {Nursery, Creature} from './animal/creature.js'
-import {Pilot} from './animal/pilot.js'
+import {Pilot, clear} from './animal/pilot.js'
+import {Reel} from './film/reel.js'
 import {Chase} from './camera.js'
 import {clamp} from './animal/random.js'
 
@@ -12,14 +13,14 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; ren
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, .05, 4000)
 const parts = plain ? await import('./animal/standin.js') : {...await import('./parts.js')}
 const world = await parts.createWorld({renderer, scene, camera, onProgress() {}}), {ground} = world
-const nursery = new Nursery(), chase = new Chase(camera, ground), animals = []
+const nursery = new Nursery({plain}), chase = new Chase(camera, ground), animals = []
 let now = null, seed = +(ask.get('seed') ?? 9), pilot = null, hands = 0, next = null
 const held = new Set(), jump = new T.Vector3(), motion = {springs: []}
 
 function size() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
 addEventListener('resize', size); size()
 
-const add = (grown, place) => { const a = new Creature(grown, {ground, scene, place, skin: parts.createSkin({plan: grown.plan, light: world.light, renderer})}); a.pilot = new Pilot(a.walker, ground, grown.plan.seed); animals.push(a); return a }
+const add = (grown, place) => { const a = new Creature(grown, {ground, scene, place, skin: parts.createSkin({plan: grown.plan, light: world.light, renderer, laid: grown.laid})}); a.pilot = new Pilot(a.walker, ground, grown.plan.seed); animals.push(a); return a }
 const start = ground.starts?.[0] ?? {x: 0, z: 0, heading: 0}
 
 // The new one is met a little further on. The camera travels, nothing pops.
@@ -70,7 +71,7 @@ function steer(dt) {
   if (go || run || left || right || stop) hands = 7
   hands = Math.max(0, hands - dt)
   if (!hands) return pilot.update(dt)
-  w.want.speed = stop ? 0 : run ? p.top : go ? p.walk : left || right ? w.want.speed : 0; w.want.turn = (left ? 1 : 0) - (right ? 1 : 0)
+  w.want.speed = stop ? 0 : run ? p.top : go ? p.walk : left || right ? w.want.speed : 0; w.want.turn = clear(w, ground, (left ? 1 : 0) - (right ? 1 : 0))
 }
 function advance(dt) {
   for (const a of animals) { if (a === now) { if (!film) steer(dt) } else a.pilot.update(dt); a.update(dt, world) }
@@ -82,9 +83,11 @@ if (film) {
   window.film = {
     T, scene, camera, renderer, world, ground, animals, nursery, chase, get now() { return now },
     async grow(n, wish, place) { const g = await nursery.grow(n, wish); const a = add(g, place ?? start); now = a; return {name: a.plan.name, form: a.plan.form, height: a.plan.height, size: a.size, walk: a.plan.walk, trot: a.plan.trot, top: a.plan.top, kind: a.plan.skin.kind} },
+    put(g, place) { const a = add(g, place); now ??= a; return a }, focusOn(a) { now = a },
     clear() { while (animals.length) animals.shift().dispose(); now = null },
     advance, draw, look(eye, at, fov = 30) { camera.fov = fov; camera.position.set(...eye); camera.lookAt(...at); camera.near = .02; camera.updateProjectionMatrix(); camera.updateMatrixWorld() }
   }
+  window.film.reel = new Reel(window.film, clamp)
   window.ready = true
 } else {
   await meet({}, seed); veil.classList.add('gone')
