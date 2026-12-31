@@ -4,7 +4,7 @@ import { openGround } from './ground.js';
 import { begin, bytes, json, noiseMap } from './load.js';
 import { createDays, lightOf } from './days.js';
 import { createDome, createEnvironment, loadSky } from './sky.js';
-import { createShade, createTerrain, loadLand } from './terrain.js';
+import { createShade, createTerrain, LAND_MAPS, loadLand } from './terrain.js';
 import { loadRocks } from './rocks.js';
 import { createPrints } from './prints.js';
 import { createDust } from './dust.js';
@@ -32,7 +32,7 @@ const QUALITY = [
   { shadow: 4096, contact: 256, reach: [9, 10, 10.5], slide: .76, side: 32, shade: 256, error: 1.3, litter: 11, texture: 2048, fine: 16 },
 ];
 
-export async function createWorld({ renderer, scene, camera, onProgress = () => {}, assets = `${import.meta.env?.BASE_URL ?? '/'}world/`, quality }) {
+export async function createWorld({ renderer, scene, camera, onProgress = () => {}, onLight = () => {}, assets = `${import.meta.env?.BASE_URL ?? '/'}world/`, quality }) {
   // Without a wish: what the address asks for (?quality=2), or what the device looks like.
   quality = +(quality ?? new URLSearchParams(globalThis.location?.search).get('quality') ?? (globalThis.matchMedia?.('(pointer: coarse)').matches ? 0 : 1));
   quality = Math.min(2, Math.max(0, Math.round(quality) || 0));
@@ -76,13 +76,17 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   };
   const weather = createWeather({ renderer, scene, light, lamp, target, soil, uniforms, prints });
   scene.environment = weather.texture;
-  const [{ sunNear, sunFar, ...land }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]);
-  Object.assign(uniforms, land);
+  // The shader of the ground takes longest by far, so it is asked for before the pictures of the ground are open.
+  for (const k of LAND_MAPS) uniforms[k] = { value: null };
+  const terrain = createTerrain(ground, uniforms, look), dome = createDome(sky, uniforms);
+  renderer.compile(terrain.mesh, camera, scene);
+  onLight(light, ground);                            // from here on the page can ask for the shaders of what else stands in this light
+  mark('ground asked for');
+  const [{ sunNear, sunFar, ...open }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]), land = {};
+  for (const k of LAND_MAPS) { land[k] = uniforms[k]; land[k].value = open[k].value; }
   mark('ground and rocks open');
 
-  const terrain = createTerrain(ground, uniforms, look);
   const litter = look.litter ? createLitter(rocks, uniforms, look.litter) : null;
-  const dome = createDome(sky, uniforms);
   // The disc keeps the sun's light but not its full glare: nothing on screen gains from more.
   dome.material.uniforms.uDisc.value.copy(morning.lamp).multiplyScalar(90);
   const shade = createShade(ground, look.shade);

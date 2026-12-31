@@ -2,7 +2,6 @@
 import * as T from 'three'
 import {Creature, Nursery} from './animal/creature.js'
 import {createWorld, createSkin, createStorm, createPod, createTool} from './parts.js'
-import {grow as plan} from './animal/genome.js'
 import {valley} from './game/valley.js'
 import {Game} from './game/game.js'
 import {Input} from './game/input.js'
@@ -28,27 +27,30 @@ addEventListener('resize', size); size()
 let number = Math.max(1, +(ask.get('valley') ?? 1) | 0)
 const nursery = new Nursery(), grow = (seed, wish) => nursery.grow(seed, wish), here = valley(number)
 // The first animals grow while the valley loads.
-const first = new Map(), near = k => k.form === 'grazer'; for (const k of here.species) if (k.wave === 0 && (film || near(k))) for (const young of k.young ? [false, true] : [false]) first.set(k.form + young, grow(k.seed, {form: k.form, ...(young ? {young: .48} : {})}))
-const world = await createWorld({renderer, scene, camera, quality, onProgress(p) { bar.style.transform = `scaleX(${p * .8})` }})
+// Through the window one sees the crabs, before the door stand the grazers, the striders are out of view of both.
+const ORDER = ['crab', 'grazer', 'strider'], first = new Map(); for (const k of here.species.filter(k => k.wave === 0).sort((a, b) => ORDER.indexOf(a.form) - ORDER.indexOf(b.form))) for (const young of k.young ? [false, true] : [false]) first.set(k.form + young, grow(k.seed, {form: k.form, ...(young ? {young: .48} : {})}))
+let skins = null; const world = await createWorld({renderer, scene, camera, quality, onLight(light, ground) { skins = dummies(light, ground); for (const a of skins) renderer.compile(a.group, camera, scene) }, onProgress(p) { bar.style.transform = `scaleX(${p * .8})` }})
 mark('world'); const [storm, pod, tool] = await Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})])
 const make = {skin: o => createSkin({light: world.light, renderer, ...o}), grow(seed, wish) { const k = wish.form + !!wish.young, f = first.get(k); if (f) { first.delete(k); return f } return grow(seed, wish) }}
 const hud = new Hud(touch), input = new Input(canvas); let game = null
 bar.style.transform = 'scaleX(.88)'; mark('storm, pod, tool')
 
 // The bodies take longest, in workers of their own. Meanwhile the page and the graphics card get everything else ready.
+// The first picture waits for the herd one sees in it, the button for the one before the door (`met`). With ?play for all.
 async function arrive(v) {
-  const g = new Game({renderer, scene, camera, world, storm, pod, tool, valley: v, place: HOME, make, hud}), kinds = g.kindsOf(0), now = kinds.filter(k => film || near(k))
-  const bodies = Promise.all(now.flatMap(k => k.young ? [g.body(k), g.body(k, true)] : [g.body(k)])); await rehearse(g); mark('rehearsal'); await bodies; mark('bodies'); g.populate(0)
-  for (const k of kinds) if (!now.includes(k)) follow(g, k)
+  const g = new Game({renderer, scene, camera, world, storm, pod, tool, valley: v, place: HOME, make, hud}), kinds = g.kindsOf(0), grown = new Map(), there = new Set()
+  for (const k of [...kinds].sort((a, b) => ORDER.indexOf(a.form) - ORDER.indexOf(b.form))) grown.set(k, Promise.all(k.young ? [g.body(k), g.body(k, true)] : [g.body(k)]).then(() => there.add(k)))
+  await rehearse(g); mark('rehearsal'); await Promise.all(kinds.filter(k => film || k.form === ORDER[0]).map(k => grown.get(k))); mark('bodies'); g.populate(0)
+  const late = new Map(kinds.filter(k => !there.has(k)).map(k => [k.form, follow(g, k, grown.get(k))])); g.met = late.get(ORDER[1])
   while (g.queue.length) g.queue.shift()()
   for (let i = 0; i < 90; i++) { for (const h of g.herds) h.update(1 / 30); for (const m of g.minds) { m.update(1 / 30, null, null, g.minds); m.a.update(1 / 30, null) } }
   mark('herds'); await renderer.compileAsync(scene, camera); mark('shaders'); await meet(g); mark('first looks'); hud.forget(); return g
 }
-// The herd before the door is there from the start. The others grow while the title is up, and settle where nobody looks.
-async function follow(g, k) {
-  const empty = g.herds.find(h => h.kind === k), at = {x: empty.x, z: empty.z}, unseen = () => { if (g.state === 'title') return true; const p = g.player, a = Math.atan2(at.x - p.pos.x, at.z - p.pos.z) - p.yaw; return Math.cos(a) < .3 }
-  g.herds.splice(g.herds.indexOf(empty), 1); await Promise.all(k.young ? [g.body(k), g.body(k, true)] : [g.body(k)])
-  while (!unseen()) await new Promise(r => setTimeout(r, 200)); if (!g.gone && !g.wave) { g.settle(k, at); mark(k.form) }
+// A herd that is not grown yet settles later, at the place it would have had, while nobody looks there.
+async function follow(g, k, grown) {
+  const empty = g.herds.find(h => h.kind === k), at = {x: empty.x, z: empty.z}, p = g.player, seen = () => Math.cos(Math.atan2(at.x - p.pos.x, at.z - p.pos.z) - p.yaw) > .3
+  g.herds.splice(g.herds.indexOf(empty), 1); await grown; while (seen()) await new Promise(r => setTimeout(r, 200))
+  if (!g.gone && !g.wave) { g.settle(k, at); mark(k.form) }
 }
 // Everything is drawn once behind the veil: a graphics card prepares a thing when it sees it for the first time, and
 // that must not happen while somebody plays.
@@ -60,14 +62,13 @@ function look(a) {
 }
 // One triangle in each kind of skin, so that the shaders of the animals are finished before the animals are. Kept, or
 // their shaders are thrown away.
-function dummies(g) {
+function dummies(light, ground) {
   const body = () => ({position: new Float32Array([0, .5, 0, .3, 1, 0, 0, 1, .3]), normal: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), tone: new Float32Array(12), part: new Float32Array(12), grain: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), bone: new Uint8Array(12), weight: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), index: new Uint32Array([0, 1, 2]), light: [], eyes: [{centre: [0, 0, 0], r: .03, out: [1, 0, 0], up: [0, 1, 0], axis: [0, 0, 1], close: 1}]})
-  const k = g.valley.species[0], first = plan(k.seed, {form: k.form})
-  return ['hide', 'scales', 'smooth'].map((kind, i) => { const p = {...first, skin: {...first.skin, kind}}, laid = {vertices: 3, data: new Float32Array(12)}; return new Creature({plan: p, body: body(), laid}, {ground: g.ground, scene, place: {x: HOME.x + 6 + i, z: HOME.z + 6, heading: 0}, skin: make.skin({plan: p, laid})}) })
+  return ['hide', 'scales', 'smooth'].map((kind, i) => { const first = here.species[0].plan, plan = {...first, skin: {...first.skin, kind}}, laid = {vertices: 3, data: new Float32Array(12)}; return new Creature({plan, body: body(), laid}, {ground, scene: new T.Group(), place: {x: HOME.x + 6 + i, z: HOME.z + 6, heading: 0}, skin: createSkin({light, renderer, plan, laid})}) })
 }
 const rehearse = g => aside(async () => {
   if (!rehearse.skins) {
-    rehearse.skins = dummies(g); await renderer.compileAsync(scene, camera); mark('shaders of all')
+    rehearse.skins = skins ?? dummies(world.light, world.ground); for (const a of rehearse.skins) scene.add(a.group); await renderer.compileAsync(scene, camera); mark('shaders of all')
     for (const a of rehearse.skins) { look(a); await breath(); scene.remove(a.group) }
   }
   // Every kind of stone, also what lies behind the eye or far away: its pictures travel to the graphics card now.
@@ -111,13 +112,13 @@ const lines = touch ? 'Left thumb walks, right thumb looks.' : '<kbd>W</kbd><kbd
 $('#keysline').innerHTML = lines; let paused = false
 const play = () => { paused = game.resting = false; hud.pause.set(false); input.on = true; if (!touch) input.lock() }
 const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = game.resting = true; input.on = false; input.drop(); input.free(); hud.pause.set(true) }
-$('#go').onclick = () => { if (game.state === 'title') { game.begin(); play(); listen(loud, true) } }
+$('#go').onclick = () => { if (game.state === 'title' && game.ready) { game.begin(); play(); listen(loud, true) } }
 $('#on').onclick = play; $('#sound').onclick = $('#sound2').onclick = () => listen()
 $('#stay').onclick = () => { game.state = 'play'; play() }
 async function elsewhere() {
   if (elsewhere.busy) return; elsewhere.busy = true; input.on = false; input.free(); $('#waitText').textContent = 'Flying to another valley'; bar.style.transform = 'scaleX(.1)'; $('#veil').classList.remove('gone'); await new Promise(r => setTimeout(r, 1250))
   const old = game; old.gone = true; number++; storm.clear(); old.empty(); old.finds.dispose(); for (const j of old.grown.values()) if (j.ready) { j.ready.trial?.dispose(); j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
-  game = await arrive(valley(number)); game.sounds = audio; keep(game); count(); game.ready = true; hud.end.set(false); bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
+  const g = game = await arrive(valley(number)); game.sounds = audio; keep(game); count(); Promise.resolve(g.met).then(() => { g.ready = true }); hud.end.set(false); bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
 }
 $('#other').onclick = $('#again').onclick = elsewhere
 $('#closeBook').onclick = () => { game.reading = false; play() }
@@ -132,7 +133,7 @@ const nothing = {x: 0, z: 0, turnX: 0, turnY: 0, hits: []}
 function step(dt, want) { game.advance(dt, want); game.draw(dt) }
 window.game = () => game; window.parts = {T, Bot, plate, Voices, Sound, renderer, scene, camera, world, storm, pod, tool, hud, input, valley, listen}
 if (film) { window.step = step; window.ready = true } else {
-  game.ready = true; step(1 / 60, nothing); mark('first picture'); $('#veil').classList.add('gone'); window.ready = true
+  const g = game; Promise.resolve(g.met).then(() => { g.ready = window.ready = true; mark('button') }); step(1 / 60, nothing); mark('first picture'); $('#veil').classList.add('gone')
   let last = performance.now(), slow = 0, count = 0, late = 0, calm = 0, tries = 0, most = sharp; const least = touch ? .65 : 1
   renderer.setAnimationLoop(t => {
     const raw = (t - last) / 1000; last = t; if (elsewhere.busy) return; const dt = clamp(raw, 0, .05)
