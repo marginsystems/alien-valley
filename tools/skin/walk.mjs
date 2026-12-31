@@ -8,11 +8,10 @@ await page.evaluate(async forms => { const g = game(); g.ready = true; g.begin()
 for (const hour of hours.split(',').map(Number)) {
   if (hour) await page.evaluate(async hour => { const {world, camera} = parts; await world.prepareDay(hour); world.day(hour); for (let i = 0; i < 400; i++) world.update(1 / 60, camera) }, hour)
   for (const f of forms) {
-    const slip = await page.evaluate(f => {
-      const g = game(), {world} = parts, k = g.valley.species.find(s => s.form === f); window.one?.dispose(); const a = window.one = g.born(k, {x: 14, z: 30, heading: 5.6}), w = a.walker; let low = 0
-      for (let i = 0; i < 260; i++) { w.want.speed = a.plan.walk; w.want.turn = 0; w.want.low = 0; w.want.gaze = null; w.want.call = 0; a.update(1 / 60, world); if (i > 120) { let best = 9; for (const l of w.legs) best = Math.min(best, Math.abs(l.tip.y - world.ground.height(l.tip.x, l.tip.z))); low = Math.max(low, best) } }
-      return (low * 1000).toFixed(0) + ' mm above the ground at worst, for the lowest toe'
-    }, f); console.log(hour, f, slip)
+    await page.evaluate(f => {
+      const g = game(), {world} = parts, k = g.valley.species.find(s => s.form === f); window.one?.dispose(); const a = window.one = g.born(k, {x: 14, z: 30, heading: 5.6}), w = a.walker
+      for (let i = 0; i < 260; i++) { w.want.speed = a.plan.walk; w.want.turn = 0; w.want.low = 0; w.want.gaze = null; w.want.call = 0; a.update(1 / 60, world) }
+    }, f); console.log(hour, f)
     for (const far of [12, 3]) {
       await page.evaluate(far => {
         const {T, camera, renderer, scene, world} = parts, a = window.one, w = a.walker, first = w.spine[0].p, last = w.spine[w.spine.length - 1].p, fwd = last.clone().sub(first).setY(0).normalize(), left = new T.Vector3(fwd.z, 0, -fwd.x), c = a.focus.clone()
