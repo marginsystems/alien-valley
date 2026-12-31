@@ -1,0 +1,164 @@
+// Everything that is not an animal, as the heat view sees it: ground and stone in greys, what the sun has warmed a little lighter, machines
+// and lamps with a warmth of their own.
+//
+// No material of another team is copied here. Each one is asked for its own vertex shader (it may place stones, slide patches of land or push
+// a tool out of a wall), and only the last step, the colour, is ours. So a change over there arrives here by itself.
+import * as T from 'three'
+import {LAND, NOISE} from '../world/glsl.js'
+import {SOIL} from '../world/terrain.js'
+import {COMMON} from './glsl.js'
+
+const HEAD = /* glsl */`
+#include <common>
+${COMMON}
+uniform vec3 uSun; uniform vec4 uWarmAt[4]; uniform float uWarmth[4];
+varying vec3 hView, hNormal, hRest;
+void give(float cold, float hot, float glow, vec3 world) {
+  for (int i = 0; i < 4; i++) if (uWarmth[i] > 0.) { vec3 d = world - uWarmAt[i].xyz; hot = max(hot, uWarmth[i] * exp(-dot(d, d) / (uWarmAt[i].w * uWarmAt[i].w))); }
+  throughAir(cold, hot, world); gl_FragColor = vec4(cold, hot, glow, 1.);
+}
+`
+const TRAIL = /* glsl */`
+uniform sampler2D uTrail; uniform vec3 uTrailAt;
+float trail(vec2 p) { vec2 q = (p - uTrailAt.xy) * uTrailAt.z, e = 1. - smoothstep(.42, .5, abs(q)); return uTrailAt.z > 0. && e.x * e.y > 0. ? texture(uTrail, q + .5).r * e.x * e.y : 0.; }
+`
+
+const GROUND = /* glsl */`${HEAD}${NOISE}${LAND}${SOIL}${TRAIL}
+varying vec3 vWorld;
+void main() {
+  vec2 p = vWorld.xz, px = dFdx(p), py = dFdy(p); float wide = max(length(px), length(py)), away = distance(vWorld, cameraPosition);
+  Land land = landAt(p, px, py);
+  float loose = land.cover.r + (noise1(p * 2.7) - .5) * .3, sandy = smoothstep(.25, .75, loose);
+  vec3 t = textureGrad(uGroundRelief, vec3(mat2(.921, -.389, .389, .921) * p / 2.48, 0.), px / 2.48, py / 2.48).rgb, s = textureGrad(uGroundRelief, vec3(p.yx / 2.9 + .3, 1.), px.yx / 2.9, py.yx / 2.9).rgb;
+  t = mix(t, s, sandy); vec2 slope = (t.xy * 2. - 1.) * vec2(1., -1.);
+  float mid = scanHigh(p + 7. * noise1(p * .021), px, py, 31., 0.) - .5, big = scanHigh(p.yx + 60. * noise1(p * .003), px.yx, py.yx, 270., 1.) - .5;
+  float bare = land.cover.g; vec3 n = land.normal;
+  // Bare rock: its sheets hold the day's warmth each in its own way, so cliffs show their layers.
+  float sheets = 0., grain = t.b - .5; vec3 lean = vec3(slope.x, 0., slope.y) * .7;
+  if (bare > .02) {
+    float tilt = vWorld.y + .30 * dot(p, uDip), wobble = (noise1(p * .045) - .5) * 2.4 + (noise1(p * .4) - .5) * .5;
+    float rows = dot(layersOfRock((tilt + wobble) / 14.), vec3(.33)) / dot(uStrataMean, vec3(.33)) - 1., far = smoothstep(60., 320., away);
+    rows = mix(rows, dot(layersOfRock((tilt + wobble * 5.) / 130. + .37), vec3(.33)) / dot(uStrataMean, vec3(.33)) - 1., far * .75 + .12);
+    sheets = bare * (rows * .55 + (noise1(vec2(tilt * 5.5 + wobble, dot(p, vec2(-uDip.y, uDip.x)) * .21)) - .5) * .5 * (1. - smoothstep(.05, .3, wide)));
+    vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z; float k = smoothstep(.02, .15, wide);
+    vec2 a = vec2(p.y, tilt), b = vec2(p.x, tilt); vec3 ra = mix(textureGrad(uGroundRelief, vec3(a / 1.83, 2.), vec2(px.y, dFdx(tilt)) / 1.83, vec2(py.y, dFdy(tilt)) / 1.83).rgb, textureGrad(uGroundRelief, vec3(a / 13.1, 2.), vec2(px.y, dFdx(tilt)) / 13.1, vec2(py.y, dFdy(tilt)) / 13.1).rgb, k);
+    vec3 rb = mix(textureGrad(uGroundRelief, vec3(b / 1.83, 2.), vec2(px.x, dFdx(tilt)) / 1.83, vec2(py.x, dFdy(tilt)) / 1.83).rgb, textureGrad(uGroundRelief, vec3(b / 13.1, 2.), vec2(px.x, dFdx(tilt)) / 13.1, vec2(py.x, dFdy(tilt)) / 13.1).rgb, k);
+    float side = clamp(w.x + w.z, 0., 1.) * smoothstep(.05, .5, bare); vec3 r = (ra * w.x + rb * w.z) / max(w.x + w.z, .001);
+    grain = mix(grain, r.b - .5, side); lean = mix(lean, w.x * vec3(0., -(r.y * 2. - 1.), r.x * 2. - 1.) + w.z * vec3(r.x * 2. - 1., -(r.y * 2. - 1.), 0.), side);
+  }
+  n = normalize(n + lean * (1. - .5 * smoothstep(.01, .2, wide)));
+  float lit = land.sun * (.30 + .70 * smoothstep(-.05, .75, dot(n, uSun)));
+  // Open to the sky it has lost warmth; stone took more of the sun than sand; what lies low between the grains is cooler.
+  float cold = .100 + .190 * lit + .022 * (1. - land.open) + .050 * bare - .014 * sandy;
+  cold *= 1. + grain * mix(.95, .50, sandy) + mid * mix(.25, .60, smoothstep(.01, .12, wide)) + big * .45 + sheets;
+  float step_ = trail(p);
+  give(clamp(cold, .03, .5), step_, 0., vWorld);
+}`
+
+const ROCK = /* glsl */`${HEAD}${NOISE}${TRAIL}
+uniform highp sampler2DArray uRockColour, uRockRelief;
+varying vec2 vAt; varying vec3 vWorld, vFace; varying vec4 vStone; varying float vUp, vTint, vPart;
+void main() {
+  if (vPart > .005) {
+    float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))), t = (vPart < .5 ? vPart - .01 : vPart - .51) / .48;
+    if ((vPart < .5) != (grain < t)) discard;
+  }
+  vec3 at = vec3(vAt, vStone.x), relief = texture(uRockRelief, at).rgb, n = normalize(vFace), wx = dFdx(vWorld), wy = dFdy(vWorld); vec2 ux = dFdx(vAt), uy = dFdy(vAt);
+  float light = dot(texture(uRockColour, at).rgb, vec3(.33));
+  vec3 a = cross(wy, n), b = cross(n, wx), t = a * ux.x + b * uy.x, u = a * ux.y + b * uy.y; float s = inversesqrt(max(max(dot(t, t), dot(u, u)), 1e-20));
+  vec3 bump = relief * 2. - 1.; bump.z = sqrt(max(0., 1. - dot(bump.xy, bump.xy))); n = normalize(t * s * bump.x - u * s * bump.y + n * bump.z);
+  float sun = mix(vStone.y, vStone.z, smoothstep(.1, .6, vUp)), lit = sun * smoothstep(-.15, .85, dot(n, uSun) * .55 + dot(normalize(vFace), uSun) * .45);
+  // The side that stood in the sun, dark stone more than pale; the foot is as cool as the ground.
+  float cold = .118 + (.205 + .05 * fract(vTint * 3.7)) * lit * smoothstep(-.05, .4, vUp) * (1.12 - .8 * light) + .035 * (1. - n.y) * .5;
+  cold *= .80 + .55 * light + .16 * (fract(vTint * 7.3) - .5) + .10 * bump.x;
+  give(clamp(cold, .03, .55), trail(vWorld.xz) * (1. - smoothstep(.1, .35, vUp)), 0., vWorld);
+}`
+
+const SKY = /* glsl */`
+#include <common>
+${COMMON}
+varying vec3 vRay;
+void main() {
+  vec3 d = normalize(vRay); float up = max(d.y, 0.);
+  // A clear sky is the coldest thing there is. Low down one looks through more air, and thin cloud gives a little back.
+  float cold = mix(.112, .036, 1. - exp(-up * 5.5)), veil = hum(vec3(d.x / (d.y + .22), 4., d.z / (d.y + .22)) * vec3(.17, 1., .13) + vec3(uTick * .0006, 0., 0.)).r * .6 + hum(vec3(d.x / (d.y + .22), 9., d.z / (d.y + .22)) * vec3(.55, 1., .47)).b * .4;
+  cold += .022 * smoothstep(.45, .85, veil) * smoothstep(.02, .2, up);
+  float hot = 0.; if (uStorm.w > 0.) throughAir(cold, hot, cameraPosition + d * min(4000., (230. + 130. * hum(vec3(d.x, d.z, uTick * .004) * 1.7).r) / max(d.y, .01))); gl_FragColor = vec4(cold, 0., 0., 1.);
+}`
+
+// Made by hand: shapes only, a little of the sun, and as warm as it is said to be.
+const THING = /* glsl */`${HEAD}
+uniform float uWarm;
+#ifdef BAKED
+uniform sampler2D uBake; varying vec2 vBakeUv; flat varying float vMat;
+#endif
+void main() {
+  vec3 world = (uCam * vec4(hView, 1.)).xyz, n = mat3(uCam) * normalize(hNormal); if (!gl_FrontFacing) n = -n;
+  #ifdef FLAT
+  n = normalize(cross(dFdx(world), dFdy(world)));
+  #endif
+  float cold = .125 + .085 * max(dot(n, uSun), 0.) + .028 * (n.y * .5 + .5), hum = texture(uHum, hRest * .9).r - .5;
+  #ifdef BAKED
+  vec4 b = texture(uBake, vBakeUv); b *= b * b; cold *= .62 + .55 * clamp(b.r + b.g, 0., 1.) + .16 * b.b; cold *= .88 + .24 * fract(floor(vMat + .5) * .618);
+  #endif
+  cold *= 1. + .16 * hum;
+  give(cold, uWarm * (.86 + .3 * hum), .1 * step(.5, uWarm), world);
+}`
+
+// Somebody in a suit: warmth leaks out at the head and the chest, boots stay cool.
+const PERSON = /* glsl */`${HEAD}
+uniform vec4 uStands; uniform float uFar;
+void main() {
+  vec3 world = (uCam * vec4(hView, 1.)).xyz, n = normalize(hNormal), v = normalize(-hView); float nv = abs(dot(n, v)), up = world.y - uStands.y;
+  float t = mix(.26, .50, smoothstep(.1, 1.1, up)) + .24 * smoothstep(1.42, 1.62, up) + .10 * exp(-pow((up - 1.25) / .16, 2.));
+  t += .20 * (texture(uHum, (world - uStands.xyz) * .85).r - .5) + .10 * (texture(uHum, (world - uStands.xyz) * 3.1).g - .5);
+  give(0., max(t * mix(.6, 1., sqrt(nv)), uFar * .7), .22 + .78 * uFar, world);
+}`
+
+// What has a picture of its own to show, like the scanner's display: it stays what it is, in grey.
+const KEEP = '\n{ float g = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722)); gl_FragColor = vec4(.05 + pow(clamp(g, 0., 1.), .4545) * .55, .16 + .12 * g, 0., 1.); }\n}'
+
+const nothing = new T.ShaderMaterial({visible: false})
+const LIT = m => m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial || m.isMeshToonMaterial || m.isMeshMatcapMaterial
+
+export function createCold({uniforms, renderer, trail}) {
+  const made = new Map()   // "kind heat" for each material of the game → ours
+  const extra = {ground: trail, rock: trail}
+  function derive(m, kind, own) {
+    const u = {...uniforms, ...extra[kind], ...own}
+    if (m.isShaderMaterial) {
+      if (kind === 'sky') return new T.ShaderMaterial({name: 'heat sky', uniforms: {...m.uniforms, ...u}, vertexShader: m.vertexShader, fragmentShader: SKY, depthWrite: false})
+      // Some other shader of its own: its shape, lit by nothing.
+      const vertexShader = ours(m.vertexShader, 'vec3(0., 0., 1.)', '(modelViewMatrix * vec4(position, 1.)).xyz')
+      return new T.ShaderMaterial({name: 'heat thing', uniforms: {...m.uniforms, ...u}, defines: {...m.defines, FLAT: ''}, side: m.side, vertexShader, fragmentShader: THING})
+    }
+    const lib = T.ShaderLib.physical, key = m.customProgramCacheKey()
+    if (kind === 'keep') {
+      const o = m.clone(); o.name = 'heat keep'; o.defines = {...m.defines}; o.toneMapped = false; o.customProgramCacheKey = () => `heat keep ${key}`
+      o.onBeforeCompile = shader => { m.onBeforeCompile(shader, renderer); shader.fragmentShader = shader.fragmentShader.slice(0, shader.fragmentShader.lastIndexOf('}')) + KEEP }; return o
+    }
+    const o = new T.ShaderMaterial({name: `heat ${kind}`, uniforms: u, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader, side: m.side, defines: {...m.defines}}); if (m.isMeshBasicMaterial) o.defines.FLAT = ''
+    o.onBeforeCompile = shader => {
+      m.onBeforeCompile(shader, renderer)
+      const v = shader.vertexShader.replace('#include <shadowmap_pars_vertex>', '').replace('#include <shadowmap_vertex>', '').replace('#include <fog_vertex>', '').replace('#include <fog_pars_vertex>', '')
+      shader.vertexShader = ours(v, 'transformedNormal', 'mvPosition.xyz')
+      shader.fragmentShader = (kind === 'thing' && shader.uniforms.uBake && /varying [^;]*vBakeUv/.test(v) && /varying float vMat/.test(v) ? '#define BAKED\n' : '') + {ground: GROUND, rock: ROCK, thing: THING, person: PERSON}[kind]
+    }
+    o.customProgramCacheKey = () => `heat ${kind} ${key}`
+    return o
+  }
+  function ours(vertex, normal, view) {
+    const at = vertex.lastIndexOf('}'), open = vertex.search(/void\s+main\s*\(/)
+    return `${vertex.slice(0, open)}\nvarying vec3 hView, hNormal, hRest;\n${vertex.slice(open, at)}\nhView = ${view}; hNormal = ${normal}; hRest = position.xyz;\n}`
+  }
+  const kindOf = m => m.name === 'valley ground' ? 'ground' : m.name === 'valley rocks' ? 'rock' : m.name === 'valley sky' ? 'sky' : m.name === 'scanner display' ? 'keep' : 'thing'
+  const hides = m => !m.visible || m.colorWrite === false || m.transparent || (m.opacity ?? 1) < .5 || m.isPointsMaterial || m.isLineBasicMaterial || m.isSpriteMaterial || !(LIT(m) || m.isShaderMaterial)
+  // `who`: what this belongs to, when it has a warmth of its own or is somebody.
+  function of(m, who) {
+    if (hides(m)) return nothing
+    const kind = who?.person ? (LIT(m) ? 'person' : 'thing') : kindOf(m), key = who ? who.key : kind; let mine = made.get(m); if (!mine) { made.set(m, mine = new Map()); m.addEventListener('dispose', gone) }
+    let o = mine.get(key); if (!o) mine.set(key, o = derive(m, kind, who?.own ?? {uWarm: {value: m.name === 'glove' ? .34 : m.name === 'scanner' ? .10 : 0}})); return o
+  }
+  function gone({target}) { target.removeEventListener('dispose', gone); for (const o of made.get(target)?.values() ?? []) o.dispose(); made.delete(target) }
+  return {of, nothing, dispose() { for (const [m, mine] of made) { m.removeEventListener('dispose', gone); for (const o of mine.values()) o.dispose() } made.clear() }}
+}
