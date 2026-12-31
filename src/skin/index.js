@@ -4,7 +4,7 @@
 //   const mesh = new SkinnedMesh(geometry, skin.material), eyeball = new Mesh(sphere, skin.eye)
 //   skin.fit(geometry)          // optional: does the layout now instead of in the first frame
 //   createSkin({..., laid})      // optional: the layout from `layOut(plan, body)` in fit.js, made in a worker
-//   skin.update(dt, {jiggle})   // jiggle in metres, in world axes
+//   skin.update(dt, {jiggle})   // jiggle in metres, in the axes of the animal: left, up, forward
 //
 // Three kinds: hide, scales, smooth. The mesh also gets a depth material, so shadows wobble along.
 import * as T from 'three'
@@ -45,7 +45,7 @@ export function createSkin({plan, light = {}, renderer, laid}) {
     skinBody: {value: new T.Vector4(plan.height || 1, Math.max(0, PATTERNS.indexOf(look.pattern)), luck, luck * 7.13 % 1)},
     // From cobbled like a rhino to finely wrinkled like an elephant.
     skinStyle: {value: new T.Vector4(1.15 - .5 * dice(1), .35 + .9 * dice(1), .8 + .5 * dice(2), .3 + .7 * dice(3))},
-    skinFolds: {value: FOLDS[kind][2] * (1 + 1.6 * T.MathUtils.smoothstep(plan.height || 1, 1.5, 5))}, // big ones carry more loose skin
+    skinFolds: {value: FOLDS[kind][2] * (1 + .4 * T.MathUtils.smoothstep(plan.height || 1, 1.5, 5))}, // big ones carry more loose skin
     skinJiggle: {value: new T.Vector3()}, skinFit: {value: bare.fit},
     scaleSpots: {value: bare.four}, scaleLists: {value: bare.four}, scaleShift: {value: bare.one}, scaleGrid: {value: new T.Vector4()}, scaleDims: {value: [0, 0, 0, 0]}, scaleSpan: {value: new T.Vector4()}
   }
@@ -58,7 +58,7 @@ export function createSkin({plan, light = {}, renderer, laid}) {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + skinVertexPars)
       .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n' + skinVertexNormal)
-      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + jiggle)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + jiggle)
     shader.fragmentShader = splitShadow(shader.fragmentShader, T.ShaderChunk).replace('#include <common>', '#include <common>\n' + worldPars + skinPars(kind))
       .replace('#include <color_fragment>', skinSurface)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = skRough;')
@@ -78,7 +78,7 @@ export function createSkin({plan, light = {}, renderer, laid}) {
   depth.name = 'skin shadow'
   depth.onBeforeCompile = shader => {
     shader.uniforms.skinJiggle = uniforms.skinJiggle
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 part;\n' + jigglePars).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + jiggle)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 part;\n' + jigglePars).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + jiggle)
   }
   depth.customProgramCacheKey = () => 'alien skin shadow'
 
