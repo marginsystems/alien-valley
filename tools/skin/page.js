@@ -8,6 +8,7 @@ import {grow} from '../../src/animal/genome.js'
 import {Walker} from '../../src/animal/walker.js'
 import {assemble} from '../../src/animal/assemble.js'
 import {Creature} from '../../src/animal/creature.js'
+import {layOut} from '../../src/skin/fit.js'
 
 const renderer = new T.WebGLRenderer({antialias: true, preserveDrawingBuffer: true})
 renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap
@@ -91,24 +92,34 @@ function eye({look = 'elephant', far = .16, sunAt = 50, yaw = 0, pitch = 0, gaze
   Object.assign(lamp.shadow.camera, old); lamp.shadow.camera.updateProjectionMatrix(); lamp.shadow.normalBias = .012; scene.remove(study.group); turn.visible = had; skin.dispose(); study.lids.geometry.dispose()
 }
 // A grown animal: `9`, `9.giant`, `9.crab.scales` (the last word swaps the skin).
-let animal = null
+let animal = null, grown = null, valley = null
+function stand(heading) {
+  if (animal) animal.dispose()
+  const place = valley ? {...valley.ground.starts[0], heading} : {x: 0, z: 0, heading}
+  animal = new Creature(grown, {ground: valley ? valley.ground : level, scene, place, skin: createSkin({plan: grown.plan, light: valley ? valley.light : light, renderer, laid: grown.laid})})
+}
+// The bench in the real place, with its light, dust and footprints.
+async function settle() {
+  const {createWorld} = await import('../../src/world/index.js'); scene.background = null; scene.environment = null; ground.visible = lamp.visible = false; scene.environmentRotation.y = scene.backgroundRotation.y = 0
+  valley = await createWorld({renderer, scene, camera}); sun0.copy(valley.sun.direction).normalize()
+}
 const level = {half: 1e4, height: () => 0, normal: (x, z, out) => out.set(0, 1, 0)}
 function raise(name) {
   const [seed, form, kind] = name.split('.'), t0 = performance.now(), plan = grow(+seed, form ? {form} : {}); if (kind) plan.skin.kind = kind
   const body = assemble(plan, new Walker(plan, level)), t1 = performance.now()
-  if (animal) animal.dispose()
   if (now) turn.visible = false
-  const skin = createSkin({plan, light, renderer}), t2 = performance.now()
-  animal = new Creature({plan, body}, {ground: level, scene, skin, place: {x: 0, z: 0, heading: 0}})
-  const t3 = performance.now(), f = skin.fit(animal.geometry), s = f.body.scales
-  return {name, form: plan.form, kind: skin.kind, pattern: plan.skin.pattern, height: +plan.height.toFixed(2), grain: +plan.skin.grain.toFixed(4), assemble: Math.round(t1 - t0), create: Math.round(t2 - t1), fit: Math.round(performance.now() - t3), kB: Math.round(f.bytes / 1024), scales: s?.many, lost: s?.lost, style: s?.style.name, vertices: f.body.vertices}
+  const laid = layOut(plan, body), t2 = performance.now(); grown = {plan, body, laid}; stand(0)
+  const {skin} = animal, f = skin.fit(animal.geometry), s = f.body.scales
+  return {name, form: plan.form, kind: skin.kind, pattern: plan.skin.pattern, height: +plan.height.toFixed(2), grain: +plan.skin.grain.toFixed(4), assemble: Math.round(t1 - t0), layout: Math.round(t2 - t1), create: Math.round(performance.now() - t2), kB: Math.round(f.bytes / 1024), scales: s?.many, lost: s?.lost, style: s?.style.name, vertices: f.body.vertices}
 }
 const sun0 = sun.clone(), ray = new T.Raycaster()
 // Distances count from the surface that is looked at; 0 fits the whole animal into the picture.
 function visit({at = 'whole', far = 0, sunAt = 60, walk = 0, run = 0, fov = 32} = {}) {
+  const aim = {whole: [1, .55], front: [.4, 1], side: [1, .05], rear: [.8, -1], back: [.5, -.3], face: [.35, 1], foot: [.7, 1], tail: [1, -.4]}[at] || [1, .4]
+  if (valley) { const s = Math.atan2(sun0.x, sun0.z) + sunAt * Math.PI / 180; stand(s - Math.atan2(aim[0], aim[1])) }
   const w = animal.walker, plan = animal.plan, H = plan.height, D = plan.depth, L = plan.head.length
   w.want.speed = run ? plan.top : walk ? plan.trot : 0; w.want.turn = 0
-  const steps = Math.round((run || walk || .5) * 60); for (let i = 0; i < steps; i++) animal.update(1 / 60, {step() {}})
+  const steps = Math.round((run || walk || .5) * 60); for (let i = 0; i < steps; i++) { animal.update(1 / 60, valley || {step() {}}); if (valley) valley.update(1 / 60, camera, animal.focus, animal.size * 1.15) }
   const yaw = w.yaw, forward = V(Math.sin(yaw), 0, Math.cos(yaw)), left = V(Math.cos(yaw), 0, -Math.sin(yaw)), local = (x, y, z) => V(0, y, 0).addScaledVector(left, x).addScaledVector(forward, z)
   const half = Math.floor(w.parts / 2), mid = w.spine[half].p.clone(), leg = w.legs.findLast(l => l.side > 0), head = w.head.base.clone().addScaledVector(w.head.dir, L * .45), ball = animal.eyes[0] && V().setFromMatrixPosition(animal.eyes[0].matrix), out = ball && V().setFromMatrixColumn(animal.eyes[0].matrix, 2).normalize()
   const [p, side] = {
@@ -122,6 +133,10 @@ function visit({at = 'whole', far = 0, sunAt = 60, walk = 0, run = 0, fov = 32} 
   animal.mesh.skeleton.update(); scene.updateMatrixWorld(true)
   if (!far) far = animal.size * 1.9 / Math.tan(fov * Math.PI / 360) * .62
   else if (!['whole', 'front', 'side', 'rear', 'eye'].includes(at)) { animal.mesh.boundingSphere = null; animal.mesh.boundingBox = null; ray.set(p.clone().addScaledVector(side, H * 3), side.clone().negate()); const hit = ray.intersectObject(animal.mesh, false)[0]; if (hit) p.copy(hit.point) }
+  if (valley) {
+    camera.fov = fov; camera.aspect = innerWidth / innerHeight; camera.position.copy(p).addScaledVector(side, far); camera.position.y = Math.max(valley.ground.height(camera.position.x, camera.position.z) + .06, camera.position.y); camera.near = Math.min(.1, far * .05); camera.far = 4000; camera.lookAt(p); camera.updateProjectionMatrix(); camera.updateMatrixWorld()
+    valley.update(1 / 60, camera, animal.focus, animal.size * 1.15); renderer.render(scene, camera); return 0
+  }
   // The sky turns, so the light falls the way it is asked for.
   const turnBy = Math.atan2(side.x, side.z) - sunAt * Math.PI / 180 - Math.atan2(sun0.x, sun0.z)
   sun.copy(sun0).applyAxisAngle(V(0, 1, 0), turnBy); scene.environmentRotation.y = scene.backgroundRotation.y = turnBy
@@ -130,7 +145,7 @@ function visit({at = 'whole', far = 0, sunAt = 60, walk = 0, run = 0, fov = 32} 
   renderer.render(scene, camera); const t = performance.now(); renderer.render(scene, camera); const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
   return Math.round(performance.now() - t)
 }
-window.bench = {dress, shot, eye, raise, visit, size, renderer, scene, camera, get now() { return now }}
+window.bench = {dress, shot, eye, raise, visit, settle, size, renderer, scene, camera, get now() { return now }}
 const ask = new URLSearchParams(location.search)
 if (ask.has('look')) { dress(ask.get('look')); shot({at: ask.get('at') || 'whole', far: +(ask.get('far') || 5), sunAt: +(ask.get('sun') || 60)}) }
 window.ready = true

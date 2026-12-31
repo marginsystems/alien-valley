@@ -95,12 +95,12 @@ function horns(mesh, along, start, near) {
 }
 
 // How big a scale is here, as a multiple of `plan.skin.grain`, and what it looks like.
-export function scaleKind(back, leg, crease, wet, style) {
-  const belly = 1 - smooth(.1, .34, back), ridge = smooth(.8, .98, back), foot = 1 - smooth(.05, .7, leg), joint = smooth(.25, .8, crease)
-  let size = 1 + belly * .55 + ridge * style.ridge
-  size *= 1 - .42 * foot; size *= 1 - .4 * joint; size *= 1 - .45 * smooth(.2, .8, wet)
+export function scaleKind(back, leg, crease, wet, face, style) {
+  const belly = 1 - smooth(.1, .34, back), foot = 1 - smooth(.05, .7, leg), joint = smooth(.25, .8, crease)
+  let size = 1 + belly * style.belly + smooth(.45, .95, back) * style.ridge
+  size *= 1 - .42 * foot; size *= 1 - .42 * joint; size *= 1 - .45 * smooth(.2, .8, wet); size *= 1 - .52 * face
   return {
-    size: clamp(size, .45, 2.2),
+    size: clamp(size, .36, 2.4),
     lap: clamp(style.lap * (1 - joint * .8) * (1 - .35 * belly) * (1 - foot * .25), 0, 1),
     keel: clamp(style.keel * smooth(.4, .85, back) * (1 - joint), 0, 1),
     square: clamp(belly * .85 + style.square * (1 - belly), 0, 1)
@@ -110,7 +110,7 @@ export function scaleKind(back, leg, crease, wet, style) {
 // For a worker: everything `createSkin` would work out in the first frame. The result may be posted, its big
 // arrays are listed in `buffers`.
 export function layOut(plan, body) {
-  const laid = fitBody(body, plan.skin), s = laid.scales
+  const laid = fitBody(body, {...plan.skin, face: plan.head?.length}), s = laid.scales
   laid.buffers = [laid.data, s?.spots, s?.lists, s?.shift].filter(Boolean).map(a => a.buffer)
   if (s) delete s.size
   return laid
@@ -140,20 +140,36 @@ export function fitBody({position, normal, index, tone, part, grain}, skin, {sca
   let used = 0
   for (let t = 0; t + 2 < from.length; t += 3) { const a = w.to[from[t]], b = w.to[from[t + 1]], c = w.to[from[t + 2]]; if (a !== b && b !== c && c !== a) { tris[used++] = a; tris[used++] = b; tris[used++] = c } }
   mesh.tris = tris.subarray(0, used)
-  const {s, start, near} = measure(mesh, rounds), tip = horns(mesh, s, start, near)
+  const {s, part: piece, parts, start, near} = measure(mesh, rounds), tip = horns(mesh, s, start, near)
+  // The face: what lies within a head's length of the nose, counted along the grain of the largest piece.
+  const face = mesh.face = new Float32Array(count)
+  if (skin.face) {
+    const many = new Int32Array(parts); let main = 0, nose = Infinity
+    for (let i = 0; i < count; i++) if (++many[piece[i]] > many[main]) main = piece[i]
+    for (let i = 0; i < count; i++) if (piece[i] === main && s[i] < nose) nose = s[i]
+    for (let i = 0; i < count; i++) if (piece[i] === main && mesh.horn[i] < .5) face[i] = 1 - smooth(.35, 1.15, (s[i] - nose) / skin.face)
+  }
 
   const laid = scales ? placeScales(mesh, skin, most) : null
   const data = new Float32Array(vertices * 4)
-  for (let v = 0; v < vertices; v++) { const i = w.to[v]; data[v * 4] = s[i]; data[v * 4 + 1] = tip[i]; data[v * 4 + 2] = laid ? laid.size[i] : skin.grain; data[v * 4 + 3] = 1 }
+  for (let v = 0; v < vertices; v++) { const i = w.to[v]; data[v * 4] = s[i]; data[v * 4 + 1] = tip[i]; data[v * 4 + 2] = laid ? laid.size[i] : skin.grain; data[v * 4 + 3] = face[i] }
   return {vertices, data, scales: laid}
 }
 
 function placeScales(mesh, skin, most) {
-  const {count, position: P, normal: N, grain: G, tone, horn, wet, tris} = mesh, random = seeded((skin.seed | 0) + 77), faces = tris.length / 3
+  const {count, position: P, normal: N, grain: G, tone, horn, wet, face: near1, tris} = mesh, random = seeded((skin.seed | 0) + 77), faces = tris.length / 3
   const style = styleOf(skin)
   // Sizes first, and never more scales than the tables hold: a giant gets larger scales instead.
+  const wave = Array.from({length: 5}, () => { const l = skin.grain * (7 + 16 * random()), z = random() * 2 - 1, a = random() * 6.283, r = Math.sqrt(1 - z * z); return [r * Math.cos(a) / l, r * Math.sin(a) / l, z / l, random() * 6.283] })
+  const uneven = (x, y, z) => { let v = 0; for (const [a, b, c, d] of wave) v += Math.sin(a * x * 6.283 + b * y * 6.283 + c * z * 6.283 + d); return Math.exp(.085 * v) }
+  // The rows wander a little too.
+  for (let i = 0; i < count; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; let v = 0; for (const [a, b, c, d] of wave) v += Math.cos((a * z + b * x + c * y) * 4.1 + d)
+    v *= .09; const g0 = G[i * 3], g1 = G[i * 3 + 1], g2 = G[i * 3 + 2], n0 = N[i * 3], n1 = N[i * 3 + 1], n2 = N[i * 3 + 2], c = Math.cos(v), d = Math.sin(v)
+    G[i * 3] = g0 * c + (n1 * g2 - n2 * g1) * d; G[i * 3 + 1] = g1 * c + (n2 * g0 - n0 * g2) * d; G[i * 3 + 2] = g2 * c + (n0 * g1 - n1 * g0) * d
+  }
   const size = new Float32Array(count)
-  for (let i = 0; i < count; i++) size[i] = skin.grain * scaleKind(tone[i * 4 + 1], tone[i * 4 + 3], tone[i * 4 + 2], wet[i], style).size
+  for (let i = 0; i < count; i++) size[i] = skin.grain * scaleKind(tone[i * 4 + 1], tone[i * 4 + 3], tone[i * 4 + 2], wet[i], near1[i], style).size * uneven(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])
   let need = 0
   for (let t = 0; t < tris.length; t += 3) {
     const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]
@@ -214,7 +230,7 @@ function placeScales(mesh, skin, most) {
   }
 
   // Everything a scale takes from the triangle it lies on.
-  const here = {n: [0, 0, 0], g: [0, 0, 0], size: 0, back: 0, leg: 0, crease: 0, horn: 0, wet: 0}
+  const here = {n: [0, 0, 0], g: [0, 0, 0], size: 0, odd: 1, face: 0, back: 0, leg: 0, crease: 0, horn: 0, wet: 0}
   function look(face, x, y, z) {
     const i = tris[face * 3], j = tris[face * 3 + 1], k = tris[face * 3 + 2], a = i * 3, b = j * 3, c = k * 3
     const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], px = x - P[a], py = y - P[a + 1], pz = z - P[a + 2]
@@ -235,12 +251,12 @@ function placeScales(mesh, skin, most) {
     here.crease = o * tone[i * 4 + 2] + q * tone[j * 4 + 2] + r * tone[k * 4 + 2]
     here.leg = o * tone[i * 4 + 3] + q * tone[j * 4 + 3] + r * tone[k * 4 + 3]
     here.horn = o * horn[i] + q * horn[j] + r * horn[k]
-    here.wet = o * wet[i] + q * wet[j] + r * wet[k]
+    here.wet = o * wet[i] + q * wet[j] + r * wet[k]; here.face = o * near1[i] + q * near1[j] + r * near1[k]
   }
 
   // The scales so far.
   let many = 0
-  const C = new Float32Array(most * 3), CN = new Float32Array(most * 3), CG = new Float32Array(most * 3), CS = new Float32Array(most), face = new Int32Array(most), about = new Float32Array(most * 4)
+  const C = new Float32Array(most * 3), CN = new Float32Array(most * 3), CG = new Float32Array(most * 3), CS = new Float32Array(most), face = new Int32Array(most), about = new Float32Array(most * 5), odd = new Float32Array(most)
   let largest = 0, smallest = Infinity
   for (let i = 0; i < count; i++) { largest = Math.max(largest, size[i]); smallest = Math.min(smallest, size[i]) }
   const pace = largest * 1.05, bins = 1 << Math.ceil(Math.log2(most * 1.5)), head = new Int32Array(bins).fill(-1), next = new Int32Array(most)
@@ -264,12 +280,12 @@ function placeScales(mesh, skin, most) {
   let shrink = 1
   const put = (e, f, x, y, z) => {
     C[e * 3] = x; C[e * 3 + 1] = y; C[e * 3 + 2] = z; CN.set(here.n, e * 3); CG.set(here.g, e * 3); CS[e] = here.size; face[e] = f
-    about[e * 4] = here.back; about[e * 4 + 1] = here.leg; about[e * 4 + 2] = here.crease; about[e * 4 + 3] = here.wet
+    about[e * 5] = here.back; about[e * 5 + 1] = here.leg; about[e * 5 + 2] = here.crease; about[e * 5 + 3] = here.wet; about[e * 5 + 4] = here.face; odd[e] = here.odd
   }
   const link = e => { const h = binOf(C[e * 3], C[e * 3 + 1], C[e * 3 + 2]); next[e] = head[h]; head[h] = e }
   function add(f, x, y, z, room) {
     if (many >= most) return false
-    look(f, x, y, z); here.size *= shrink
+    look(f, x, y, z); here.odd = shrink * (.86 + .28 * random()); here.size *= here.odd
     if (here.horn > .55 || here.wet > .85 || !free(x, y, z, here.size, room, -1)) return false
     put(many, f, x, y, z); link(many); many++
     return true
@@ -318,7 +334,7 @@ function placeScales(mesh, skin, most) {
       if (sum > 0) { pa *= .62 / sum; pb *= .62 / sum }
       push[e * 3] = g0 * pa + b0 * pb; push[e * 3 + 1] = g1 * pa + b1 * pb; push[e * 3 + 2] = g2 * pa + b2 * pb
     }
-    for (let e = 0; e < many; e++) if (stride(face[e], C[e * 3], C[e * 3 + 1], C[e * 3 + 2], push[e * 3], push[e * 3 + 1], push[e * 3 + 2])) { look(walk.face, walk.x, walk.y, walk.z); if (here.horn < .6) put(e, walk.face, walk.x, walk.y, walk.z) }
+    for (let e = 0; e < many; e++) if (stride(face[e], C[e * 3], C[e * 3 + 1], C[e * 3 + 2], push[e * 3], push[e * 3 + 1], push[e * 3 + 2])) { look(walk.face, walk.x, walk.y, walk.z); here.odd = odd[e]; here.size *= here.odd; if (here.horn < .6) put(e, walk.face, walk.x, walk.y, walk.z) }
     relink()
   }
   // Two that ended up in one place become one; a hole that opened gets a new one.
@@ -327,7 +343,7 @@ function placeScales(mesh, skin, most) {
   for (let e = 0; e < many; e++) {
     here.n[0] = CN[e * 3]; here.n[1] = CN[e * 3 + 1]; here.n[2] = CN[e * 3 + 2]
     if (!free(C[e * 3], C[e * 3 + 1], C[e * 3 + 2], CS[e], .6, -1)) continue
-    if (kept !== e) { C.copyWithin(kept * 3, e * 3, e * 3 + 3); CN.copyWithin(kept * 3, e * 3, e * 3 + 3); CG.copyWithin(kept * 3, e * 3, e * 3 + 3); CS[kept] = CS[e]; face[kept] = face[e]; about.copyWithin(kept * 4, e * 4, e * 4 + 4) }
+    if (kept !== e) { C.copyWithin(kept * 3, e * 3, e * 3 + 3); CN.copyWithin(kept * 3, e * 3, e * 3 + 3); CG.copyWithin(kept * 3, e * 3, e * 3 + 3); CS[kept] = CS[e]; face[kept] = face[e]; about.copyWithin(kept * 5, e * 5, e * 5 + 5); odd[kept] = odd[e] }
     link(kept); kept++
   }
   many = kept
@@ -335,15 +351,28 @@ function placeScales(mesh, skin, most) {
   // Small ones settle in the gaps where rows meet and where large scales border on small ones.
   shrink = .6; const whole = many; spread(0, .8); shrink = 1
 
+  // Where rows drifted apart, scales grow until they touch again.
+  const six = new Float64Array(6), grown = new Float32Array(many)
+  for (let e = 0; e < many; e++) {
+    six.fill(1.45); const x = C[e * 3], y = C[e * 3 + 1], z = C[e * 3 + 2], s = CS[e], cx = Math.floor(x / pace), cy = Math.floor(y / pace), cz = Math.floor(z / pace)
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (let o = head[bin(cx + i, cy + j, cz + k)]; o >= 0; o = next[o]) {
+      if (o === e) continue
+      const dx = C[o * 3] - x, dy = C[o * 3 + 1] - y, dz = C[o * 3 + 2] - z, d = 2 * Math.sqrt(dx * dx + dy * dy + dz * dz) / (s + CS[o]); if (d >= six[5]) continue
+      let q = 5; while (q > 0 && six[q - 1] > d) { six[q] = six[q - 1]; q-- } six[q] = d
+    }
+    grown[e] = s * clamp(.1 * (six[0] + six[1] + six[2] + six[3]) + .15 * six[4] + .45 * six[5], 1, 1.3)
+  }
+  CS.set(grown)
+
   return {size, many, small: many - whole, grow, style, ...tables({C, CN, CG, CS, about, many, random, style})}
 }
 
 export function styleOf(skin) {
   const random = seeded((skin.seed | 0) * 31 + 5), pick = random()
   // Small beads as on a monitor lizard, pointed keeled shingles, or broad plates as on a crocodile.
-  return pick < .34 ? {name: 'beads', lap: .12 + .2 * random(), keel: .1 * random(), square: .15, ridge: .25}
-    : pick < .7 ? {name: 'shingles', lap: .75 + .25 * random(), keel: .35 + .65 * random(), square: 0, ridge: .35}
-      : {name: 'plates', lap: .3 + .2 * random(), keel: .5 + .5 * random(), square: .55, ridge: .95}
+  return pick < .34 ? {name: 'beads', lap: .12 + .2 * random(), keel: .1 * random(), square: .15, ridge: .45, belly: -.22}
+    : pick < .7 ? {name: 'shingles', lap: .75 + .25 * random(), keel: .35 + .65 * random(), square: 0, ridge: .5, belly: -.15}
+      : {name: 'plates', lap: .3 + .2 * random(), keel: .5 + .5 * random(), square: .55, ridge: 1.1, belly: .25}
 }
 
 // How far a scale reaches from its middle, in its own size: to the front, to the back edge, to the side.
@@ -362,12 +391,12 @@ function tables({C, CN, CG, CS, about, many, random, style}) {
   const q = (x, m) => clamp(Math.round((x - low[m]) / span[m] * 65535), 0, 65535), byte = x => clamp(Math.round(x * 255), 0, 255)
   const lap = new Float32Array(many)
   for (let e = 0; e < many; e++) {
-    const k = scaleKind(about[e * 4], about[e * 4 + 1], about[e * 4 + 2], about[e * 4 + 3], style)
+    const k = scaleKind(about[e * 5], about[e * 5 + 1], about[e * 5 + 2], about[e * 5 + 3], about[e * 5 + 4], style)
     lap[e] = k.lap
     spots[e * 4] = q(C[e * 3], 0) << 16 | q(C[e * 3 + 1], 1)
     spots[e * 4 + 1] = q(C[e * 3 + 2], 2) << 16 | clamp(Math.round(CS[e] / big * 65535), 0, 65535)
     spots[e * 4 + 2] = byte(random()) << 24 | byte(k.lap) << 16 | byte(k.keel) << 8 | byte(k.square)
-    spots[e * 4 + 3] = byte(random()) << 24 | byte(about[e * 4]) << 16 | byte(random()) << 8 | byte(random())
+    spots[e * 4 + 3] = byte(random()) << 24 | byte(about[e * 5]) << 16 | byte(random()) << 8 | byte(random())
   }
 
   // Which scales does each small cell of space touch?
