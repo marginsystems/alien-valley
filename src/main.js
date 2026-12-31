@@ -145,7 +145,7 @@ $('#stay').onclick = () => { game.state = 'play'; play() }
 async function elsewhere() {
   if (elsewhere.busy) return; elsewhere.busy = true; input.on = false; input.free(); $('#waitText').textContent = 'Flying to another valley'; bar.style.transform = 'scaleX(.1)'; $('#veil').classList.remove('gone'); await new Promise(r => setTimeout(r, 1250))
   const old = game; old.gone = true; number++; storm.clear(); old.empty(); old.finds.dispose(); for (const j of old.grown.values()) if (j.ready) { j.ready.trial?.dispose(); j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
-  const g = game = await arrive(valley(number)); game.sounds = audio; keep(game); count(); Promise.resolve(g.met).then(() => { g.ready = true }); hud.end.set(false); bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
+  const g = game = await arrive(valley(number)); game.sounds = audio; keep(game); count(); Promise.resolve(g.met).then(() => { g.ready = true }); hud.end.set(false); $('#endTitle').textContent = ''; bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
 }
 $('#other').onclick = $('#again').onclick = elsewhere
 $('#closeBook').onclick = () => { game.reading = false; play() }
