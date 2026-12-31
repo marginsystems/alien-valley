@@ -1,5 +1,5 @@
 // A body in plain clay, drawn without a graphics card, to judge its shape: node tools/skin/clay.mjs out.ppm form views valley size
-// Views: head, front, eye, side, chest, hip, foot. One picture per view, side by side.
+// Views: head, front, eye, side, chest, neck, hip, foot. One picture per view, side by side.
 import {writeFileSync} from 'node:fs'
 import {Vector3} from 'three'
 import {valley} from '../../src/game/valley.js'
@@ -16,6 +16,7 @@ const see = {
   eye: () => { const c = eyes[0].c; return [c, c.clone().add(V(L * 3, L * .4, 0)).addScaledVector(h.dir, L * .9), L * .26] },
   side: () => { const c = V(0, H * .8, (last.hip.z + first.hip.z) / 2); return [c, c.clone().add(V(H * 6, H, H * 2)), H * 1.5] },
   chest: () => { const c = last.hip.clone(); return [c, c.clone().add(V(H * 4, H * .6, H * 2)), H * .75] },
+  neck: () => { const c = w.neck[1].clone(); return [c, c.clone().add(V(H * 6, H * .3, H * .3)), H * .42] },
   hip: () => { const c = first.hip.clone(); return [c, c.clone().add(V(H * 4, H * .6, -H * 1.2)), H * .75] },
   foot: () => { const c = last.ball.clone().lerp(last.ankle, .3); return [c, c.clone().add(V(H * 2, H * .8, H * 2)), H * .28] }
 }

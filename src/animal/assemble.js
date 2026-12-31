@@ -46,7 +46,7 @@ export function assemble(plan, walker) {
     normal[i * 3] = nx; normal[i * 3 + 1] = ny; normal[i * 3 + 2] = nz
     // Open sky: how much flesh stands in the way along the normal.
     let shut = 0; { const far = about(x, y, z); for (let k = 0; k < 4; k++) { const d = SHADE[k] * H, l = k > 1 ? far : near1; shut += SHARE[k] * clamp((d - f.field(x + nx * d, y + ny * d, z + nz * d, l.c, l.n)) / d, 0, 1) } }
-    const dip = f.lines.at(Math.abs(x), y, z) / (onHead ? L * .012 : H * .012), open = Math.pow(clamp(1 - shut * 1.15, 0, 1), 1.25) * (1 - .42 * clamp(-dip, 0, 1))
+    const dip = f.lines.at(Math.abs(x), y, z) / (onHead ? L * .011 : H * .0075), open = Math.pow(clamp(1 - shut * 1.15, 0, 1), 1.25) * (1 - .58 * clamp(-dip, 0, 1))
     // Nearest bone, weights, direction of growth.
     let legness = 0, sum = 0; dirV.set(0, 0, 0)
     let gx = 0, gy = 0, gz = 0; const side0 = 0, side1 = smooth(-D * .004, D * .2, x) // the middle belongs to the spine, or left and right legs tear it apart
@@ -175,10 +175,10 @@ export function assemble(plan, walker) {
   if (x.ears) { // cupped leaves
     const n = 18, m = 14, e = x.ears, root = [hb * .4, hs * .32, .1]
     for (const s of [1, -1]) for (const face of [1, -1]) { const base = out.position.length / 3, id = rig.ids.ears[s > 0 ? 0 : 1], pts = []
-      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const t = i / n, a = (j / m - .5) * 2, w = e * .34 * Math.pow(Math.sin(Math.PI * clamp(.12 + t * .88, 0, 1)), .75), cup = (1 - a * a) * w * lerp(.95, .5, t); pts.push(P(root[0] + t * e * .82 - .03, root[1] + t * e * .5 - (1 - Math.abs(a)) * .0 + a * w * .55, root[2] - t * e * .32 + a * w * .55 - cup).addScaledVector(f.dir, face * L * (.004 + .009 * (1 - a * a)) * (1 - .6 * t)).setX(((root[0] + t * e * .82 - .03) + cup * .15) * L)) }
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const t = i / n, a = (j / m - .5) * 2, w = e * .34 * Math.pow(Math.sin(Math.PI * clamp(.1 + t * .9, 0, 1)), .85) * (1 + .05 * Math.sin(t * 9 + a * 2) * Math.abs(a)), cup = (1 - Math.abs(a) ** 2.6) * w * lerp(1.35, .45, Math.sqrt(t)), lean = e * .1 * t * t; pts.push(P(root[0] + t * e * .82 - .03, root[1] + t * e * .5 - (1 - Math.abs(a)) * .0 + a * w * .55, root[2] - t * e * .32 - lean + a * w * .55 - cup).addScaledVector(f.dir, face * L * (.004 + .009 * (1 - a * a)) * (1 - .6 * t)).setX(((root[0] + t * e * .82 - .03) + cup * .15) * L)) }
       const N = pts.map(() => v(0, 0, 0)), tri = []; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; tri.push([a, a + 1, b], [b, a + 1, b + 1]) }
       for (const [a, b, c] of tri) { const q = pts[b].clone().sub(pts[a]).cross(pts[c].clone().sub(pts[a])); N[a].add(q); N[b].add(q); N[c].add(q) }
-      pts.forEach((p, i) => { const q = N[i].normalize().multiplyScalar(face); out.position.push(p.x * s, p.y, p.z); out.normal.push(q.x * s, q.y, q.z); const t = Math.floor(i / (m + 1)) / n; out.tone.push(face > 0 ? .55 : .9, face > 0 ? .35 : .7, .1, 1); out.part.push(0, 0, smooth(.05, .4, t), 0); out.grain.push(s * .8, .5, -.3); out.bone.push(id, hd, 0, 0); const w = smooth(0, .15, t); out.weight.push(w, 1 - w, 0, 0) })
+      pts.forEach((p, i) => { const q = N[i].normalize().multiplyScalar(face); out.position.push(p.x * s, p.y, p.z); out.normal.push(q.x * s, q.y, q.z); const t = Math.floor(i / (m + 1)) / n, a = Math.abs((i % (m + 1)) / m - .5) * 2; out.tone.push(face > 0 ? lerp(lerp(.2, .62, t), 1, a * a) : .95, face > 0 ? lerp(.08, .55, a ** 6) : .7, 0, 1); out.part.push(0, 0, smooth(.05, .4, t), 0); out.grain.push(s * .8, .5, -.3); out.bone.push(id, hd, 0, 0); const w = smooth(0, .15, t); out.weight.push(w, 1 - w, 0, 0) })
       for (const [a, b, c] of tri) if (face * s > 0) out.index.push(base + a, base + b, base + c); else out.index.push(base + a, base + c, base + b)
     }
   }

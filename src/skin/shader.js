@@ -149,7 +149,7 @@ export const skinSurface = /* glsl */`
   }
 
   #ifdef SKIN_HIDE
-    float quiet = (1. - .6 * smoothstep(.12, .62, face)) * mix(.45, 1., smoothstep(.12, .45, back)) * (1. - .75 * vPart.z), gate = (quiet * (.3 + .55 * smoothstep(-.5, .7, grit.r + .7 * soft.g)) + .75 * crease * (1. - .6 * smoothstep(.12, .62, face))) * skinStyle.x;
+    float quiet = (1. - .6 * smoothstep(.12, .62, face)) * mix(.45, 1., smoothstep(.12, .45, back)) * (1. - .75 * vPart.z), gate = (quiet * (.3 + .55 * smoothstep(-.5, .7, grit.r + .7 * soft.g)) + .75 * crease * (1. - .6 * smoothstep(.12, .62, face))) * skinStyle.x * (1. - .8 * vPart.z);
     vec4 a = skRelief(P + grit.rga * grain * .5, dx, dy, w, skinMapSize.x * grain * skinStyle.z, grain * .3 * gate, l1); slope += a.xyz * flesh; lost += l1; high = a.w;
     if (pixel < grain * .06) { float k = 1. - smoothstep(.02, .06, pixel / grain); vec4 b = skRelief(P + 3.1, dx, dy, w, skinMapSize.x * grain * skinStyle.z / 6.3, grain * .03 * k, l1); slope += b.xyz * flesh; high += (b.w - .7) * .25 * k; }
     // From further away the fine net is smaller than a pixel. Its place is taken by the same net, four times as large.
@@ -166,7 +166,7 @@ export const skinSurface = /* glsl */`
   #endif
 
   #ifdef SKIN_SMOOTH
-    float gate = mix(.18, 1., smoothstep(.25, .75, back + .12 * soft.g)) * (.75 + .5 * grit.r) * (1. - .7 * wet);
+    float gate = mix(.18, 1., smoothstep(.25, .75, back + .12 * soft.g)) * (.75 + .5 * grit.r) * (1. - .7 * wet) * (1. - .85 * vPart.z);
     vec4 a = skRelief(P + grit.rga * grain * .4, dx, dy, w, skinMapSize.x * grain, grain * .62 * gate, l1); slope += a.xyz * flesh; lost += l1; high = a.w;
     if (pixel < grain * .12) { float k = 1. - smoothstep(.05, .12, pixel / grain); vec4 b = skRelief(P + 3.1, dx, dy, w, skinMapSize.x * grain / 4.3, grain * .05 * k, l1); slope += b.xyz * flesh; high += (b.w - .4) * .12 * k; }
     float wart = smoothstep(.34, .6, high) * gate; cave = max(cave, .7 * (1. - smoothstep(.1, .3, high))); tint = mix(.8, 1.05, smoothstep(.15, .4, high)) * (1. + .22 * wart * grit.g);
@@ -207,7 +207,7 @@ export const skinSurface = /* glsl */`
   skin *= mix(vec3(1.), vec3(1.1, 1., .86), soft.a * .7 + .35 * grit.g + .3 * blotch); skin = mix(skin, vec3(grey) * vec3(1.06, 1., .94), .22 * smoothstep(-.1, .7, soft.r - .4 * c.g));
   float worn = skinStyle.w * smoothstep(.1, .8, soft.r + .5 * grit.r + .3 * (1. - leg)) * (1. - cave); skin = mix(skin, sqrt(skin) * .62, .3 * worn);
   // Pale kinds would be white paper in this sun. Dirt stays in the hollows, and what is rubbed a lot turns pale and grey.
-  skin *= 1. - .3 * smoothstep(.22, .7, dot(skin, vec3(.3, .6, .1))); skin *= mix(vec3(.62, .55, .5), vec3(1.), smoothstep(.12, .8, vTone.x));
+  skin *= 1. - .3 * smoothstep(.22, .7, dot(skin, vec3(.3, .6, .1))); skin *= mix(vec3(.5, .42, .37), vec3(1.), smoothstep(.1, .72, vTone.x + .08 * grit.g));
   float rub = smoothstep(.16, .5, .62 * hand.r + .5 * hand.a + .3 * soft.b) * flesh, fleck = smoothstep(.5, .62, hand.a + .28 * soft.g) * flesh * (1. - .6 * face);
   skin *= exp2(.42 * hand.g + .16 * hand.a); skin = mix(skin, vec3(dot(skin, vec3(.3, .6, .1))) * vec3(1.32, 1.2, 1.06), .34 * rub); skin *= 1. - .3 * fleck;
   // Old scratches: short pale lines, a few on each side.
@@ -241,8 +241,8 @@ export const skinSurface = /* glsl */`
   float level = length(slope); slope *= 1. / (1. + .28 * level); // no groove is steeper than light can show
   slope -= N * dot(N, slope);
   skFlat = normalize(vTurn * N); skNormal = normalize(vTurn * normalize(N - slope));
-  skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .12, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.5, .16, .09), vec3(.8, .43, .26), vein) * (.75 + .5 * near.g);
-  skOpen = clamp(vTone.x, 0., 1.); skCave = 1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain));
+  skThin = smoothstep(.1, .8, vPart.z) * flesh; float vein = smoothstep(.0, .035, abs(cloud.r - .5 + .3 * (near.r - .5))); skGlow = sqrt(clamp(skin, 0., 1.)) * mix(vec3(.6, .24, .14), vec3(.8, .45, .28), vein) * (.85 + .3 * near.g);
+  skOpen = clamp(vTone.x, 0., 1.); skCave = (1. - .56 * cave * (1. - .5 * smoothstep(.04, .3, pixel / grain))) * mix(.66, 1., smoothstep(.1, .7, vTone.x)); // a hollow gets less of everything
   skLost = min(lost, .35); float alpha = skRough * skRough; skRough = clamp(sqrt(sqrt(alpha * alpha + skLost)), .12, 1.);
   diffuseColor.rgb = clamp(skin, .004, .9);
 }

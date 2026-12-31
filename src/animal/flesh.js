@@ -125,7 +125,7 @@ export function sculpt(plan, walker, rig) {
   // ---- neck ----
   const neck = walker.neck, n = plan.neck.n, H0 = walker.head.base, dir = walker.head.dir.clone(), up = walker.head.up.clone()
   const skullR = L * head.skull * .5, neckEnd = Math.min(neckR * .82, skullR * .92)
-  const way = round([spine[spine.length - 2].clone().lerp(neck[0], .5), ...neck.map(p => p.clone())], n * 4), thickAt = t => lerp(neckR * (sprawl || arch ? 1.05 : 1.32), neckEnd, Math.pow(clamp(t, 0, 1), .6))
+  const way = round([spine[spine.length - 2].clone().lerp(neck[0], .5), ...neck.map(p => p.clone())], n * 4), thickAt = t => lerp(neckR * (sprawl || arch ? 1.05 : 1.32), neckEnd, Math.pow(clamp(t, 0, 1), .6) * smooth(-.06, .34, t))
   chain(way, way.map((p, i) => thickAt((i / way.length - .12) / .88)), neckR * .7, {neck: true, sx: .8})
   // Muscle along the nape and the throat.
   chain(way.map((p, i) => { const q = way[Math.min(way.length - 1, i + 1)].clone().sub(way[Math.max(0, i - 1)]).normalize(); return p.clone().add(at(0, q.z, -q.y).multiplyScalar(thickAt(i / way.length) * .42)) }), way.map((p, i) => thickAt(i / way.length) * lerp(.78, .7, i / way.length)), neckR * .5, {neck: true, sx: .72})
@@ -193,19 +193,21 @@ export function sculpt(plan, walker, rig) {
       for (let i = 0; i < n - 1; i++) {
         const q = i * 3, bx = p[q + 3] - p[q], by = p[q + 4] - p[q + 1], bz = p[q + 5] - p[q + 2], px = x - p[q], py = y - p[q + 1], pz = z - p[q + 2]
         let t = (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz); t = t < 0 ? 0 : t > 1 ? 1 : t
-        const qx = (px - bx * t) / sx, qy = py - by * t, qz = pz - bz * t, d = Math.sqrt(qx * qx + qy * qy + qz * qz) - (r[i] + (r[i + 1] - r[i]) * t); if (d < best) { best = d; own = i }
+        const qx = (px - bx * t) / sx, qy = py - by * t, qz = pz - bz * t, d = qx * qx + qy * qy + qz * qz; if (d < best) { best = d; own = i }
       }
       // Between two joints the way is measured from the planes that halve their bends, so no joint shows as a ring.
-      { let q = own * 3, d0 = (x - p[q]) * w[q] + (y - p[q + 1]) * w[q + 1] + (z - p[q + 2]) * w[q + 2]; if (d0 < 0 && own > 0) { own--; q -= 3; d0 = (x - p[q]) * w[q] + (y - p[q + 1]) * w[q + 1] + (z - p[q + 2]) * w[q + 2] } else if (own < n - 2 && (p[q + 3] - x) * w[q + 3] + (p[q + 4] - y) * w[q + 4] + (p[q + 5] - z) * w[q + 5] < 0) { own++; q += 3; d0 = (x - p[q]) * w[q] + (y - p[q + 1]) * w[q + 1] + (z - p[q + 2]) * w[q + 2] }
+      { let q = own * 3, d0 = (x - p[q]) * w[q] + (y - p[q + 1]) * w[q + 1] + (z - p[q + 2]) * w[q + 2]
+        if (d0 < 0) while (d0 < 0 && own > 0) { own--; q -= 3; d0 = (x - p[q]) * w[q] + (y - p[q + 1]) * w[q + 1] + (z - p[q + 2]) * w[q + 2] }
+        else while (own < n - 2 && (p[q + 3] - x) * w[q + 3] + (p[q + 4] - y) * w[q + 4] + (p[q + 5] - z) * w[q + 5] < 0) { own++; q += 3; d0 = (x - p[q]) * w[q] + (y - p[q + 1]) * w[q + 1] + (z - p[q + 2]) * w[q + 2] }
         const d1 = (p[q + 3] - x) * w[q + 3] + (p[q + 4] - y) * w[q + 4] + (p[q + 5] - z) * w[q + 5], all1 = d0 + d1
-        if (all1 > 1e-9) { let t = d0 / all1; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = (x - p[q] - (p[q + 3] - p[q]) * t) / sx, qy = y - p[q + 1] - (p[q + 4] - p[q + 1]) * t, qz = z - p[q + 2] - (p[q + 5] - p[q + 2]) * t; best = Math.sqrt(qx * qx + qy * qy + qz * qz) - (r[own] + (r[own + 1] - r[own]) * t) } }
+        if (all1 > 1e-9) { let t = d0 / all1; t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = (x - p[q] - (p[q + 3] - p[q]) * t) / sx, qy = y - p[q + 1] - (p[q + 4] - p[q + 1]) * t, qz = z - p[q + 2] - (p[q + 5] - p[q + 2]) * t; best = Math.sqrt(qx * qx + qy * qy + qz * qz) - (r[own] + (r[own + 1] - r[own]) * t) } else best = Math.sqrt(best) - r[own] }
       return sx < 1 ? best * (1 + sx) * .5 : best
     }
     const c = clamp(z, z0, z1), f = (c - z0) / dz, i0 = Math.min(N - 1, f | 0), t = f - i0, j = i0 * 4, k = j + 4
     const cy = table[j] + (table[k] - table[j]) * t, dy = y - cy, h = dy > 0 ? table[j + 1] + (table[k + 1] - table[j + 1]) * t : table[j + 2] + (table[k + 2] - table[j + 2]) * t, w = table[j + 3] + (table[k + 3] - table[j + 3]) * t
     // Flat flanks: a little squarer than an ellipse.
     const qx = Math.pow(Math.abs(x) / w, 2.25), qy = Math.pow(Math.abs(dy) / h, 2.1), a = Math.pow(qx + qy, 1 / 2.17), m = Math.sqrt(x * x + dy * dy), d = a < 1e-5 ? -Math.min(w, h) : m * (1 - 1 / a)
-    const past = Math.abs(z - c), over = past * past / (past + D * .22); return over ? Math.sqrt(Math.max(d, 0) ** 2 + over * over) + Math.min(d, 0) : d
+    const past = Math.abs(z - c), over = z > c ? past : past * past / (past + D * .22); return over ? Math.sqrt(Math.max(d, 0) ** 2 + over * over) + Math.min(d, 0) : d
   }
   // Details cut into the union: mouth, nostrils, lids, ribs, folds.
   const eyes = []
