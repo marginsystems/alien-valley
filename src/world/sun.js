@@ -58,9 +58,12 @@ class Windows extends SunLightShadow {
   constructor(size, direction) {
     super();
     this.mapSize.set(size, size);
+    this.push = [0, 0];
+    this.turn(direction);
+  }
+  turn(direction) {
     this.right = new THREE.Vector3(0, 1, 0).cross(direction).normalize(); this.up = direction.clone().cross(this.right); this.way = direction.clone();
     this.turned = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(this.right, this.up, this.way));
-    this.push = [0, 0];
   }
   // Window i looks at `at`, `r` metres to each side. close: only stones and pebbles matter there, their backs cast, so little push is
   // needed and no sunlit gap opens between a stone and its shadow.
@@ -104,6 +107,7 @@ export function createSun(size, direction, colour, strength) {
       }
       return r;
     },
+    turn(direction) { lamp.position.copy(direction); windows.turn(direction); },
     dispose() { lamp.dispose(); },
   };
 }

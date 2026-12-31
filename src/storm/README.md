@@ -15,7 +15,8 @@ storm.update(dt, eye); world.update(dt, camera, focus, radius); renderer.render(
   `renderer.render(scene, camera)` to the screen. So ground, animals, pod and hand all stand in the dust without knowing about
   it. If you set those two yourself, set them before `createStorm`. In calm air nothing of it runs.
 - **Light.** `world.light`, `world.sun.light`, `scene.environment` and `scene.environmentIntensity` follow the storm at the eye, ground and stones
-  have the light of the place they are at. After the storm every number is exactly what it was.
+  have the light of the place they are at. After the storm every number is exactly what it was,
+  or what `world.day(step)` made of it meanwhile: the light in the dust goes over to another hour in about 4 s.
 - **Order.** `storm.update` before `world.update`, with a `dt` that may be 0. Nothing else moves the storm: same steps, same storm.
 - `storm.at(x, z)` is smooth and cheap (a few multiplications), ask it for every animal in every frame.
 - Prints fill during the first ten seconds in the thick of it and are then wiped. Dust from feet blows away with the wind.

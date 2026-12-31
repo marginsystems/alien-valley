@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { openGround } from './ground.js';
 import { begin, bytes, json, noiseMap } from './load.js';
-import { createDome, environment, loadSky } from './sky.js';
+import { createDays, lightOf } from './days.js';
+import { createDome, createEnvironment, loadSky } from './sky.js';
 import { createShade, createTerrain, loadLand } from './terrain.js';
 import { loadRocks } from './rocks.js';
 import { createPrints } from './prints.js';
@@ -51,34 +52,31 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   mark('sky and heights open');
 
   // Light, all measured in the photo.
-  const sunLight = sky.info.sun.irradiance, skyLight = sky.info.skyIrradiance;
-  const soil = new THREE.Color(...SOIL);
-  const bounced = new THREE.Color(...SOIL.map((a, i) => a / Math.PI * (sunLight[i] * sky.direction.y * .92 + skyLight[i])));
+  const soil = new THREE.Color(...SOIL), morning = lightOf(sky.info, SOIL, HAZE_DENSITY);
   const light = {
     sunDirection: { value: sky.direction.clone() },
-    sunColor: { value: new THREE.Color(...sunLight) },
-    skyColor: { value: new THREE.Color(...skyLight.map(v => v / Math.PI)) },
-    groundColor: { value: bounced },
-    hazeColor: { value: new THREE.Color(...sky.info.horizon) },
-    hazeDensity: { value: HAZE_DENSITY },
+    sunColor: { value: morning.sun.clone() },
+    skyColor: { value: morning.sky.clone() },
+    groundColor: { value: morning.ground.clone() },
+    hazeColor: { value: morning.haze.clone() },
+    hazeDensity: { value: morning.density },
   };
-  const strongest = Math.max(...sunLight);
-  const sun = createSun(shadowSize, sky.direction, new THREE.Color(...sunLight.map(v => v / strongest)), strongest), lamp = sun.lamp;
+  const sun = createSun(shadowSize, sky.direction, morning.lamp, morning.strength), lamp = sun.lamp;
   scene.add(lamp);
 
-  const target = environment(renderer, sky, bounced);
+  const environment = createEnvironment(renderer), target = environment.make(sky.smooth, sky.direction, morning.ground);
   const before = scene.environment;
 
   mark('light ready');
   const prints = createPrints(ground), contact = createContact(look.contact);
   const uniforms = {
-    uSkyBase: { value: sky.smooth }, uSunDirection: light.sunDirection, uHaze: light.hazeDensity,
+    uSkyBase: { value: sky.smooth }, uFilm: { value: morning.film.clone() }, uGrains: { value: morning.grains }, uSunDirection: light.sunDirection, uHaze: light.hazeDensity,
     uBounce: light.groundColor, uSoil: { value: soil }, uNow: { value: 0 }, uNoise: { value: noiseMap() }, uPrints: { value: prints.texture },
     uBodies: { value: contact.texture }, uBodiesAt: { value: contact.where },
   };
   const weather = createWeather({ renderer, scene, light, lamp, target, soil, uniforms, prints });
   scene.environment = weather.texture;
-  const [land, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]);
+  const [{ sunNear, sunFar, ...land }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]);
   Object.assign(uniforms, land);
   mark('ground and rocks open');
 
@@ -86,7 +84,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   const litter = look.litter ? createLitter(rocks, uniforms, look.litter) : null;
   const dome = createDome(sky, uniforms);
   // The disc keeps the sun's light but not its full glare: nothing on screen gains from more.
-  dome.material.uniforms.uDisc.value.setRGB(...sunLight.map(v => v / strongest * 90));
+  dome.material.uniforms.uDisc.value.copy(morning.lamp).multiplyScalar(90);
   const shade = createShade(ground, look.shade);
   const dust = createDust(uniforms, light);
   const all = [terrain.mesh, rocks.group, shade, dome, dust.mesh, ...(litter ? [litter.group] : [])];
@@ -97,6 +95,19 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   mark('shaders asked for');
   onProgress(1);
 
+  // The later hours. What has to change with the sun is changed here, in one place.
+  const days = createDays({
+    renderer, assets, soil: SOIL, density: HAZE_DENSITY, land, rocks, skyDetail: sky.fine, environment: environment.make,
+    first: { ...morning, info: sky.info, direction: sky.direction, smooth: sky.smooth, target, detail: sky.fine.image.data, near: sunNear, far: sunFar, stones: rocks.stones },
+    turn(hour) {
+      const u = dome.material.uniforms;
+      light.sunDirection.value.copy(hour.direction); light.hazeDensity.value = hour.density;
+      sun.turn(hour.direction); weather.day(hour);
+      uniforms.uSkyBase.value = hour.smooth; uniforms.uFilm.value.copy(hour.film); uniforms.uGrains.value = hour.grains;
+      u.uDetail.value = hour.info.detail; u.uDisc.value.copy(hour.lamp).multiplyScalar(90); u.uHalo.value.copy(hour.lamp);
+    },
+  });
+
   let now = 0;
   const eye = new THREE.Vector3(), foot = new THREE.Vector3();
   return {
@@ -106,12 +117,13 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
     update(dt, view = camera, focus, radius = 3) {
       now += dt;
       uniforms.uNow.value = now;
+      days.update();
       if (!focus) { focus = eye.setFromMatrixPosition(view.matrixWorld); focus.y = ground.height(focus.x, focus.z); }
       view.updateMatrixWorld();
       foot.setFromMatrixPosition(view.matrixWorld); foot.y = ground.base(foot.x, foot.z);
       const r = sun.fit(view, foot, focus, radius);
       terrain.update(view, focus, radius);
-      rocks.update(renderer, view, focus, r, sky.direction);
+      rocks.update(renderer, view, focus, r, light.sunDirection.value);
       litter?.update(view, ground, sun.tight);
       contact.draw(renderer, scene, focus, radius, all);
       dust.update(now);
@@ -125,13 +137,20 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
       dust.add(x, y ?? ground.height(x, z), z, heading, r, f, 1 - onRock * .8, now);
     },
 
-    // Smooth ground and clean air again.
-    clear() { prints.clear(); dust.clear(); weather.drift(0); },
+    // The day moves on: 0 late morning, 1 a low afternoon sun, 2 the last golden light. prepareDay fetches an hour and unpacks it
+    // beside the page. day(step) puts it in place and says true; false if it is not here yet, so ask again as long as the dust is
+    // thick. In a storm it takes about half a second, a piece per frame, in calm air it is done when the call returns.
+    get today() { return days.today; },
+    prepareDay: step => days.prepare(step).then(() => {}),
+    day: step => days.set(step, weather.calm),
+
+    // Smooth ground, clean air and the late morning again. While a storm is here only the first two: the hour stays.
+    clear() { if (weather.calm) days.set(0, true); prints.clear(); dust.clear(); weather.drift(0); },
 
     dispose() {
       scene.remove(...all, lamp);
       if (scene.environment === weather.texture) scene.environment = before;
-      weather.dispose(); target.dispose(); lamp.dispose(); terrain.dispose(); rocks.dispose(); litter?.dispose(); contact.dispose(); prints.dispose(); dust.dispose();
+      days.dispose(); environment.dispose(); weather.dispose(); target.dispose(); lamp.dispose(); terrain.dispose(); rocks.dispose(); litter?.dispose(); contact.dispose(); prints.dispose(); dust.dispose();
       dome.geometry.dispose(); dome.material.dispose(); shade.geometry.dispose(); shade.material.dispose();
       sky.smooth.dispose(); sky.fine.dispose(); uniforms.uNoise.value.dispose();
       for (const u of Object.values(land)) u.value.dispose();

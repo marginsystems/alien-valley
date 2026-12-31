@@ -1,21 +1,14 @@
 // The photographed sky, its sun, and the same light as an environment map.
 import * as THREE from 'three';
 import { NOISE, SKY } from './glsl.js';
+import { smoothSky, towards } from './days.js';
 import { bytes, json, pixels, surface } from './load.js';
-
 
 export async function loadSky(at) {
   const [info, base, detail] = await Promise.all([json(`${at}sky.json`), bytes(`${at}sky_base.bin`), pixels(`${at}sky_detail.webp`)]);
-  const [w, h] = info.base;
-  const rgb = new Uint16Array(base), rgba = new Uint16Array(w * h * 4);
-  for (let i = 0; i < w * h; i++) { rgba[i * 4] = rgb[i * 3]; rgba[i * 4 + 1] = rgb[i * 3 + 1]; rgba[i * 4 + 2] = rgb[i * 3 + 2]; rgba[i * 4 + 3] = 0x3c00; }
-  const smooth = surface(new THREE.DataTexture(rgba, w, h, THREE.RGBAFormat, THREE.HalfFloatType), { mips: false });
-  smooth.wrapS = THREE.RepeatWrapping;
   const fine = surface(new THREE.DataTexture(new Uint8Array(detail.data.buffer), detail.width, detail.height), { anisotropy: 4 });
   fine.wrapS = THREE.RepeatWrapping;
-  const { azimuth, elevation } = info.sun;
-  const direction = new THREE.Vector3(Math.cos(elevation) * Math.cos(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.sin(azimuth));
-  return { info, smooth, fine, direction };
+  return { info, smooth: smoothSky(info, base), fine, direction: towards(info.sun) };
 }
 
 export function createDome(sky, uniforms) {
@@ -27,7 +20,7 @@ export function createDome(sky, uniforms) {
     uniforms: {
       ...uniforms,
       uSkyDetail: { value: sky.fine }, uDetail: { value: sky.info.detail },
-      uDisc: { value: new THREE.Color() }, uMoon: { value: moon }, uMoonLight: { value: .62 },
+      uDisc: { value: new THREE.Color() }, uHalo: { value: new THREE.Color(1, .80, .52) }, uMoon: { value: moon }, uMoonLight: { value: .62 },
       uRight: { value: new THREE.Vector3() }, uUp: { value: new THREE.Vector3() }, uAhead: { value: new THREE.Vector3() },
     },
     vertexShader: /* glsl */`
@@ -41,7 +34,7 @@ export function createDome(sky, uniforms) {
       varying vec3 vRay;
       uniform sampler2D uSkyDetail;
       uniform float uDetail;
-      uniform vec3 uDisc;
+      uniform vec3 uDisc, uHalo;
       uniform vec3 uMoon;
       uniform float uMoonLight;
       const float MOON = .031;
@@ -75,7 +68,7 @@ export function createDome(sky, uniforms) {
         // The sun's disc, as wide as in the photo.
         float a = acos(clamp(dot(d, uSunDirection), -1., 1.));
         // Dust in the air spreads it into a warm halo.
-        c += vec3(1., .80, .52) * (2.6 * exp(-a * 58.) + .75 * exp(-a * 15.) + .22 * exp(-a * 5.));
+        c += uHalo * (2.6 * exp(-a * 58.) + .75 * exp(-a * 15.) + .22 * exp(-a * 5.));
         c += uDisc * (1. - smoothstep(.0040, .0062, a));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
@@ -100,13 +93,13 @@ export function createDome(sky, uniforms) {
   return mesh;
 }
 
-// Sky above, sunlit ground below, no sun: the sun is a light of its own.
-export function environment(renderer, sky, ground) {
+// Sky above, sunlit ground below, no sun: the sun is a light of its own. Its shaders stay, for the hours that follow.
+export function createEnvironment(renderer) {
   const scene = new THREE.Scene();
   const material = new THREE.ShaderMaterial({
     name: 'valley light',
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSkyBase: { value: sky.smooth }, uSunDirection: { value: sky.direction }, uGround: { value: ground } },
+    uniforms: { uSkyBase: { value: null }, uSunDirection: { value: null }, uGround: { value: null } },
     vertexShader: 'varying vec3 vRay; void main() { vRay = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: /* glsl */`
       varying vec3 vRay;
@@ -122,7 +115,12 @@ export function environment(renderer, sky, ground) {
   const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 96, 64), material);
   scene.add(ball);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const target = pmrem.fromScene(scene, 0, .1, 100);
-  pmrem.dispose(); ball.geometry.dispose(); material.dispose();
-  return target;
+  return {
+    make(smooth, direction, ground) {
+      const u = material.uniforms;
+      u.uSkyBase.value = smooth; u.uSunDirection.value = direction; u.uGround.value = ground;
+      return pmrem.fromScene(scene, 0, .1, 100);
+    },
+    dispose() { pmrem.dispose(); ball.geometry.dispose(); material.dispose(); },
+  };
 }

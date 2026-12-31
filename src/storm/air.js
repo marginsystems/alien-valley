@@ -303,7 +303,7 @@ void main() {
   vec3 shine = air.rgb;
   if (z >= 1.) { // the sun's disc stays a disc until the dust has taken it
     float off = acos(clamp(dot(v, uSunDirection), -1., 1.));
-    shine += uDisc * vec3(9.2, 7.4, 5.3) * through * through * (1. - smoothstep(.0044, .0066, off)) * smoothstep(1., .8, a);
+    shine += uDisc * uSun * through * through * (1. - smoothstep(.0044, .0066, off)) * smoothstep(1., .8, a);
   }
   c += tone(shine);
   gl_FragColor = sRGBTransferOETF(vec4(c, 1.));
@@ -334,7 +334,7 @@ export function createAir({ renderer, scene, world, quality }) {
   const uniforms = {
     uWall: { value: new THREE.Vector4(1e5, 1, 1, 0) }, uFrom: { value: new THREE.Vector2(0, 1) }, uToSun: { value: new THREE.Vector2() }, uTime: { value: 0 }, uGrown: { value: 1 },
     uBlobs: { value: blobs.texture }, uLow: { value: hillsMap }, uVeil: { value: table.texture }, uBlue: { value: blue },
-    uSunDirection: light.sunDirection, uSun: { value: world.weather.full.sun.clone() }, uSky: { value: world.weather.full.sky.clone() }, uGround: { value: world.weather.full.ground.clone() }, uGlow: { value: new THREE.Color() },
+    uSunDirection: { value: light.sunDirection.value.clone() }, uSun: { value: world.weather.full.sun.clone() }, uSky: { value: world.weather.full.sky.clone() }, uGround: { value: world.weather.full.ground.clone() }, uGlow: { value: new THREE.Color() },
     uDepth: { value: null }, uScene: { value: null }, uAirMap: { value: dust.texture }, uAirSize: { value: new THREE.Vector2() },
     uEye: { value: new THREE.Vector3() }, uRight: { value: new THREE.Vector3() }, uUp: { value: new THREE.Vector3() }, uAhead: { value: new THREE.Vector3() }, uNearFar: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2() },
     uTurn: { value: 0 }, uShelter: { value: 0 }, uSize: { value: 1 }, uShare: { value: look.share }, uStream: { value: 0 }, uSheets: { value: 0 }, uRun: { value: 0 }, uThick: { value: 1 }, uRoom: { value: new THREE.Vector4(0, 0, 0, 1) }, uRoomSize: { value: new THREE.Vector2() }, uFlash: { value: 0 }, uReach: { value: new THREE.Vector4(85, 85, 85, 85) }, uBolts: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uLitNow: { value: new THREE.Color() }, uDisc: { value: 10 }, uGone: { value: new THREE.Vector3() },
@@ -398,6 +398,7 @@ export function createAir({ renderer, scene, world, quality }) {
   return {
     uniforms, low, helpers, materials: all,
     get on() { return on; },
+    turned() { high = 0; },                          // the sun stands elsewhere: what lies between it and the dust is worked out anew
     set({ plan, state, time, sun, shelter, room, stream, sheets, lit, gone, run, thick, steps }) {
       on = true;
       const u = uniforms;

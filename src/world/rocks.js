@@ -22,7 +22,7 @@ export async function loadRocks(at, uniforms, look) {
     json(`${at}rocks.json`), bytes(`${at}rocks.bin`), bytes(`${at}placed.bin`), pixels(`${at}rocks_colour.webp`, look.texture), pixels(`${at}rocks_relief.avif`, look.texture)]);
   const view = new DataView(file), count = file.byteLength / 32;
   const rows = Math.ceil(count / 256), table = new Float32Array(256 * 3 * rows * 4);
-  const X = new Float32Array(count), Y = new Float32Array(count), Z = new Float32Array(count), R = new Float32Array(count), S = new Float32Array(count), K = new Uint8Array(count);
+  const X = new Float32Array(count), Y = new Float32Array(count), Z = new Float32Array(count), R = new Float32Array(count), S = new Float32Array(count), K = new Uint8Array(count), stones = new Uint8Array(count * 2);
   for (let i = 0; i < count; i++) {
     const o = i * 32, t = (Math.floor(i / 256) * 768 + (i % 256) * 3) * 4, f = k => view.getFloat32(o + k * 4, true);
     X[i] = f(0); Y[i] = f(1); Z[i] = f(2); K[i] = view.getUint8(o + 24); R[i] = view.getFloat32(o + 28, true);
@@ -30,6 +30,7 @@ export async function loadRocks(at, uniforms, look) {
     S[i] = f(3);
     table.set([X[i], Y[i], Z[i], S[i] * rock.scale], t);
     for (let k = 0; k < 4; k++) table[t + 4 + k] = view.getInt16(o + 16 + k * 2, true) / 32767;
+    stones[i * 2] = view.getUint8(o + 25); stones[i * 2 + 1] = view.getUint8(o + 26);
     table.set([rock.layer, view.getUint8(o + 25) / 255, view.getUint8(o + 26) / 255, view.getUint8(o + 27) / 255], t + 8);
   }
   const placed = new THREE.DataTexture(table, 768, rows, THREE.RGBAFormat, THREE.FloatType);
@@ -165,7 +166,12 @@ export async function loadRocks(at, uniforms, look) {
     list.mesh.visible = list.count > 0;
   };
   return {
-    group, count, meta, geo, materialWith,
+    group, count, meta, geo, materialWith, stones,
+    // Another hour: the sun at the foot and at the top of every stone.
+    shade(sun) {
+      for (let i = 0; i < count; i++) { const t = (Math.floor(i / 256) * 768 + (i % 256) * 3) * 4 + 9; table[t] = sun[i * 2] / 255; table[t + 1] = sun[i * 2 + 1] / 255; }
+      placed.needsUpdate = true;
+    },
     update(renderer, camera, focus, radius, sun) {
       renderer.getDrawingBufferSize(size);
       eye.setFromMatrixPosition(camera.matrixWorld);

@@ -9,6 +9,7 @@ import {Scanner} from './scan.js'
 import {plate} from './plate.js'
 import {words, weight, metres} from './valley.js'
 import {heard} from '../sound.js'
+import {DOOR, HULL, PANE} from '../pod/plan.js'
 
 const FIRST = 170, REST = 180, KNOW = 7, WARN = 56, HOLD = 32, AIR = 15 // seconds
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
@@ -115,7 +116,7 @@ export class Game {
     for (const w of this.passers) { w.a.walker.want.speed = w.a.plan.walk; w.a.walker.want.turn = clamp(wrap(w.heading - w.a.walker.yaw) * 1.5, -1, 1); w.a.update(dt, this.world) }
 
     // The scanner.
-    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.passers.length ? [...this.minds, ...this.passers] : this.minds, want: play && move.scan && !this.reading, known: this.known, dust})
+    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.passers.length ? [...this.minds, ...this.passers] : this.minds, want: play && move.scan && !this.reading, known: this.known, dust, mast: this.inside > .5})
     if (done) this.find(done)
     if (s.on) tool.tick?.(s.share)
     if (this.inside > .8 && play) this.store()
@@ -125,9 +126,11 @@ export class Game {
 
   // Do the walls of the pod stand between two places? From inside one sees out through the window and the open door.
   wall(e, f) {
-    const {x, z, heading} = this.home, s = Math.sin(heading), c = Math.cos(heading), D = [1.45, 1.55], ex = e.x - x, ez = e.z - z, fx = f.x - x, fz = f.z - z, a = ex * s + ez * c, b = ex * c - ez * s, da = fx * s + fz * c - a, db = fx * c - fz * s - b
-    if (Math.abs(a) < D[0] && Math.abs(b) < D[1]) { const q = da > 0 ? (D[0] - a) / da : (-D[0] - a) / da, at = Math.abs(b + db * q); return !(da > 0 ? this.pod.open > .5 && at < .62 : at < 1.05) }
-    let lo = 0, hi = 1; for (const [o, d, h] of [[a, da, D[0]], [b, db, D[1]]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > h) return false; continue } const p = (-h - o) / d, q = (h - o) / d; lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q)) } return lo < hi
+    const {x, z, heading} = this.home, base = this.home.y ?? this.solid.height(x, z), s = Math.sin(heading), c = Math.cos(heading), D = [1.45, 1.55], ex = e.x - x, ez = e.z - z, fx = f.x - x, fz = f.z - z, a = ex * s + ez * c, b = ex * c - ez * s, da = fx * s + fz * c - a, db = fx * c - fz * s - b, high = q => e.y + (f.y - e.y) * q - base
+    // From inside: through the open door or through the window.
+    if (Math.abs(a) < D[0] && Math.abs(b) < D[1] && high(0) < HULL.roof) { const q = da > 0 ? (D[0] - a) / da : (-D[0] - a) / da, at = Math.abs(b + db * q), y = high(q); return !(da > 0 ? this.pod.open > .5 && at < .62 && y < DOOR.high : at < 1.05 && y > PANE.low - .1 && y < PANE.high + .1) }
+    // From outside: over the roof or past the sides.
+    let lo = 0, hi = 1; for (const [o, d, h] of [[a, da, D[0]], [b, db, D[1]]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > h) return false; continue } const p = (-h - o) / d, q = (h - o) / d; lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q)) } return lo < hi && Math.min(high(lo), high(hi)) < HULL.roof
   }
 
   // Circles nobody walks through: trunks of the small ones, feet of the big ones.
