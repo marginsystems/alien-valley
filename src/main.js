@@ -110,13 +110,13 @@ keep(game); count()
 const lines = touch ? 'Left thumb walks, right thumb looks.' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <kbd>Shift</kbd> run <kbd>C</kbd> crouch <kbd>E</kbd> door <kbd>Tab</kbd> guide, left button scans'
 $('#keysline').innerHTML = lines; let paused = false
 const play = () => { paused = game.resting = false; hud.pause.set(false); input.on = true; if (!touch) input.lock() }
-const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = game.resting = true; input.on = false; input.drop(); hud.pause.set(true) }
+const rest = () => { if (game.state !== 'play' || paused || auto) return; paused = game.resting = true; input.on = false; input.drop(); input.free(); hud.pause.set(true) }
 $('#go').onclick = () => { if (game.state === 'title') { game.begin(); play(); listen(loud, true) } }
 $('#on').onclick = play; $('#sound').onclick = $('#sound2').onclick = () => listen()
 $('#stay').onclick = () => { game.state = 'play'; play() }
 async function elsewhere() {
   if (elsewhere.busy) return; elsewhere.busy = true; input.on = false; input.free(); $('#waitText').textContent = 'Flying to another valley'; bar.style.transform = 'scaleX(.1)'; $('#veil').classList.remove('gone'); await new Promise(r => setTimeout(r, 1250))
-  const old = game; old.gone = true; number++; storm.clear(); old.empty(); for (const j of old.grown.values()) if (j.ready) { j.ready.trial?.dispose(); j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
+  const old = game; old.gone = true; number++; storm.clear(); old.empty(); old.finds.dispose(); for (const j of old.grown.values()) if (j.ready) { j.ready.trial?.dispose(); j.ready.base.dispose(); j.ready.shared?.dispose() } world.clear(); bar.style.transform = 'scaleX(.5)'
   game = await arrive(valley(number)); game.sounds = audio; keep(game); count(); game.ready = true; hud.end.set(false); bar.style.transform = 'scaleX(1)'; $('#veil').classList.add('gone'); elsewhere.busy = false
 }
 $('#other').onclick = $('#again').onclick = elsewhere
@@ -137,7 +137,7 @@ if (film) { window.step = step; window.ready = true } else {
   renderer.setAnimationLoop(t => {
     const raw = (t - last) / 1000; last = t; if (elsewhere.busy) return; const dt = clamp(raw, 0, .05)
     const own = input.read(), want = auto && input.on ? (auto.g === game ? auto : auto = new Bot(game)).update(dt) : own; if (!paused) game.advance(dt, input.on ? want : nothing); else hud.update(dt)
-    if (game.reading && input.locked) input.free(); if (game.state === 'end' && input.on) { input.on = false; input.free(); $('#endTitle').textContent = 'The guide is full'; $('#endLine').textContent = `All eight kinds of valley ${number}, in ${Math.floor(game.took / 60)} minutes ${Math.round(game.took % 60)} seconds. ${game.storms} storm${game.storms === 1 ? '' : 's'} sat out in the pod.` }
+    if (game.reading && input.locked) input.free(); if (game.state === 'end' && input.on) { input.on = false; input.free(); $('#endTitle').textContent = 'The guide is full'; $('#endLine').textContent = `All eight kinds of valley ${number}, in ${Math.floor(game.took / 60)} minutes ${Math.round(game.took % 60)} seconds. ${game.storms} storm${game.storms === 1 ? '' : 's'} sat out in the pod.${game.finds.kept ? ` ${game.finds.kept} of 8 things from the sand under the window.` : ''}` }
     game.draw(paused ? 0 : dt)
     // A machine that stays slow gets a softer picture, never below one dot a point on a computer. One slow moment does
     // not count, and after a while it is tried sharp again.
