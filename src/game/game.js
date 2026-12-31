@@ -10,7 +10,7 @@ import {plate} from './plate.js'
 import {words, weight, metres} from './valley.js'
 import {heard} from '../sound.js'
 
-const FIRST = 170, REST = 180, KNOW = 7, WARN = 56, HOLD = 34, AIR = 15 // seconds
+const FIRST = 170, REST = 180, KNOW = 7, WARN = 56, HOLD = 32, AIR = 15 // seconds
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 export const facts = s => `${words(s.plan.legs)} legs, ${metres(s.plan.height)} at the hip, ${weight(s.plan.mass)}, up to ${Math.round(s.plan.top * 3.6)} km/h`
 
@@ -19,7 +19,7 @@ export class Game {
   constructor({renderer, scene, camera, world, storm, pod, tool, valley, place, make, hud, seed = 5}) {
     Object.assign(this, {renderer, scene, camera, world, storm, pod, tool, valley, make, hud, home: place}); const g = this.solid = world.ground
     // For the animals the pod is a big boulder.
-    this.ground = {...g, stone: (x, z) => { for (const c of pod.solid) if (Math.hypot(x - c.x, z - c.z) < c.r + .5) return 5; return g.stone?.(x, z) ?? 0 }}
+    this.ground = {...g, stone: (x, z) => { for (const c of pod.solid) if (Math.hypot(x - c.x, z - c.z) < c.r + .9) return 5; return g.stone?.(x, z) ?? 0 }}
     this.r = seeded(seed ^ valley.number * 101); this.player = new Player(g, place); this.player.pod = pod; this.scanner = new Scanner(g); this.minds = []; this.herds = []; this.grown = new Map(); this.found = new Map(); this.stored = new Set(); this.known = new Set(); this.sounds = null
     this.state = 'title'; this.time = 0; this.wave = 0; this.next = FIRST; this.sky = null; this.air = 1; this.black = 0; this.queue = []; this.passers = []; this.shut = true; this.storms = 0; this.you = {x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, crouch: 0, hidden: true}; this.told = new Set(); this.lit = 0; this.lamp = 0
     this.player.place(pod.stand, 0); this.player.yaw = pod.stand.heading; pod.door(false)
@@ -30,7 +30,12 @@ export class Game {
   // Grows the bodies of a kind, once. Their skins share what the first one worked out.
   body(kind, young = false) {
     const key = kind.form + (young ? ' young' : ''); let job = this.grown.get(key); if (job) return job
-    job = this.make.grow(kind.seed, {form: kind.form, ...(young ? {young: .48} : {})}).then(g => { g.base = this.make.skin({plan: g.plan, laid: g.laid}); job.ready = g; return g }); this.grown.set(key, job); return job
+    job = this.make.grow(kind.seed, {form: kind.form, ...(young ? {young: .48} : {})}).then(g => { g.base = this.make.skin({plan: g.plan, laid: g.laid}); job.ready = g; if (this.state === 'play') this.meet(g); return g }); this.grown.set(key, job); return job
+  }
+  // Its shader is made ready in the background, long before anybody sees it.
+  meet(g) {
+    if (!this.renderer) return; const a = new Creature(g, {ground: this.ground, scene: new T.Group(), place: {x: 0, z: 0, heading: 0}, skin: this.make.skin({plan: g.plan, twin: g.base})}); a.wear.keep = true
+    this.renderer.compileAsync(a.group, this.camera, this.scene).then(() => a.dispose(), () => a.dispose())
   }
   async prepare(wave) { const s = this.valley.species.filter(s => s.wave === wave), jobs = s.map(k => this.body(k)); for (const k of s) if (k.young) jobs.push(this.body(k, true)); await Promise.all(jobs) }
   born(kind, at, {young = false, herd} = {}) {
@@ -53,7 +58,7 @@ export class Game {
   // The first herds are in sight of the door, the later ones came with the storm.
   populate(wave) {
     const s = this.kindsOf(wave), {x, z, heading} = this.home; let list = wave === 0 ? s : [...s.filter(k => !this.known.has(k)), ...s.filter(k => this.known.has(k))], many = 0; const at = [], out = []
-    if (wave === 0) for (const [form, turn, far] of [['grazer', .2, 25], ['strider', 1.35, 34], ['crab', 2.5, 37]]) { const k = s.find(k => k.form === form); if (k) out.push([k, {x: x + Math.sin(heading + turn) * far, z: z + Math.cos(heading + turn) * far}]) }
+    if (wave === 0) for (const [form, turn, far] of [['grazer', -.72, 24], ['strider', 1.4, 33], ['crab', 2.5, 37]]) { const k = s.find(k => k.form === form); if (k) out.push([k, {x: x + Math.sin(heading + turn) * far, z: z + Math.cos(heading + turn) * far}]) }
     else for (const k of list) {
       if (many + k.many + k.young > 13 && this.known.has(k)) continue; many += k.many + k.young; let best = null; const p = {x: 0, z: 0}
       for (let i = 0; i < 60; i++) { this.ground.path(this.r.next(), p); const d = Math.hypot(p.x - x, p.z - z); let cost = Math.abs(d - (k.form === 'giant' ? 38 : 27)) * .1 + (d < 15 ? 9 : 0) + (Math.max(Math.abs(p.x), Math.abs(p.z)) > this.ground.half - 14 ? 5 : 0); for (const o of at) cost += Math.max(0, 17 - Math.hypot(o.x - p.x, o.z - p.z)); if (!best || cost < best.cost) best = {cost, x: p.x, z: p.z} }
@@ -82,12 +87,13 @@ export class Game {
 
   say(text, secs, once) { if (once) { if (this.told.has(once)) return; this.told.add(once) } this.hud?.tell(text, secs) }
 
-  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home }
+  begin() { this.state = 'play'; this.time = 0; this.shut = false; this.pod.door(true); this.player.yaw = this.pod.stand.heading; this.turning = 1.6; this.doorAt = this.home; this.prepare(1).catch(() => {}) }
   toggleDoor() { this.shut = !this.shut; this.pod.door(!this.shut); this.tool.click?.() }
   atDoor() { const p = this.player.pos, {x, z, heading} = this.home, dx = p.x - (x + Math.sin(heading) * 1.7), dz = p.z - (z + Math.cos(heading) * 1.7); return this.inside > .5 || Math.hypot(dx, dz) < 3.2 }
 
   advance(dt, want) { if (!(dt > 1e-5)) return // a browser's first frame can have no length at all
     const {player: p, pod, storm, scanner: s, tool, you} = this; this.time += dt; const play = this.state === 'play'
+    if (this.fresh) { const m = this.fresh; this.fresh = null; this.keep(m) }
     // One new body a frame, so that nothing stutters.
     if (this.queue.length && (this.birth = (this.birth ?? 0) - dt) <= 0) { this.queue.shift()(); this.birth = .12 }
 
@@ -109,7 +115,7 @@ export class Game {
     for (const w of this.passers) { w.a.walker.want.speed = w.a.plan.walk; w.a.walker.want.turn = clamp(wrap(w.heading - w.a.walker.yaw) * 1.5, -1, 1); w.a.update(dt, this.world) }
 
     // The scanner.
-    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.minds, want: play && move.scan && !this.reading, known: this.known, dust})
+    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.passers.length ? [...this.minds, ...this.passers] : this.minds, want: play && move.scan && !this.reading, known: this.known, dust})
     if (done) this.find(done)
     if (s.on) tool.tick?.(s.share)
     if (this.inside > .8 && play) this.store()
@@ -128,7 +134,7 @@ export class Game {
   }
 
   weather(dt) {
-    const {storm, player: p} = this, calm = storm.phase === 'calm'
+    const {storm, pod, player: p} = this, calm = storm.phase === 'calm'
     if (this.state === 'play' && calm && !this.trouble) {
       // With everything found that is out there, there is no reason to wait.
       const left = this.minds.some(m => !this.known.has(m.kind)) || this.queue.length; if (!left && this.next > 20 && this.time > 70 && this.stored.size < 8) this.next = 20
@@ -139,8 +145,9 @@ export class Game {
       this.since += dt
       if (this.since >= KNOW && !this.called) { this.called = true; storm.start({from: this.from, warn: WARN, hold: HOLD, strength: 1}); this.storms++; this.swapped = false; this.passed = 0; this.rushIn = 9; if (this.state === 'play') { this.tool.warn?.(); this.say(this.storms > 1 ? 'Storm. Back to the pod.' : 'The herds know first. A storm is coming: get to the pod.', 7) } this.prepare(Math.min(2, this.storms)).catch(() => {}) }
       if (this.called && this.rushIn > 0 && (this.rushIn -= dt) <= 0) this.rush()
-      if (this.called && storm.phase === 'calm') { this.sky = null; this.called = this.trouble = false; this.next = REST }
+      if (this.called && storm.phase === 'calm') { this.sky = null; this.called = this.trouble = false; this.next = REST; this.prepare(Math.min(2, this.storms + 1)).catch(() => {}) }
     }
+    if (!storm.room) storm.room = {x: this.home.x, z: this.home.z, heading: this.home.heading, width: 3.5, depth: 3.5}
     storm.update(dt, p.eye)
     const thick = storm.at(p.pos.x, p.pos.z), safe = this.inside * (1 - this.pod.open); this.exposed = thick * (1 - safe)
     if (this.state !== 'play') this.exposed = 0
@@ -151,9 +158,10 @@ export class Game {
       if (!this.swapped && thick > .85 && this.passed > 3) { const w = Math.min(2, this.storms), ready = this.valley.species.filter(s => s.wave === w).every(s => this.grown.get(s.form)?.ready && (!s.young || this.grown.get(s.form + ' young')?.ready)); if (ready) { this.swapped = true; this.wave = w; this.empty(); this.populate(w); this.sky = {stay: true}; this.world.clear() } }
       // Shapes in the dust, past the window.
       // Lightning deep in the dust while something walks past the window: for a moment it is a black shape.
-      this.dark = (this.dark ?? 0) - dt; const o = this.passers.find(q => Math.abs((q.a.walker.x - pod.stand.x) * Math.cos(pod.stand.heading) - (q.a.walker.z - pod.stand.z) * Math.sin(pod.stand.heading)) < 5)
+      this.dark = (this.dark ?? 0) - dt; const across = q => Math.abs((q.w.x - pod.stand.x) * Math.cos(pod.stand.heading) - (q.w.z - pod.stand.z) * Math.sin(pod.stand.heading)), o = this.passers.find(q => across(q) < 5.5)
+      if (!this.eased && this.passers.some(q => q.kind.form === 'giant' && across(q) < 9.5)) { this.eased = true; storm.ease?.(9); if (!this.known.has(this.passers[0].kind) && this.inside > .5) this.say('Something is out there. Scan it through the glass.', 6) }
       if (o && this.dark <= 0) { const {heading: h} = pod.stand, w = o.a.walker; this.dark = this.r.range(2.2, 3.4); storm.flash?.(1, w.x + Math.sin(h) * 20, w.z + Math.cos(h) * 20) }
-      if (this.passed > 9 && this.lastShape !== this.storms) { this.lastShape = this.storms; this.pass() }
+      if (this.passed > 9 && this.lastShape !== this.storms) { this.lastShape = this.storms; this.pass(); this.eased = false }
     } else if (storm.phase === 'passing' && this.sky?.stay && thick < .5) this.sky = null
     else if (this.passers.length && storm.phase === 'calm') { for (const w of this.passers) w.a.dispose(); this.passers = [] }
     for (let i = this.passers.length - 1; i >= 0; i--) { const w = this.passers[i].a.walker; if (Math.hypot(w.x - this.home.x, w.z - this.home.z) > 44) { this.passers[i].a.dispose(); this.passers.splice(i, 1) } }
@@ -169,12 +177,14 @@ export class Game {
   }
   pass() {
     const list = this.storms === 1 ? ['giant'] : this.storms === 2 ? ['giant', 'strand'] : ['runner', 'giant'], {stand} = this.pod, s = Math.sin(stand.heading), c = Math.cos(stand.heading)
-    list.forEach((form, i) => { const k = this.valley.species.find(x => x.form === form), far = form === 'giant' ? 11.5 : 7, side = i % 2 ? -1 : 1, off = form === 'giant' ? 19 : 15, x = stand.x + s * far + c * off * side, z = stand.z + c * far - s * off * side, heading = Math.atan2(-c * side, s * side); const a = this.born(k, {x, z, heading}); if (a) this.passers.push({a, heading}) })
+    list.forEach((form, i) => { const k = this.valley.species.find(x => x.form === form), far = form === 'giant' ? 11.5 : 7, side = i % 2 ? -1 : 1, off = form === 'giant' ? 19 : 15, x = stand.x + s * far + c * off * side, z = stand.z + c * far - s * off * side, heading = Math.atan2(-c * side, s * side); const a = this.born(k, {x, z, heading}); if (a) this.passers.push({a, w: a.walker, kind: k, do: 'pass', fear: 0, heading}) })
   }
 
-  find(mind) {
-    const k = mind.kind, page = this.renderer ? plate(mind.a, {renderer: this.renderer, scene: this.scene, sun: this.world.sun.direction, draw: c => this.renderer.render(this.scene, c)}) : null
-    this.found.set(k, {page, at: this.time}); this.known.add(k); this.tool.done?.(); this.hud?.card(k, page ? this.copy(page) : new Image(), facts(k)); if (this.found.size === 1) this.say('Scans are safe once they are in the pod.', 6, 'store')
+  // The page is drawn at the start of the next step, in calm light: what the storm does to the light comes after it.
+  find(mind) { this.known.add(mind.kind); this.fresh = mind }
+  keep(mind) {
+    this.world.weather?.still(); const k = mind.kind, page = this.renderer ? plate(mind.a, {renderer: this.renderer, scene: this.scene, sun: this.world.sun.direction, draw: c => this.renderer.render(this.scene, c)}) : null
+    this.found.set(k, {page, at: this.time}); this.tool.done?.(); this.hud?.card(k, page ? this.copy(page) : new Image(), facts(k)); if (this.found.size === 1) this.say('Scans are safe once they are in the pod.', 6, 'store')
   }
   copy(page) { const c = document.createElement('canvas'); c.width = page.width; c.height = page.height; c.getContext('2d').drawImage(page, 0, 0); return c }
   store() {
@@ -197,7 +207,8 @@ export class Game {
     const play = this.state === 'play', hold = hud.touch ? 'Hold Scan' : 'Hold the left button'
     hud.all.set(play && !this.reading && this.black < .5); hud.title.set(this.state === 'title' && this.ready); hud.end.set(this.state === 'end' && this.time - this.took > 2.2); hud.guide.set(this.reading && play); hud.pads.set(play && hud.touch)
     if (this.reading) hud.book(this.valley.species, this.found, this.stored, facts)
-    hud.aim(t && play && !this.reading ? {key: k.form + (known ? '+' : ''), name: known ? k.name : `Unknown, ${words(k.plan.legs).toLowerCase()} legs`, line: known ? 'In your guide' : s.on ? 'Keep it in view' : s.close ? hold + ' to scan' : `${Math.round(s.far)} m, get closer`, share: known ? 0 : s.share, close: s.close && !known} : null)
+    if (t !== this.aimed) { this.aimed = t; this.aimedFor = 0 } this.aimedFor += dt
+    hud.aim(t && play && !this.reading && !(known && this.aimedFor > 2.6) ? {quiet: s.on, key: k.form + (known ? '+' : ''), name: known ? k.name : `Unknown, ${words(k.plan.legs).toLowerCase()} legs`, line: known ? 'In your guide' : s.close ? hold + ' to scan' : `${Math.round(s.far)} m, get closer`, share: known ? 0 : s.share, close: s.close && !known} : null)
     // What to do now, one line at a time.
     let hint = ''
     if (play) {
@@ -224,7 +235,8 @@ export class Game {
     const {player: p, camera, world} = this, f = this.focus ??= new T.Vector3(), reach = this.reach ?? 24, s = Math.sin(p.yaw), c = Math.cos(p.yaw); p.aim(camera)
     f.set(p.pos.x + s * reach * .62, 0, p.pos.z + c * reach * .62); f.y = lerp(p.pos.y, this.solid.height(f.x, f.z), .5)
     const line = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(480, this.renderer.domElement.height), look = this.planes ??= new T.Frustum(), m = this.mat ??= new T.Matrix4(), ball = this.ball ??= new T.Sphere(); look.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    for (const o of [...this.minds, ...this.passers]) { const a = o.a; a.detail(p.eye, line, this.lean ?? 1); ball.center.copy(a.focus); ball.radius = a.size * 1.25; const seen = look.intersectsSphere(ball); a.mesh.visible = seen; if (!seen) for (const e of a.eyes) e.visible = false; a.shade.visible = a.focus.distanceTo(f) < reach * 1.5 + a.size * 2 }
+    let met = false // a newcomer is drawn once at a time of its own, also out of sight, so that it costs nothing when it comes into view
+    for (const o of [...this.minds, ...this.passers]) { const a = o.a; a.detail(p.eye, line, this.lean ?? 1); ball.center.copy(a.focus); ball.radius = a.size * 1.25; let seen = look.intersectsSphere(ball); if (!seen && !a.met && !met) seen = true; if (seen && !a.met) { a.met = met = true } a.mesh.visible = seen; if (!seen) for (const e of a.eyes) e.visible = false; a.shade.visible = a.focus.distanceTo(f) < reach * 1.5 + a.size * 2 }
     world.update(dt, camera, f, reach); if (world.render) world.render(); else this.renderer.render(this.scene, camera)
   }
 }

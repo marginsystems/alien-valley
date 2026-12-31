@@ -473,7 +473,7 @@ export class Walker {
     head.nextBlink -= dt; if (head.nextBlink < 0) { head.blink = 1; head.nextBlink = r.range(1.8, 6.5) }
     head.blink = Math.max(0, head.blink - dt / (.2 * Math.sqrt(k)))
     const chew = head.low > .6 ? .5 + .5 * Math.sin(this.time * 7.5 / Math.sqrt(k)) : 0
-    head.jaw = Math.max(.02 + this.effort * .13 * (.6 + .4 * Math.sin(this.breath * Math.PI * 2)) + .05 * chew * head.low, (this.want.call ?? 0) * .34)
+    head.jaw = Math.max(-.004 + this.effort * .13 * (.6 + .4 * Math.sin(this.breath * Math.PI * 2)) + .05 * chew * head.low, (this.want.call ?? 0) * .34)
     let vy = 0; for (const g of this.girdles) vy += g.vy / this.girdles.length
     const w = 15 / k, push = (vy - this.lastVy) / Math.max(dt, 1e-4); this.lastVy = vy
     this.vj.y += (-w * w * this.jiggle.y - .5 * w * this.vj.y - push) * dt; this.jiggle.y = clamp(this.jiggle.y + this.vj.y * dt, -.05 * plan.height, .05 * plan.height)
