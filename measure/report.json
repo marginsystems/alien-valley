@@ -1,0 +1,131 @@
+{
+  "page": "C:\\box\\repo\\dist",
+  "problem": null,
+  "renderer": "ANGLE (NVIDIA, NVIDIA A10G (0x00002237) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "chrome": "Chrome/159.0.8154.113",
+  "canvas": "1920x1080",
+  "frame_limit": false,
+  "machine_was_quiet": true,
+  "ready_after_s": 12,
+  "was_steady": true,
+  "measured_s": 20,
+  "frames": {
+    "frames_per_second": 180.3,
+    "frame_ms": {
+      "p50": 2.1,
+      "p95": 17.4,
+      "p99": 29.2,
+      "worst": 106.9
+    },
+    "draws_per_frame": 70,
+    "frames_per_second_every_5_s": [
+      179.6,
+      185.6,
+      195.2,
+      160.4
+    ]
+  },
+  "card": {
+    "name": "NVIDIA A10G",
+    "driver": "621.40",
+    "load_percent": 99,
+    "highest_load_percent": 100,
+    "mhz": 1691,
+    "memory_mb": 654,
+    "watts": 298
+  },
+  "busy_cores": 2.25,
+  "cores_by_chrome_process": [
+    {
+      "type": "GPU",
+      "cores": 1.59
+    },
+    {
+      "type": "renderer",
+      "cores": 0.43
+    }
+  ],
+  "main_thread": [
+    {
+      "percent": 16.1,
+      "name": "drawElementsInstanced",
+      "at": null
+    },
+    {
+      "percent": 15.6,
+      "name": "update",
+      "at": "world-ZQ-0tR8l.js:188:1321"
+    },
+    {
+      "percent": 14.1,
+      "name": "bufferSubData",
+      "at": null
+    },
+    {
+      "percent": 12.3,
+      "name": "uniformMatrix4fv",
+      "at": null
+    },
+    {
+      "percent": 8.3,
+      "name": "bindVertexArray",
+      "at": null
+    },
+    {
+      "percent": 3.5,
+      "name": "uniform3f",
+      "at": null
+    },
+    {
+      "percent": 3.5,
+      "name": "w",
+      "at": "world-ZQ-0tR8l.js:272:239"
+    },
+    {
+      "percent": 3.4,
+      "name": "(program)",
+      "at": null
+    },
+    {
+      "percent": 3.1,
+      "name": "bindBuffer",
+      "at": null
+    },
+    {
+      "percent": 2.9,
+      "name": "bindTexture",
+      "at": null
+    },
+    {
+      "percent": 1.9,
+      "name": "activeTexture",
+      "at": null
+    },
+    {
+      "percent": 1.4,
+      "name": "uniformMatrix3fv",
+      "at": null
+    },
+    {
+      "percent": 1.3,
+      "name": "drawElements",
+      "at": null
+    },
+    {
+      "percent": 0.9,
+      "name": "uniform1fv",
+      "at": null
+    },
+    {
+      "percent": 0.7,
+      "name": "renderBufferDirect",
+      "at": "three.module-Dw0rYLA1.js:4221:28724"
+    },
+    {
+      "percent": 0.6,
+      "name": "(anonymous)",
+      "at": "three.module-Dw0rYLA1.js:4221:28817"
+    }
+  ],
+  "page_errors": []
+}

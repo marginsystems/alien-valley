@@ -36,9 +36,11 @@ export class Reel {
     const s = a.size, w = a.walker, H = a.plan.height, L = a.plan.head.length, g = film.ground, goal = this.goal ??= new Vector3()
     if (c.on === 'head') goal.copy(w.head.base).addScaledVector(w.head.dir, L * .42); else if (c.on === 'feet') { goal.copy(a.focus); goal.y = g.height(goal.x, goal.z) + H * .3 } else goal.copy(a.focus)
     if (c.lift) goal.y += of(c.lift) * s; if (c.lead) { goal.x += Math.sin(w.yaw) * s * of(c.lead); goal.z += Math.cos(w.yaw) * s * of(c.lead) }
-    if (!dt) this.look = goal.clone(); else { const f = 1 - Math.exp(-dt * (c.hold ?? (c.on === 'head' ? 5 : 3.5)) / Math.max(.6, Math.sqrt(H))); this.vel ??= new Vector3(); this.look.lerp(goal, f) }
-    // A travelling goal is met without falling behind.
-    if (!this.lag || !dt) this.lag = new Vector3(); this.lag.subVectors(goal, this.look)
+    // Follows a travelling animal without falling behind: it knows the speed, and only corrects slowly.
+    if (!dt) { this.look = goal.clone(); this.vel = new Vector3(Math.sin(w.yaw) * w.v, 0, Math.cos(w.yaw) * w.v) } else {
+      const q = (c.hold ?? (c.on === 'head' ? 6 : 3)) / Math.max(.7, Math.sqrt(H)); this.look.addScaledVector(this.vel, dt)
+      const r = this.miss ??= new Vector3(); r.subVectors(goal, this.look); this.look.addScaledVector(r, 1 - Math.exp(-2 * q * dt)); this.vel.addScaledVector(r, q * q * dt)
+    }
     const at = this.at.copy(this.look), unit = c.on === 'head' ? L : s, fov = of(c.fov ?? 28), far = of(c.far) * unit
     let eye
     if (c.stand) { // on a tripod
@@ -46,6 +48,9 @@ export class Reel {
     } else {
       const yaw = (c.world ? 0 : a.way) + of(c.side), y = of(c.up ?? .2) * unit; eye = [at.x + Math.sin(yaw) * far, at.y + y, at.z + Math.cos(yaw) * far]
       const floor = g.height(eye[0], eye[2]) + Math.max(.08, .05 * s); if (eye[1] < floor) eye[1] = floor
+      // Nothing may stand between: the camera rises until it sees the feet.
+      const seen = () => { let need = 0; for (let i = 1; i < 14; i++) { const q = i / 16, x = lerp(eye[0], at.x, q), z = lerp(eye[2], at.z, q), y = lerp(eye[1], (w.girdles[0].base + at.y) / 2, q); need = Math.max(need, (g.height(x, z) + s * .04 - y) / (1 - q)) } return need }
+      const lift = Math.min(seen(), far * .8); this.up = dt ? Math.max(this.up + (lift - this.up) * (1 - Math.exp(-dt * 2)), lift * .75) : lift; eye[1] += Math.max(0, this.up)
       this.low = lerp(this.low ?? eye[1], eye[1], dt ? 1 - Math.exp(-dt * 4) : 1); eye[1] = Math.max(this.low, floor)
     }
     // A hand holds it.

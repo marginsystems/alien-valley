@@ -54,7 +54,7 @@ export function sculpt(plan, walker, rig) {
       const fat = column ? 1.05 : 1, inn = hip.x * .8
       if (g.kind === 'hind') {
         const mid = plan.pairs > 2 && l.g !== walker.girdles[0], rump = at(inn * .95, Math.min(spineY - D * .02, spineY + D * .2 - T * (mid ? 1.5 : 1.3)), hip.z - D * .1), sit = at(inn * .95, hip.y + D * .02, hip.z - a * (column ? .3 : .42))
-        cone(off(hip, -hip.x * .08, D * .06, 0), knee, T * (column ? 1.42 : 1.6), S * 1.2 * fat, .8, o)            // thigh
+        cone(off(hip, -hip.x * .08, D * .06, 0), knee, T * (column ? 1.36 : 1.6), S * (column ? 1.1 : 1.2 * fat), .8, o)            // thigh
         cone(rump, mix(hip, knee, .55), T * 1.45, T * 1.1, .7, o)                                        // glutes
         cone(sit, off(mix(knee, ankle, .16), 0, 0, -S * .55), T * 1.15 * fat, S * .62, .7, o)             // hamstrings, down to the back of the shin
         cone(off(hip, 0, 0, a * .22), off(knee, 0, S * .25, S * .3), T * 1.0, S * .72, .6, o)             // front of the thigh
@@ -96,7 +96,7 @@ export function sculpt(plan, walker, rig) {
       cone(off(ball, 0, g.sole * .7, 0), at(ball.x + fwd.x * long * .3, g.sole * .95, ball.z + fwd.z * long * .3), B * .95, B * .92, .5, toe)
       cone(at(ball.x - fwd.x * long * .02, g.sole * .62, ball.z - fwd.z * long * .02), at(ball.x + fwd.x * long * .46, g.sole * .56, ball.z + fwd.z * long * .46), B * 1.06, B * .9, .25, {...toe, horn: true, floor: true})
     } else if (column) {
-      const R = B * 1.2; cone(at(ball.x - fwd.x * R * .25, g.sole * .95, ball.z - fwd.z * R * .25), at(ball.x + fwd.x * R * .28, g.sole * .85, ball.z + fwd.z * R * .28), R, R * .96, .4, {...toe, floor: true})
+      const R = B * 1.16; cone(at(ball.x - fwd.x * R * .25, g.sole * .95, ball.z - fwd.z * R * .25), at(ball.x + fwd.x * R * .28, g.sole * .85, ball.z + fwd.z * R * .28), R, R * .96, .4, {...toe, floor: true})
       for (let i = 0; i < g.toes; i++) { const q = (i - (g.toes - 1) / 2) * .52, d = fwd.clone().multiplyScalar(Math.cos(q)).addScaledVector(out, Math.sin(q)); egg(at(ball.x + d.x * R * 1.14, g.sole * .42, ball.z + d.z * R * 1.14), R * .2, R * .27, R * .2, .14, {...toe, horn: true}) }
     } else {
       const n = g.toes, wide = sprawl ? .62 : n === 2 ? .3 : .42, thin = g.sole * (n > 3 ? .8 : .95)

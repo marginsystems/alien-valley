@@ -54,9 +54,9 @@ export function grow(seed, wish = {}) {
   const stout = column ? 1 : clamp(r.bell(.1, 1) + big * .3 - (form === 'runner' ? .35 : 0), 0, 1)
 
   // Legs. `bone` is thigh, shin, foot bone. Heavy animals keep them straight, runners stand on long foot bones.
-  const spread = column ? 1.035 : upright ? lerp(form === 'strider' ? 1.2 : 1.15, 1.09, stout) : side ? 1.98 : 2.62
+  const spread = column ? 1.02 : upright ? lerp(form === 'strider' ? 1.2 : 1.15, 1.09, stout) : side ? 1.98 : 2.62
   const reach = H * spread
-  const share = column ? [.5, .4, .1] : upright ? (form === 'strider' ? [.31, .38, .31] : [lerp(.34, .4, stout), .36, lerp(.3, .24, stout)]) : side ? [.42, .4, .18] : [.36, .38, .26]
+  const share = column ? [.48, .41, .11] : upright ? (form === 'strider' ? [.31, .38, .31] : [lerp(.34, .4, stout), .36, lerp(.3, .24, stout)]) : side ? [.42, .4, .18] : [.36, .38, .26]
   const footLength = H * (column ? .13 : upright ? lerp(.1, .14, stout) : side ? .3 : .06)
   const thick = H * (column ? .1 : upright ? lerp(.05, .085, stout) : side ? .125 : .082)
   const toes = column ? r.int(3, 5) : arch ? 1 : form === 'strider' ? r.int(2, 3) : r.pick([1, 2, 2, 3, 3, 4])
@@ -84,8 +84,8 @@ export function grow(seed, wish = {}) {
       bone: share.map(s => s * reach * mul * (kind === 'fore' && upright ? .945 : 1)), // front legs carry straighter
       lean: column ? .06 : upright ? (kind === 'fore' ? .1 : lerp(.42, .26, stout)) : side ? .5 : -.5,
       toe: footLength * (kind === 'fore' && upright ? .9 : 1),
-      thigh: thick * (middle && upright ? .86 : kind === 'hind' ? 1.12 : 1), shank: thick * (arch ? .72 : .74), bony: thick * (hoof ? .5 : column ? .8 : arch ? .5 : .56),
-      sole: H * (column ? .1 : upright ? lerp(.026, .048, stout) : side ? .06 : .022), toes, hoof
+      thigh: thick * (middle && upright ? .86 : kind === 'hind' ? 1.12 : 1), shank: thick * (arch ? .72 : column ? .82 : .74), bony: thick * (hoof ? .5 : column ? .68 : arch ? .5 : .56),
+      sole: H * (column ? .075 : upright ? lerp(.026, .048, stout) : side ? .06 : .022), toes, hoof
     })
   }
 

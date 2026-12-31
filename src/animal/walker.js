@@ -164,7 +164,7 @@ export class Walker {
     const r = this.span / 2 + this.girdles[0].footOut, foot = Math.max(this.v, Math.abs(this.w) * r * .8), froude = foot * foot / (G * h)
     if (plan.agile) { if (froude > 2.7) this.gallop = 1; else if (froude < 1.9) this.gallop = 0 }
     let stride = h * Math.max(.55, 2.3 * Math.pow(froude, .3))
-    const room = plan.pairs > 2 && plan.stance !== 'column' ? Math.min(1.1 * h, plan.gap * (plan.stance === 'arch' ? 1.7 : .92)) : (plan.stance === 'column' ? .8 : 1.12) * h
+    const room = plan.pairs > 2 && plan.stance !== 'column' ? Math.min(1.1 * h, plan.gap * (plan.stance === 'arch' ? 1.7 : .92)) : (plan.stance === 'column' ? .6 : 1.12) * h
     const least = plan.pairs === 1 ? .36 : plan.pairs === 2 ? (this.gallop ? .27 : plan.stance === 'column' ? .56 : .36) : plan.pairs === 3 ? .42 : .46
     stride = Math.min(stride, room / least)
     let duty = clamp(.53 * Math.pow(Math.max(froude, .01), -.14), least, .8)
@@ -429,10 +429,10 @@ export class Walker {
       // `side` points left and the tail points back: a positive turn about it lifts the tail.
       const curl = tail.heavy ? (i === 0 ? lift : long ? (i < 4 ? -.05 : .055) : i < n * .4 ? -.03 : .05) : i === 0 ? lift * .6 : i === 1 ? lift * .4 : -.03
       dir.applyAxisAngle(side, curl)
-      rest.copy(dir).addScaledVector(off, .82).normalize()
+      rest.copy(dir).addScaledVector(off, tail.heavy ? .82 : .9).normalize()
       if (now || !dt) { s.v.set(0, 0, 0); s.t.copy(rest) } else {
-        const w = lerp(8.5, 3, Math.pow(t, .8)) / T * .8
-        s.v.addScaledVector(s.t, -w * w * dt).addScaledVector(rest, w * w * dt).multiplyScalar(Math.max(0, 1 - 1.05 * w * dt)); s.v.y -= jolt * .1 * t / plan.height
+        const w = tail.heavy ? lerp(8.5, 3, Math.pow(t, .8)) / T * .8 : lerp(9, 5.5, t) / T, calm = tail.heavy ? 1.05 : 1.7
+        s.v.addScaledVector(s.t, -w * w * dt).addScaledVector(rest, w * w * dt).multiplyScalar(Math.max(0, 1 - calm * w * dt)); s.v.y -= jolt * (tail.heavy ? .1 : .035) * t / plan.height
         s.t.addScaledVector(s.v, dt).normalize()
       }
       s.p.copy(from.p).addScaledVector(s.t, seg)
@@ -494,10 +494,10 @@ export class Walker {
       // The foot bone: heel low when the foot lands, rising as the body passes over, folded in the air.
       const soft = .5 * (theta + Math.sqrt(theta * theta + .012)), back = theta - soft
       const planted = -g.lean + (g.kind === 'fore' ? 1.0 : 1.25) * soft + (g.kind === 'fore' ? .9 : .4) * back
-      const folded = theta + (stance === 'column' ? .45 : g.kind === 'fore' ? 1.15 : .62)
+      const folded = theta + (stance === 'column' ? (g.kind === 'fore' ? .3 : .2) : g.kind === 'fore' ? 1.15 : .62)
       const alpha = this.follow(l, 'heel', lerp(planted, folded, air), dt)
       M.copy(UP).multiplyScalar(Math.cos(alpha)).addScaledVector(F, Math.sin(alpha)).addScaledVector(S, clamp(over / high, -.6, .6) * .85).normalize()
-      toe = air * (stance === 'column' ? .35 : .95) - (l.stands ? 0 : .16 * smooth(.6, .85, u) * (1 - smooth(.9, 1, u)))
+      toe = air * (stance === 'column' ? .18 : .95) - (l.stands ? 0 : .16 * smooth(.6, .85, u) * (1 - smooth(.9, 1, u)))
     } else if (stance === 'sprawl') {
       M.copy(UP).multiplyScalar(.8).addScaledVector(S, -l.side * .1).addScaledVector(F, this.follow(l, 'heel', -.62 + 1.1 * Math.max(0, theta) + air * .8, dt)).normalize()
       toe = air * .6
