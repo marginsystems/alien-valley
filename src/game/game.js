@@ -115,7 +115,7 @@ export class Game {
     for (const w of this.passers) { w.a.walker.want.speed = w.a.plan.walk; w.a.walker.want.turn = clamp(wrap(w.heading - w.a.walker.yaw) * 1.5, -1, 1); w.a.update(dt, this.world) }
 
     // The scanner.
-    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.passers.length ? [...this.minds, ...this.passers] : this.minds, want: play && move.scan && !this.reading, known: this.known, dust})
+    const dust = storm.at(p.pos.x, p.pos.z), done = s.update(dt, {eye: p.eye, dir: p.forward, minds: this.passers.length ? [...this.minds, ...this.passers] : this.minds, want: play && move.scan && !this.reading, known: this.known, dust, mast: this.inside > .5})
     if (done) this.find(done)
     if (s.on) tool.tick?.(s.share)
     if (this.inside > .8 && play) this.store()

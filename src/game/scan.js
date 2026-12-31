@@ -27,12 +27,12 @@ export class Scanner {
     }
     return best && this.clearView(eye, best.a, dir) ? best : null
   }
-  // `known`: a set of the kinds already found. Returns the mind whose scan is finished now, or null.
-  update(dt, {eye, dir, minds, want, known, dust = 0}) {
+  // `mast`: inside the pod its antenna helps, so dust takes little of the reach. `known`: a set of the kinds already found. Returns the mind whose scan is finished now, or null.
+  update(dt, {eye, dir, minds, want, known, dust = 0, mast = false}) {
     const seen = this.find(eye, dir, minds, dust); this.lost = seen ? 0 : (this.lost ?? 0) + dt; if (seen || this.lost > .35) this.target = seen
     const t = this.target, a = t?.a, kind = t?.kind; this.far = a ? Math.max(0, eye.distanceTo(a.focus) - a.size * .4) : 0
     const up = want ? 1 : 0; this.vRaise += (95 * (up - this.raise) - 16 * this.vRaise) * dt; this.raise += this.vRaise * dt
-    const reach = a ? reachOf(a) * (1 - .6 * dust) : 1, can = t && !known.has(kind) && this.far < reach; this.close = !!can; this.on = !!(want && can && this.raise > .6)
+    const reach = a ? reachOf(a) * (1 - (mast ? .15 : .6) * dust) : 1, can = t && !known.has(kind) && this.far < reach; this.close = !!can; this.on = !!(want && can && this.raise > .6)
     this.rate = can ? 1 / lerp(3.2, 9, clamp((this.far - 3) / Math.max(4, reach - 3), 0, 1)) : 0
     let done = null
     for (const [k, v] of this.shares) if (!(this.on && k === kind)) { const left = v - dt * .16; if (left <= 0) this.shares.delete(k); else this.shares.set(k, left) }
