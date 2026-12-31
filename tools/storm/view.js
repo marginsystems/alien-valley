@@ -92,6 +92,16 @@ window.jumps = (o, w = 640, h = 360, fps = 60) => {
   const top = k => [...steps].sort((p, q) => Math.abs(q[k]) - Math.abs(p[k])).slice(0, 5).map(s => `${s[k]} at ${s[0]} s`);
   return { pictures: steps.length, field: top(1), whole: top(2) };
 };
+// A storm for the ears, drawn into a buffer: `inside` is the second one steps into the pod. Mono, 32 bit, base64.
+window.hear = async (o, inside = 1e9, rate = 32000) => {
+  storm.clear(); storm.shelter = 0; look(o, 64, 36);
+  const p = { warn: 60, hold: 40, ...o.storm }, before = 2, secs = before + p.warn + p.hold + 12 + 4, ctx = new OfflineAudioContext(1, Math.ceil(secs * rate), rate), voice = storm.sound(ctx, ctx.destination), dt = 1 / 30;
+  for (let t = dt; t < secs - dt; t += dt) ctx.suspend(t).then(() => { if (t >= before && t - dt < before) storm.start(o.storm); storm.shelter = Math.min(1, Math.max(0, (t - before - inside) / .6)); storm.update(dt, eye); ctx.resume(); });
+  storm.update(0, eye);
+  const bytes = new Uint8Array((await ctx.startRendering()).getChannelData(0).buffer); storm.clear(); voice.dispose?.();
+  let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(s);
+};
 window.valley = { world, storm, scene, camera, renderer, THREE, frame, look };
 window.ready = `the storm was made in ${(made / 1000).toFixed(2)} s`;
 
