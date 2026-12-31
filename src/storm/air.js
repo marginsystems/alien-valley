@@ -187,6 +187,8 @@ void main() {
           sheet = mix(mix(.22, 1.9, smoothstep(.25, .75, n.a * .7 + n.g * .3)), 1., t / 260.);
         }
         float body = smoothstep(0., mix(6., 16., smoothstep(uWall.y * .5, uWall.y * 1.1, h)), d), dust = most * close * body * sheet * mix(.62, 1.25, one.a * .5 + two.a * .5) + thin;
+        // Dust that clears lets one see far: longer steps then, or the last ones end before the golden haze does.
+        step = min(max(step, min((end - t) / float(STEPS - i), .30 * (1. - uWall.w) / max(dust, 1e-5))), end - t);
         // Sun: what the heaps next to it take, then what the wall as a whole takes.
         vec3 a = p + uSunDirection * 11., b = p + uSunDirection * 42.;
         float sa = dot(a.xz, uFrom) - uWall.x, sb = dot(b.xz, uFrom) - uWall.x, ha = max(a.y - ground, 0.), hb = max(b.y - ground, 0.);
