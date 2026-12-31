@@ -21,7 +21,7 @@ const out = (g, d, side = 0) => { const {x, z, heading: h} = g.home; return [x +
 const storm = g => ({x: Math.sin(g.from ?? 4.75), z: Math.cos(g.from ?? 4.75)})
 
 // The hour of the day a take plays at: 0 morning, 1 after the first storm, 2 after the second.
-const day = async (g, step) => { if (!g.world.day) return; await g.world.prepareDay(step); for (let i = 0; i < 600 && !g.world.day(step); i++) await new Promise(r => setTimeout(r)); g.day = step }
+const day = async (g, step) => { if (!g.world.day) return; await g.world.prepareDay(step); let i = 0; while (!g.world.day(step)) { if (++i === 600) throw new Error(`hour ${step} is not ready`); await new Promise(r => setTimeout(r)) } g.day = step }
 
 window.takes = {
   out: {secs: 9, ready(g, a) { g.begin(); g.next = 1e4; g.time = 90 }, play(a, g, t, dt) {
