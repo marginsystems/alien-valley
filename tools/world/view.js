@@ -38,6 +38,7 @@ window.shoot = (o, w = 960, h = 540) => {
   renderer.toneMappingExposure = o.exposure ?? .85;
   props.visible = !!o.props;
   if (o.props) put(...o.props); else focus.copy(lift([o.to[0], .5, o.to[2]]));
+  world.clear();
   for (const s of o.steps ?? []) { world.step({ ...s, y: world.ground.height(s.x, s.z) }); if (s.wait) world.update(s.wait, camera, focus, o.radius ?? 3); }
   renderer.info.autoReset = false; renderer.info.reset();
   world.update(o.wait ?? 0, camera, focus, o.radius ?? 3);

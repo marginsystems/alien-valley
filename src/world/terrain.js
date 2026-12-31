@@ -236,7 +236,7 @@ export function createTerrain(ground, uniforms, look) {
         float keep = 1. - bare * .8;
         n = normalize(n + offset + vec3(print.x, 0., print.y) * keep);
         soil.colour *= 1. + print.z * keep;
-        landSun = land.sun;
+        landSun = land.sun * (1. - .92 * printShade * keep);
         landOpen = land.open * (.66 + .34 * smoothstep(.1, .6, soil.high)) * (1. - print.w * keep);
         float under = 1. - hidden(vWorld);
         landOpen *= under;
