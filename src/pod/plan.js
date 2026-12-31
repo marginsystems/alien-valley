@@ -23,7 +23,7 @@ export const RAIL = {x: .70, from: 1.60, to: 2.85, thick: .03, high: .92}
 export const LEG = {top: {x: 1.36, y: 1.32, z: 1.24}, foot: {x: 1.76, y: .13, z: 1.62}, in: .30, out: .46, pad: .24, ball: .13}
 export const LEGS = [[1, 1], [-1, 1], [1, -1], [-1, -1]]
 
-export const MAN = {tall: 1.85}
+export const MAN = {tall: 1.8}
 
 // Where a strut's two ends are when the door stands at `angle`.
 export function strut(angle, out = {}) {
