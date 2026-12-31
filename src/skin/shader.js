@@ -18,10 +18,11 @@ export const skinVertexNormal = /* glsl */`
     #endif
   }
 `
-// Soft flesh stays behind. `skinJiggle` is given in the world, the vertex lives in the frame of the mesh.
+// Soft flesh stays behind. `skinJiggle` is given in the frame of the animal (left, up, forward), which is
+// the frame of the rest pose, so it goes in before the bones.
 export const jigglePars = 'uniform vec3 skinJiggle;\n'
 export const jiggle = /* glsl */`
-  transformed += inverse(mat3(modelMatrix)) * skinJiggle * part.w;
+  transformed += skinJiggle * part.w;
 `
 
 // Light from the world, shared by skin and eyes.
@@ -145,9 +146,11 @@ export const skinSurface = /* glsl */`
     float quiet = (1. - .72 * smoothstep(.25, .85, face)) * mix(.4, 1., smoothstep(.12, .45, back)), gate = (quiet * (.3 + .55 * smoothstep(-.5, .7, grit.r + .7 * soft.g)) + .75 * crease) * skinStyle.x;
     vec4 a = skRelief(P + grit.rga * grain * .5, dx, dy, w, skinMapSize.x * grain * skinStyle.z, grain * .3 * gate, l1); slope += a.xyz * flesh; lost += l1; high = a.w;
     if (pixel < grain * .06) { float k = 1. - smoothstep(.02, .06, pixel / grain); vec4 b = skRelief(P + 3.1, dx, dy, w, skinMapSize.x * grain * skinStyle.z / 6.3, grain * .03 * k, l1); slope += b.xyz * flesh; high += (b.w - .7) * .25 * k; }
-    { float l = grain * 1.25, k = 1. - smoothstep(.12, .4, pixel / (l * .3)), often = (.02 + .3 * smoothstep(-.3, .7, grit.b * .5 + .6 * soft.r + .6 * (1. - smoothstep(.5, 1., leg)) + .7 * crease)) * skinStyle.y * (1. - .8 * face);
-      vec3 f = skFold(along / l + .75 * grit.g + .5 * grit.r + .3 * soft.g, l, grain * .2, .2, P / (grain * 19.), often); slope -= G * f.x * k * flesh; lost += .03 * often * (1. - k); cave = max(cave, .5 * f.y * k); }
-    float deepest = (1. - smoothstep(.22, .62, high)) * min(1., .25 + .75 * gate), calm = smoothstep(.02, .2, pixel / grain); cave = max(cave, deepest * .6); tint = mix(1. - .22 * deepest, 1. - .06 * deepest, calm) * mix(1., .93 + .1 * smoothstep(.6, .95, high), 1. - calm); crust = deepest;
+    // From further away the fine net is smaller than a pixel. Its place is taken by the same net, four times as large.
+    { float far = smoothstep(.02, .14, pixel / grain); if (far > 0.) { vec4 b = skRelief(P + grit.gar * grain * 2. + 7.7, dx, dy, w, skinMapSize.x * grain * skinStyle.z * 3.9, grain * .5 * far * (.15 + .85 * quiet) * (.55 + .6 * soft.g + .5 * crease), l1); slope += b.xyz * flesh; lost += l1; cave = max(cave, .2 * far * (1. - smoothstep(.2, .6, b.w)) * quiet); } }
+    { float l = grain * 1.25, k = 1. - smoothstep(.08, .28, pixel / (l * .3)), often = (.02 + .24 * smoothstep(-.3, .7, grit.b * .5 + .6 * soft.r + .6 * (1. - smoothstep(.5, 1., leg)) + .7 * crease)) * skinStyle.y * (1. - .8 * face);
+      vec3 f = skFold(along / l + .9 * grit.g + .6 * grit.r + 1.1 * soft.g, l, grain * (.09 + .1 * crease), .24, P / (grain * 26.), often); slope -= G * f.x * k * flesh; lost += .03 * often * (1. - k); cave = max(cave, .5 * f.y * k); }
+    float deepest = (1. - smoothstep(.22, .62, high)) * min(1., .25 + .75 * gate), calm = smoothstep(.02, .2, pixel / grain); cave = max(cave, deepest * .45); tint = mix(1. - .22 * deepest, 1. - .06 * deepest, calm) * mix(1., .93 + .1 * smoothstep(.6, .95, high), 1. - calm); crust = deepest;
     skRough = mix(.62, .84, deepest) + .06 * grit.a; skSoft = .5;
   #endif
 
@@ -160,11 +163,11 @@ export const skinSurface = /* glsl */`
   #endif
 
   #ifdef SKIN_SCALES
-    float size = vRestN.w, show = (1. - smoothstep(.28, .75, pixel / size)) * flesh * (1. - smoothstep(.6, .95, vPart.y));
+    float size = vRestN.w, show = (1. - smoothstep(.13, .42, pixel / size)) * flesh * (1. - smoothstep(.6, .95, vPart.y));
     float bare = 1.; vec4 luck = vec4(.5);
     if (show > 0.) {
       Scale s = skScales(P, N, G, B, pixel); bare = smoothstep(-.12, -.2, s.top); luck = s.luck;
-      slope += (G * s.slope.x + B * s.slope.y) * (1. - bare) * show; spot = mix(P, s.at, .85 * show * (1. - bare));
+      slope += (G * s.slope.x + B * s.slope.y) * (1. - bare) * show * (1. - smoothstep(.1, .3, pixel / size)); spot = mix(P, s.at, .85 * show * (1. - bare));
       float groove = 1. - smoothstep(.0, .11, s.top - s.next), edge = smoothstep(.72, 1., s.rim); cave = max(cave, show * max(bare * .6, max(groove * .5, edge * .55)));
       // Growth lines run round each scale, and the free edge is worn.
       float worn = smoothstep(.45, .8, s.rim) * (1. - edge) * step(0., s.where.x);
@@ -178,7 +181,7 @@ export const skinSurface = /* glsl */`
   // Pigment. A pattern belongs to the back and the flanks and dies out on the belly.
   float t = back + .16 * soft.r + .05 * grit.a, size1 = skinLook.y, m = 0.; int pattern = int(skinBody.y + .5);
   vec4 cloud = texture(skinNoise, spot / (size1 * 4.) + skinBody.w); vec4 c = cloud * 2. - 1.;
-  c.r += .3 * (high - .6) + .16 * grit.a; c.g += .12 * grit.r; float bleed = .1 + .5 * pixel / size1, line = along + dot(spot - P, G);
+  { float k = 1. - smoothstep(.08, .3, pixel / grain); c.r += .3 * (high - .6) * k + mix(.05, .14, k) * grit.a; c.g += .1 * grit.r * k; } float bleed = .1 + .5 * pixel / size1, line = along + dot(spot - P, G);
   if (pattern == 1) m = smoothstep(-bleed, bleed, c.r + .28 * c.a + .1) * smoothstep(.1, .42, t);
   else if (pattern == 2) { float x = line / size1 + 1.1 * c.r + .22 * c.a, o = abs(fract(x) - .5) * 2.; float thin = mix(.95, .46, smoothstep(.15, .85, t)) + .3 * c.g; m = smoothstep(thin - bleed * 1.3, thin + bleed * 1.3, o) * smoothstep(.08, .4, t); }
   else if (pattern == 3) { vec4 dots = texture(skinNoise, spot / (size1 * 7.) + skinBody.w + .11 * c.rga * .3); float r = .27 + .11 * c.g; m = smoothstep(r + bleed * .6, r - bleed * .6, dots.b + .05 * c.a) * smoothstep(.12, .45, t); }
@@ -209,7 +212,7 @@ export const skinSurface = /* glsl */`
     skin = mix(skin, plate, horn); skRough = mix(skRough, mix(.62, .34, smoothstep(.4, 1., tip)) + .1 * fibre.a, horn); skSoft *= flesh; cave = mix(cave, .7 * (1. - smoothstep(0., .1, tip)), horn);
   }
   // Lips, nostrils and the rim of the eye are dark and wet.
-  skin = mix(skin, skin * vec3(.4, .3, .28) + vec3(.006, .002, .002), wet * flesh * .9); skWet = wet * flesh; skRough = mix(skRough, .2, skWet * .85);
+  skin = mix(skin, skin * vec3(.4, .3, .28) + vec3(.006, .002, .002), wet * flesh * .9); skWet = wet * flesh; skRough = mix(skRough, .16, skWet * .9); slope *= 1. - .6 * skWet;
 
   float level = length(slope); slope *= 1. / (1. + .28 * level); // no groove is steeper than light can show
   slope -= N * dot(N, slope);

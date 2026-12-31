@@ -31,9 +31,9 @@ async function run(jobs) {
     if (/^\d/.test(look)) { // a grown animal: 9.giant:flank@.3/60 whole@0/90 knee@1/60w1.2 side@0/40r1
       console.log(JSON.stringify(await page.evaluate(l => window.bench.raise(l), look)))
       for (const one of list.trim().split(/\s+/)) {
-        const m = one.match(/^(\w+)@([\d.]+)\/(\d+)(?:w([\d.]+))?(?:r([\d.]+))?$/); if (!m) throw new Error('What is ' + one)
+        const m = one.match(/^(\w+)@([\d.]+)\/(\d+)(?:w([\d.]+))?(?:r([\d.]+))?(c)?$/); if (!m) throw new Error('What is ' + one)
         const ms = await page.evaluate(o => window.bench.visit(o), {at: m[1], far: +m[2], sunAt: +m[3], walk: +(m[4] || 0), run: +(m[5] || 0)})
-        const file = `${out}/${valley ? 'v' : ''}${look}-${one.replace(/[@/]/g, '-')}.jpg`; await page.screenshot({path: file, type: 'jpeg', quality: 90}); console.log(file, ms + ' ms')
+        const file = `${out}/${valley ? 'v' : ''}${look}-${one.replace(/[@/]/g, '-')}.jpg`; await page.screenshot({path: file, type: 'jpeg', quality: 90}); console.log(file, ms + ' ms', m[6] ? JSON.stringify(await page.evaluate(() => window.bench.calm())) : '')
       }
       continue
     }

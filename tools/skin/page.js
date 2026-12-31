@@ -131,7 +131,7 @@ function visit({at = 'whole', far = 0, sunAt = 60, walk = 0, run = 0, fov = 32} 
   }[at]
   side.normalize()
   animal.mesh.skeleton.update(); scene.updateMatrixWorld(true)
-  if (!far) far = animal.size * 1.9 / Math.tan(fov * Math.PI / 360) * .62
+  if (!far) far = animal.size * 1.9 / Math.tan(fov * Math.PI / 360) * .4
   else if (!['whole', 'front', 'side', 'rear', 'eye'].includes(at)) { animal.mesh.boundingSphere = null; animal.mesh.boundingBox = null; ray.set(p.clone().addScaledVector(side, H * 3), side.clone().negate()); const hit = ray.intersectObject(animal.mesh, false)[0]; if (hit) p.copy(hit.point) }
   if (valley) {
     camera.fov = fov; camera.aspect = innerWidth / innerHeight; camera.position.copy(p).addScaledVector(side, far); camera.position.y = Math.max(valley.ground.height(camera.position.x, camera.position.z) + .06, camera.position.y); camera.near = Math.min(.1, far * .05); camera.far = 4000; camera.lookAt(p); camera.updateProjectionMatrix(); camera.updateMatrixWorld()
@@ -145,7 +145,20 @@ function visit({at = 'whole', far = 0, sunAt = 60, walk = 0, run = 0, fov = 32} 
   renderer.render(scene, camera); const t = performance.now(); renderer.render(scene, camera); const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
   return Math.round(performance.now() - t)
 }
-window.bench = {dress, shot, eye, raise, visit, settle, size, renderer, scene, camera, get now() { return now }}
+// How calm is the picture that was just taken? The camera moves by parts of a pixel; what changes inside the
+// animal would crawl in a film. Compared with a plain grey skin, so outlines and shadows do not count.
+function calm() {
+  const w = renderer.domElement.width, h = renderer.domElement.height, gl = renderer.getContext(), px = new Uint8Array(w * h * 4), ways = [[0, 0], [.5, 0], [0, .5], [.5, .5], [.25, .75], [.75, .25], [.125, .375], [.875, .625]]
+  const measure = () => {
+    const sum = new Float32Array(w * h), square = new Float32Array(w * h)
+    for (const [x, y] of ways) { camera.setViewOffset(w, h, x, y, w, h); renderer.render(scene, camera); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let i = 0; i < w * h; i++) { const v = px[i * 4] * .3 + px[i * 4 + 1] * .6 + px[i * 4 + 2] * .1; sum[i] += v; square[i] += v * v } }
+    camera.clearViewOffset(); return {mean: sum.map(v => v / ways.length), off: square.map((v, i) => Math.sqrt(Math.max(0, v / ways.length - (sum[i] / ways.length) ** 2)))}
+  }
+  const skin = measure(), own = animal.mesh.material; animal.mesh.material = new T.MeshStandardMaterial({color: 0x808080}); const plain = measure(); animal.mesh.visible = false; const none = measure(); animal.mesh.visible = true; animal.mesh.material = own
+  const inside = []; for (let i = 0; i < w * h; i++) if (Math.abs(plain.mean[i] - none.mean[i]) > 6 && plain.off[i] < 1.5) inside.push(skin.off[i]); inside.sort((a, b) => a - b)
+  return {pixels: inside.length, mean: +(inside.reduce((a, b) => a + b, 0) / inside.length).toFixed(2), worst: +(inside[Math.floor(inside.length * .99)] || 0).toFixed(2)}
+}
+window.bench = {calm, dress, shot, eye, raise, visit, settle, size, renderer, scene, camera, get now() { return now }}
 const ask = new URLSearchParams(location.search)
 if (ask.has('look')) { dress(ask.get('look')); shot({at: ask.get('at') || 'whole', far: +(ask.get('far') || 5), sunAt: +(ask.get('sun') || 60)}) }
 window.ready = true
