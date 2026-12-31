@@ -42,13 +42,20 @@ export class Creature {
 
 // Grows animals beside the picture, so that a key press never waits.
 export class Nursery {
-  constructor({plain = false} = {}) {
-    this.plain = plain; this.jobs = new Map(); this.id = 0
-    try { this.worker = new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}); this.worker.onmessage = ({data}) => { this.jobs.get(data.id)?.(data); this.jobs.delete(data.id) }; this.worker.onerror = () => { this.worker = null } } catch { this.worker = null }
+  // Two at once where the machine has room, so that a press does not wait for what is grown ahead.
+  constructor({plain = false, many = (globalThis.navigator?.hardwareConcurrency ?? 2) >= 6 ? 2 : 1} = {}) { this.plain = plain; this.id = 0; this.hands = Array.from({length: many}, () => this.hire()).filter(Boolean) }
+  hire() {
+    const hand = {jobs: new Map(), worker: null}
+    try {
+      hand.worker = new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}); hand.worker.onmessage = ({data}) => { hand.jobs.get(data.id)?.done(data); hand.jobs.delete(data.id) }
+      // Where a page may not start one, the page itself does the work, also what was already asked for.
+      hand.worker.onerror = () => { this.hands = this.hands.filter(h => h !== hand); for (const j of hand.jobs.values()) this.here(j.seed, j.wish).then(j.done); hand.jobs.clear() }
+      return hand
+    } catch { return null }
   }
   grow(seed, wish = {}) {
-    const id = ++this.id
-    if (this.worker) return new Promise(done => { this.jobs.set(id, done); this.worker.postMessage({id, seed, wish, plain: this.plain}) })
-    return Promise.all([import('./genome.js'), import('./assemble.js')]).then(([{grow}, {assemble}]) => { const plan = grow(seed, wish); return {plan, body: assemble(plan, new Walker(plan, flat))} })
+    const hand = this.hands.reduce((a, b) => !a || b.jobs.size < a.jobs.size ? b : a, null); if (!hand) return this.here(seed, wish)
+    const id = ++this.id; return new Promise(done => { hand.jobs.set(id, {done, seed, wish}); hand.worker.postMessage({id, seed, wish, plain: this.plain}) })
   }
+  async here(seed, wish) { const {raise} = await import('./raise.js'); return raise({seed, wish, plain: this.plain}) }
 }

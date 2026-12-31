@@ -20,8 +20,8 @@ export class Sound {
     o.connect(k); k.connect(h.gain); t.connect(b); b.connect(h); h.connect(this.out); t.start(when); o.start(when)
   }
   // mass on the foot in kg, force 0..1, far = metres to the ear, size = how big the scene is, pan -1..1
-  step({mass, force = .5, far = 5, pan = 0, tip = false}, when = this.ctx.currentTime) {
-    const {ctx} = this, big = clamp(Math.log10(Math.max(1, mass)) / 4.2, 0, 1), loud = lerp(.05, 1, Math.pow(big, 1.5)) * (.45 + .55 * force) * clamp(5 / (3 + far), 0, 1.1) * lerp(1, 1.9, big); if (loud < .004) return
+  step({mass, force = .5, far = 5, pan = 0, tip = false, quiet = 1}, when = this.ctx.currentTime) {
+    const {ctx} = this, big = clamp(Math.log10(Math.max(1, mass)) / 4.2, 0, 1), loud = lerp(.05, 1, Math.pow(big, 1.5)) * (.45 + .55 * force) * clamp(5 / (3 + far), 0, 1.1) * lerp(1, 1.9, big) * quiet; if (loud < .004) return
     const v = 1 + .16 * Math.sin(++this.n * 12.9898), out = ctx.createStereoPanner(), air = ctx.createBiquadFilter(); out.pan.value = clamp(pan, -.8, .8); air.type = 'lowpass'; air.frequency.value = clamp(16000 / (1 + far * .06), 1800, 16000); air.connect(out); out.connect(this.out)
     const hit = (buffer, type, hz, q, level, attack, fall, late = 0) => {
       const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = when + late; s.buffer = buffer; f.type = type; f.frequency.value = hz; f.Q.value = q
@@ -45,9 +45,11 @@ export function heard(a, e, camera, eye) {
   const p = a.plan, far = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z), m = camera.matrixWorldInverse.elements, sx = m[0] * e.x + m[4] * e.y + m[8] * e.z + m[12]
   return {mass: p.mass / p.pairs, force: e.force, far, pan: sx / Math.max(2, far) * 1.2, tip: p.stance === 'arch'}
 }
+// Many small feet at once melt into one rustle: the more there are, the quieter each.
+const crowd = (events, t) => { let n = 0; for (const e of events) if (Math.abs(e.t - t) < .15 && e.mass <= 2000) n++; return 1 / Math.max(1, Math.pow(n / 3, .75)) }
 // A film's sound, mixed in one go: hear(events, seconds) -> interleaved 16-bit samples
 export async function mix(events, secs, wind = false, rate = 48000) {
-  const ctx = new OfflineAudioContext(2, Math.ceil(secs * rate), rate), s = new Sound(ctx); if (wind) s.wind(0); for (const e of events) if (e.t >= 0 && e.t < secs) s.step(e, e.t)
+  const ctx = new OfflineAudioContext(2, Math.ceil(secs * rate), rate), s = new Sound(ctx); if (wind) s.wind(0); for (const e of events) if (e.t >= 0 && e.t < secs) s.step({...e, quiet: e.mass > 2000 ? 1 : crowd(events, e.t)}, e.t)
   const b = await ctx.startRendering(), l = b.getChannelData(0), r = b.getChannelData(1), out = new Int16Array(l.length * 2); for (let i = 0; i < l.length; i++) { out[i * 2] = clamp(l[i], -1, 1) * 32767; out[i * 2 + 1] = clamp(r[i], -1, 1) * 32767 }
   return out
 }
