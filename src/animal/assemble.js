@@ -11,7 +11,7 @@ export function assemble(plan, walker) {
   const H = plan.height, D = plan.depth, L = plan.head.length, r = seeded(plan.seed ^ 0x1234), upright = plan.stance === 'upright' || plan.stance === 'column'
   const segs = rig.segments(walker), bones = rig.bones, nb = bones.length
   // How thick the flesh is around each bone.
-  const thick = bones.map(b => b.part === 'spine' ? D * .52 : b.part === 'neck' ? f.neckR * lerp(1.05, .8, b.i / plan.neck.n) : b.part === 'head' ? L * .3 : b.part === 'tail' ? Math.max(H * .01, plan.extras.club && b.i === plan.tail.n - 1 ? D * .2 : 0, f.tailR * (1 - b.i / plan.tail.n * .85)) : b.part === 'leg' ? [plan.girdles[b.k >> 1].thigh * 1.25, plan.girdles[b.k >> 1].shank, plan.girdles[b.k >> 1].bony, Math.max(plan.girdles[b.k >> 1].bony, plan.girdles[b.k >> 1].toe * (plan.stance === 'column' || plan.stance === 'arch' ? 0 : .55))][b.seg] : 0)
+  const thick = bones.map(b => b.part === 'spine' ? D * .52 : b.part === 'neck' ? f.neckR * lerp(1.05, .8, b.i / plan.neck.n) : b.part === 'head' ? L * .3 : b.part === 'tail' ? Math.max(H * .01, plan.extras.club && b.i === plan.tail.n - 1 ? D * .2 : 0, f.tailR * (plan.tail.heavy ? 1 - b.i / plan.tail.n * .85 : lerp(1, .42, b.i / plan.tail.n))) : b.part === 'leg' ? [plan.girdles[b.k >> 1].thigh * 1.25, plan.girdles[b.k >> 1].shank, plan.girdles[b.k >> 1].bony, Math.max(plan.girdles[b.k >> 1].bony, plan.girdles[b.k >> 1].toe * (plan.stance === 'column' || plan.stance === 'arch' ? 0 : .55))][b.seg] : 0)
   const twin = bones.map((b, i) => b.part === 'leg' ? rig.ids.legs[b.k ^ 1][b.seg] : b.part === 'lid' || b.part === 'ear' ? bones.findIndex(o => o.part === b.part && o.e === b.e && o.side === -b.side) : i)
 
   // Shapes that matter around each place, so that shading does not ask all of them.
@@ -28,6 +28,7 @@ export function assemble(plan, walker) {
   const normal = new Float32Array(total * 3), tone = new Float32Array(total * 4), part = new Float32Array(total * 4), grain = new Float32Array(total * 3)
   let weight = new Float32Array(total * nb)
   const joints = []; for (const l of walker.legs) if (l.side > 0) joints.push([l.knee, l.g.shank * 1.5, l.g.knee], [l.ankle, l.g.bony * 1.6, -l.g.knee], [l.ball, l.g.bony * 1.3, 0], [v(l.hip.x * .7, l.hip.y - l.g.thigh * (upright ? 1.4 : .6), l.hip.z + l.g.thigh * (l.g.kind === 'fore' ? -1.2 : 1.4)), l.g.thigh * 1.3, 0])
+  const tails = rig.ids.tail.length
   const h = [0, 0, 0], dirV = v(0, 0, 0), ab = v(0, 0, 0), ap = v(0, 0, 0)
   // Bones as plain numbers: which, start, way, thickness, kind (-1 grows forward, 1 left leg, 2 right leg).
   const some = bones.map((b, i) => i).filter(i => thick[i]), nl = some.length, ln = new Float64Array(nl * 9)
@@ -55,10 +56,14 @@ export function assemble(plan, walker) {
     }
     dirV.set(gx, gy, gz)
     // Past its root a tail belongs to its own bones alone: hips that pull at it make it a zigzag.
-    if (rig.ids.tail.length) {
-      let own = 0, at = 0; rig.ids.tail.forEach((b, k) => { const w = weight[i * nb + b]; own += w; at += w * k })
-      const k = own > 0 ? smooth(.05, .9, at / own) * smooth(.25, .5, own / sum) : 0
-      if (k > 0) { const keep = new Set(rig.ids.tail); for (let b = 0; b < nb; b++) if (!keep.has(b)) weight[i * nb + b] *= 1 - k; legness *= 1 - k; sum = own + (sum - own) * (1 - k) }
+    if (tails) {
+      let near = 1e9, at = 0, own = 0
+      rig.ids.tail.forEach((b, k) => {
+        const {a, b: e} = segs[b]; ab.subVectors(e, a); ap.set(x - a.x, y - a.y, z - a.z); const t = clamp(ap.dot(ab) / ab.lengthSq(), 0, 1), d = ap.addScaledVector(ab, -t).length() / thick[b]
+        own += weight[i * nb + b]; if (d < near) { near = d; at = k + t }
+      })
+      const k = own > 0 ? smooth(1.9, 1.25, near) * smooth(.35, 1.2, at) : 0
+      if (k > 0) { for (let b = 0; b < nb; b++) if (bones[b].part !== 'tail') weight[i * nb + b] *= 1 - k; legness *= 1 - k; sum = own + (sum - own) * (1 - k) }
     }
     for (let b = 0; b < nb; b++) weight[i * nb + b] /= sum; legness /= sum
     // Jaw and lids.
@@ -92,7 +97,7 @@ export function assemble(plan, walker) {
   }
 
   // Neighbours even out the weights, so skin stretches instead of creasing.
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 8; pass++) {
     const next = new Float32Array(total * nb), seen = new Uint16Array(total)
     for (let t = 0; t < index.length; t += 3) for (let e = 0; e < 3; e++) { const a = index[t + e] * nb, b = index[t + (e + 1) % 3] * nb; for (let q = 0; q < nb; q++) { next[a + q] += weight[b + q]; next[b + q] += weight[a + q] } seen[a / nb]++; seen[b / nb]++ }
     for (let i = 0; i < total; i++) { const k = .6 / (seen[i] || 1); for (let q = 0; q < nb; q++) next[i * nb + q] = weight[i * nb + q] * .4 + next[i * nb + q] * k }
