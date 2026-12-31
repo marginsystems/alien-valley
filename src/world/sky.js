@@ -115,12 +115,16 @@ export function createEnvironment(renderer) {
   const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 96, 64), material);
   scene.add(ball);
   const pmrem = new THREE.PMREMGenerator(renderer);
+  const make = (smooth, direction, ground) => {
+    const u = material.uniforms;
+    u.uSkyBase.value = smooth; u.uSunDirection.value = direction; u.uGround.value = ground;
+    return pmrem.fromScene(scene, 0, .1, 100);
+  };
+  // Once for nothing, so that every shader for it is there when the sky arrives.
+  const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
+  make(blank, new THREE.Vector3(0, 1, 0), new THREE.Color()).dispose(); blank.dispose();
   return {
-    make(smooth, direction, ground) {
-      const u = material.uniforms;
-      u.uSkyBase.value = smooth; u.uSunDirection.value = direction; u.uGround.value = ground;
-      return pmrem.fromScene(scene, 0, .1, 100);
-    },
+    make,
     dispose() { pmrem.dispose(); ball.geometry.dispose(); material.dispose(); },
   };
 }

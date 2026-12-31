@@ -9,7 +9,7 @@
 // Three kinds: hide, scales, smooth. The mesh also gets a depth material, so shadows wobble along.
 import * as T from 'three'
 import {fitBody, legLength, SPOTS, CELLS} from './fit.js'
-import {reliefMap, noiseBlock, TILE, STEEP} from './maps.js'
+import {reliefMap, askReliefs, noiseBlock, TILE, STEEP} from './maps.js'
 import {skinVertexPars, skinVertexNormal, jigglePars, jiggle, worldPars, skyPars, skinPars, skinSurface, skinLights, skinSky, haze, scan, scanPars, splitShadow} from './shader.js'
 import {createEye} from './eye.js'
 
@@ -127,3 +127,5 @@ export function createSkin({plan, light = {}, renderer, laid, twin}) {
     dispose() { material.dispose(); depth.dispose(); eye.dispose(); worn = null; if (!twin) { for (const f of fits.values()) for (const k of ['fit', 'spots', 'lists', 'shift']) f[k]?.dispose(); fits.clear() } }
   }
 }
+// Before anything else is there: the shaders of the pictures all skins share.
+createSkin.ahead = ({renderer}) => askReliefs(renderer)

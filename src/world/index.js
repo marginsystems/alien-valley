@@ -43,6 +43,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   if (renderer.toneMapping === THREE.NoToneMapping) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85; }
   look.fine = Math.min(look.fine, renderer.capabilities.getMaxAnisotropy());
 
+  const environment = createEnvironment(renderer);   // makes its shaders now, while the files are on their way
   const [sky, ground] = await Promise.all([
     loadSky(assets),
     Promise.all([bytes(`${assets}top.bin`), json(`${assets}top.json`)]).then(([top, info]) => openGround({ top, info })),
@@ -64,7 +65,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   const sun = createSun(shadowSize, sky.direction, morning.lamp, morning.strength), lamp = sun.lamp;
   scene.add(lamp);
 
-  const environment = createEnvironment(renderer), target = environment.make(sky.smooth, sky.direction, morning.ground);
+  const target = environment.make(sky.smooth, sky.direction, morning.ground);
   const before = scene.environment;
 
   mark('light ready');
@@ -80,7 +81,9 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
   for (const k of LAND_MAPS) uniforms[k] = { value: null };
   const terrain = createTerrain(ground, uniforms, look), dome = createDome(sky, uniforms);
   renderer.compile(terrain.mesh, camera, scene);
-  onLight(light, ground);                            // from here on the page can ask for the shaders of what else stands in this light
+  // What stands in this light can be built from here on. The rest of the world is added to the same object below.
+  const world = { ground, light, weather, uniforms, sun: { direction: light.sunDirection.value, color: lamp.color, get intensity() { return lamp.intensity; }, light: lamp } };
+  onLight(world);
   mark('ground asked for');
   const [{ sunNear, sunFar, ...open }, rocks] = await Promise.all([loadLand(assets, ground, look), loadRocks(assets, uniforms, look)]), land = {};
   for (const k of LAND_MAPS) { land[k] = uniforms[k]; land[k].value = open[k].value; }
@@ -114,10 +117,7 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
 
   let now = 0;
   const eye = new THREE.Vector3(), foot = new THREE.Vector3();
-  return {
-    ground, light, weather, uniforms,
-    sun: { direction: light.sunDirection.value, color: lamp.color, get intensity() { return lamp.intensity; }, light: lamp },
-
+  return Object.defineProperties(world, Object.getOwnPropertyDescriptors({
     update(dt, view = camera, focus, radius = 3) {
       now += dt;
       uniforms.uNow.value = now;
@@ -159,5 +159,5 @@ export async function createWorld({ renderer, scene, camera, onProgress = () => 
       sky.smooth.dispose(); sky.fine.dispose(); uniforms.uNoise.value.dispose();
       for (const u of Object.values(land)) u.value.dispose();
     },
-  };
+  }));
 }

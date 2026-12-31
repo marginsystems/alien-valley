@@ -1,6 +1,6 @@
 // The dust storm. The interface is in GAME.md, how to use and look at it in README.md next to this file.
 import * as THREE from 'three';
-import { createAir } from './air.js';
+import { askHeaps, createAir } from './air.js';
 import { CLEARING, LASTING, REDDEN, boltAt, boltsOf, clamp, closed, columns, depth, flicker, glow, lullAt, plan, reachOf, smooth, stateAt, thickAt, windAt } from './front.js';
 import { createGrains } from './grains.js';
 import { createSound } from './sound.js';
@@ -153,4 +153,6 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
   await air.warm(grains.mesh, camera);
   return storm;
 }
+// Before anything else is there: the one shader the storm needs while it is built.
+createStorm.ahead = ({ renderer, quality = 1 }) => { askHeaps(renderer, quality); };
 export { CLEARING };

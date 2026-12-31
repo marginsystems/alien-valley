@@ -29,8 +29,13 @@ const nursery = new Nursery(), grow = (seed, wish) => nursery.grow(seed, wish), 
 // The first animals grow while the valley loads.
 // Through the window one sees the crabs, before the door stand the grazers, the striders are out of view of both.
 const ORDER = ['crab', 'grazer', 'strider'], first = new Map(); for (const k of here.species.filter(k => k.wave === 0).sort((a, b) => ORDER.indexOf(a.form) - ORDER.indexOf(b.form))) for (const young of k.young ? [false, true] : [false]) first.set(k.form + young, grow(k.seed, {form: k.form, ...(young ? {young: .48} : {})}))
-let skins = null; const world = await createWorld({renderer, scene, camera, quality, onLight(light, ground) { skins = dummies(light, ground); for (const a of skins) renderer.compile(a.group, camera, scene) }, onProgress(p) { bar.style.transform = `scaleX(${p * .8})` }})
-mark('world'); const [storm, pod, tool] = await Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})])
+// Whatever does not need the valley itself starts as soon as its light is known, and shaders are asked for as early as possible:
+// the graphics driver makes them beside the page, a few at a time.
+createStorm.ahead?.({renderer, quality}); createSkin.ahead?.({renderer})
+let skins = null, building = null
+const build = world => Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})]).then(all => { renderer.compile(scene, camera); return all })
+const world = await createWorld({renderer, scene, camera, quality, onLight(part) { mark('light'); skins = dummies(part.light, part.ground); for (const a of skins) renderer.compile(a.group, camera, scene); building = build(part) }, onProgress(p) { bar.style.transform = `scaleX(${p * .8})` }})
+mark('world'); const [storm, pod, tool] = await (building ?? build(world))
 const make = {skin: o => createSkin({light: world.light, renderer, ...o}), grow(seed, wish) { const k = wish.form + !!wish.young, f = first.get(k); if (f) { first.delete(k); return f } return grow(seed, wish) }}
 const hud = new Hud(touch), input = new Input(canvas); let game = null
 bar.style.transform = 'scaleX(.88)'; mark('storm, pod, tool')
