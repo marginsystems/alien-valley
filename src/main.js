@@ -35,7 +35,7 @@ const ORDER = ['grazer', 'strider', 'crab'], first = new Map(); for (const k of 
 // the graphics driver makes them beside the page, a few at a time. So the small ones somebody waits for come first.
 createStorm.ahead?.({renderer, quality}); createSkin.ahead?.({renderer})
 const SKINS = ['hide', 'scales', 'smooth'], worn = SKINS.filter(kind => film || here.species.some(k => k.wave === 0 && k.plan.skin.kind === kind)); let skins = null, building = null
-const soon = part => part.then(p => { renderer.compile(scene, camera); return p }), build = world => Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})].map(soon))
+const soon = part => Promise.resolve(part).then(p => { renderer.compile(scene, camera); return p }), build = world => Promise.all([createStorm({renderer, scene, camera, world, quality}), createPod({renderer, scene, world, place: HOME, quality}), createTool({renderer, scene, camera, world, quality})].map(soon))
 function lit(part) {
   mark('light'); skins = worn.map((kind, i) => dummy(kind, part, i)); const a = skins[0], eyes = a.eyes.map(e => [e, e.visible])
   scene.add(a.group); a.mesh.visible = false; for (const [e] of eyes) e.visible = false; part.touch(a.focus); a.mesh.visible = true; for (const [e, v] of eyes) e.visible = v; scene.remove(a.group)
