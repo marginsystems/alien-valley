@@ -92,3 +92,11 @@ test('gusts close the view to about 6 m, lulls open it to 20 and more, several t
   for (let t = 56; t < 90; t += .05) { const v = lullAt(t); if (v > .7 && was !== 1) { open++; was = 1; } if (v < .3 && was !== -1) { shut++; was = -1; } }
   assert.ok(open >= 3 && shut >= 3, `${open} lulls, ${shut} gusts`);
 });
+
+test('a low sun does not make the thick of the storm darker', async () => {
+  const { depth, glow } = await import('../../src/storm/front.js'), noon = .3275;
+  for (const low of [.1747, .1253]) for (const up of [2, 6, 12]) {
+    const sun = up / low, was = glow(up, 0, depth(up / noon, up)), is = glow(up, 0, depth(sun, up, low / noon));
+    assert.ok(Math.abs(is / was - 1) < .01, `${low} ${up}: ${is} instead of ${was}`);
+  }
+});

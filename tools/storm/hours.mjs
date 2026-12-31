@@ -29,7 +29,8 @@ for (const hour of option('hours', '0,1,2').split(',').map(Number)) {
       if (seen.has(m.kind.form) || seen.size > 2) continue; seen.add(m.kind.form);
       const f = m.a.focus, r = m.a.size * 1.6 + 1.5, a = Math.atan2(sun.x, sun.z) + 2.3;
       take(m.kind.form, f.x + Math.sin(a) * r, f.z + Math.cos(a) * r, f.x, f.z, 1.5, f.y - solid.base(f.x, f.z), 50);
-      take(`${m.kind.form}_against`, f.x - sun.x * r * 1.2, f.z - sun.z * r * 1.2, f.x, f.z, 1.3, f.y - solid.base(f.x, f.z), 50);
+      const b = Math.atan2(sun.x, sun.z) + Math.PI - .6, far = r * 1.5;
+      take(`${m.kind.form}_rim`, f.x + Math.sin(b) * far, f.z + Math.cos(b) * far, f.x, f.z, 1.3, f.y - solid.base(f.x, f.z), 34);
     }
     return pictures;
   }, hour);

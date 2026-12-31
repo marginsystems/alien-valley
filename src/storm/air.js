@@ -201,7 +201,7 @@ void main() {
         float sunk = shut * most + far.x;
         // Heaps are bright, the folds between them dark: light finds its way out of a fold only after many bounces.
         float fold = mix(.30, 1.22, smoothstep(.22, .78, one.r * .14 + one.g * .27 + one.b * .24 + two.r * .17 + two.g * .11 + three.r * .07)) * mix(.62, 1., smoothstep(0., 70., h)), near = exp(-d * most * .55);
-        vec3 lit = uSun * (.52 * (lobe(sunny, .70) * .62 + lobe(sunny, -.22) * .38) * POWDER * exp(-sunk * REDDEN) + .16 * TINT * exp(-sunk * REDDEN * .36) * fold);
+        vec3 lit = uSun * (.52 * (lobe(sunny, .70) * .62 + lobe(sunny, -.22) * .38) * POWDER * exp(-sunk * REDDEN) + .16 * TINT * exp(-(shut * most + far.x * uLean) * REDDEN * .36) * fold);
         lit += SHADE * TINT * (.58 * exp(-here.y * .34) + .36 * near) * fold + uGround * TINT * .5 * near * exp(-h / 70.);
         if (uFlash > 0.) lit += bolts(p, v) * mix(.75, 1.15, two.a) * mix(fold * fold, 1., inner);
         lit += uGlow * glow(here.y, depth(here)) * mix(.34 * fold, 1., inner) * mix(.84, 1.16, v.y * .5 + .5) * mix(1.30, .78, clamp(sheet * .5, 0., 1.)) * mix(.62, 1.38, smoothstep(.3, .7, two.a));
@@ -344,7 +344,7 @@ export function createAir({ renderer, scene, world, quality }) {
   const uniforms = {
     uWall: { value: new THREE.Vector4(1e5, 1, 1, 0) }, uFrom: { value: new THREE.Vector2(0, 1) }, uToSun: { value: new THREE.Vector2() }, uTime: { value: 0 }, uGrown: { value: 1 },
     uBlobs: { value: blobs.texture }, uLow: { value: hillsMap }, uVeil: { value: table.texture }, uBlue: { value: blue },
-    uSunDirection: { value: light.sunDirection.value.clone() }, uSun: { value: world.weather.full.sun.clone() }, uSky: { value: world.weather.full.sky.clone() }, uGround: { value: world.weather.full.ground.clone() }, uGlow: { value: new THREE.Color() },
+    uSunDirection: { value: light.sunDirection.value.clone() }, uLean: { value: 1 }, uSun: { value: world.weather.full.sun.clone() }, uSky: { value: world.weather.full.sky.clone() }, uGround: { value: world.weather.full.ground.clone() }, uGlow: { value: new THREE.Color() },
     uDepth: { value: null }, uScene: { value: null }, uAirMap: { value: dust.texture }, uAirSize: { value: new THREE.Vector2() },
     uEye: { value: new THREE.Vector3() }, uRight: { value: new THREE.Vector3() }, uUp: { value: new THREE.Vector3() }, uAhead: { value: new THREE.Vector3() }, uNearFar: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2() },
     uTurn: { value: 0 }, uShelter: { value: 0 }, uSize: { value: 1 }, uShare: { value: look.share }, uStream: { value: 0 }, uSheets: { value: 0 }, uRun: { value: 0 }, uThick: { value: 1 }, uRoom: { value: new THREE.Vector4(0, 0, 0, 1) }, uRoomSize: { value: new THREE.Vector2() }, uFlash: { value: 0 }, uReach: { value: new THREE.Vector4(85, 85, 85, 85) }, uBolts: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uLitNow: { value: new THREE.Color() }, uDisc: { value: 10 }, uGone: { value: new THREE.Vector3() },

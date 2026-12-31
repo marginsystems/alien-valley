@@ -68,5 +68,17 @@
   "x1_48": {"t": 48, "day": 1, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 0.35, "pitch": 0.05, "posts": true},
   "x1_51": {"t": 51, "day": 1, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 0.35, "pitch": 0.05, "posts": true},
   "x1_52.3": {"t": 52.3, "day": 1, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 0.35, "pitch": 0.05, "posts": true},
-  "x1_52.6": {"t": 52.6, "day": 1, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 0.35, "pitch": 0.05, "posts": true}
+  "x1_52.6": {"t": 52.6, "day": 1, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 0.35, "pitch": 0.05, "posts": true},
+  "k0_66": {"t": 66, "day": 0, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.02, "posts": true},
+  "k0_76": {"t": 76, "day": 0, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.02, "posts": true},
+  "k0_84": {"t": 84, "day": 0, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.02, "posts": true},
+  "k0w_76": {"t": 76, "day": 0, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.04, "posts": true, "shelter": 1, "cabin": true, "room": {}},
+  "k1_66": {"t": 66, "day": 0, "moves": 1, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.02, "posts": true},
+  "k1_76": {"t": 76, "day": 0, "moves": 1, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.02, "posts": true},
+  "k1_84": {"t": 84, "day": 0, "moves": 1, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.02, "posts": true},
+  "k1w_76": {"t": 76, "day": 0, "moves": 1, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.04, "posts": true, "shelter": 1, "cabin": true, "room": {}},
+  "k2_66": {"t": 66, "day": 1, "moves": 2, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.02, "posts": true},
+  "k2_76": {"t": 76, "day": 1, "moves": 2, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.02, "posts": true},
+  "k2_84": {"t": 84, "day": 1, "moves": 2, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.02, "posts": true},
+  "k2w_76": {"t": 76, "day": 1, "moves": 2, "storm": {"from": 4.75, "warn": 56, "hold": 34}, "at": [3, 32], "heading": 4.29, "pitch": -0.04, "posts": true, "shelter": 1, "cabin": true, "room": {}}
 }

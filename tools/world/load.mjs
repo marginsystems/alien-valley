@@ -1,23 +1,23 @@
-// Where the first load goes, in a fresh Chrome profile: download, unpacking, linking each shader, first picture.
-//   mergestorm run --size nvidia -- "npx vite build && node tools/world/load.mjs"
+// Where the time goes from opening the page to the first picture, in a fresh Chrome profile whose driver knows none of the shaders.
+//   mergestorm run --size nvidia --wait 1800 -- "node tools/world/load.mjs"        [q=1] [rounds=2] [profile] [trace] [phone]
+// profile: what the page itself does. trace: what the graphics process does, D3D's compiler above all.
+// Other versions can lie in tools/world/variants/<name>/src: they are built and measured on the same machine, turn by turn.
 import { open } from '../film/browser.mjs';
 import { chromium } from 'playwright';
 import { cpSync, existsSync, readdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
-const quality = process.argv.find(a => a.startsWith('q='))?.slice(2) ?? '1';
+const option = (k, d) => process.argv.find(a => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d, quality = option('q', '1'), rounds = +option('rounds', 2);
 // Every call that can wait for the graphics driver is timed, and booked to the shader it belongs to.
 const watch = () => {
-  // A key is pressed as soon as the page says it is ready. The animal obeys once it wants its top speed.
-  window.hand = { ready: 0, steered: 0 };
-  const look = setInterval(() => {
-    const l = window.live; if (!l) return;
-    if (!hand.ready) { hand.ready = performance.now(); dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft' })); }
-    else if (l.now.walker.want.speed === l.now.plan.top) { hand.steered = performance.now(); clearInterval(look); dispatchEvent(new KeyboardEvent('keyup', { code: 'ShiftLeft' })); }
-  }, 4);
-  const P = WebGL2RenderingContext.prototype, now = () => performance.now(), book = window.book = { links: {}, calls: {}, first: null };
+  const P = WebGL2RenderingContext.prototype, now = () => performance.now(), book = window.book = { links: {}, calls: {}, slow: [], first: null, at: {} };
+  const Plain = window.Worker, jobs = book.jobs = [];
+  window.Worker = class extends Plain {
+    constructor(...a) { super(...a); const n = jobs.who = (jobs.who ?? 0) + 1, asked = []; this.asked = asked; this.addEventListener('message', () => { const j = asked.shift(); if (j) j[2] = performance.now(); }); this.n = n; }
+    postMessage(m, ...more) { const j = [`${this.n}${m?.wish ? ` ${m.wish.form}${m.wish.young ? ' young' : ''}` : ''}`, performance.now(), 0]; this.asked.push(j); jobs.push(j); super.postMessage(m, ...more); }
+  };
   let current = null; const names = new WeakMap(), sources = new WeakMap(), seen = new WeakSet();
-  const wrap = (name, more) => { const f = P[name]; P[name] = function (...a) { const t = now(), r = f.apply(this, a), d = now() - t; book.calls[name] = (book.calls[name] ?? 0) + d; more?.call(this, a, d, t, r); return r; }; };
+  const wrap = (name, more) => { const f = P[name]; P[name] = function (...a) { const t = now(), r = f.apply(this, a), d = now() - t; if (d > 60) book.slow.push([name, t, d, current ? names.get(current) : '']); book.calls[name] = (book.calls[name] ?? 0) + d; more?.call(this, a, d, t, r); return r; }; };
   const add = (p, k, d) => { const n = names.get(p) ?? '?', b = book.links[n] ??= { link: 0, wait: 0, draw: 0, from: now(), to: 0 }; b[k] += d; b.to = now(); };
   // Every run adds another tiny number to each picture shader, so the driver cannot take it from its own cache either.
   const salt = `pc_fragColor.r += ${(Math.random() * 1e-7).toExponential(6)};`, plain = P.shaderSource;
@@ -43,49 +43,62 @@ const watch = () => {
   for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) wrap(n, (a, d, t) => { book.first ??= t; if (current && !seen.has(current)) { seen.add(current); add(current, 'draw', d); } });
   for (const n of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'texStorage2D', 'texStorage3D', 'generateMipmap', 'readPixels', 'finish', 'clientWaitSync', 'compileShader', 'checkFramebufferStatus']) wrap(n);
 };
+const profile = process.argv.includes('profile'), trace = process.argv.includes('trace');
 const launch = chromium.launch.bind(chromium);
-chromium.launch = async o => { const b = await launch(o), page = b.newPage.bind(b); b.newPage = async p => { const q = await page(p); await q.addInitScript(watch); return q; }; return b; };
-// Other versions of src/world can lie in tools/world/variants/<name>: they are built and measured on the same machine.
-const roots = [], put = from => cpSync(from, 'src/world', { recursive: true });
+let talk = null;
+chromium.launch = async o => {
+  const b = await launch(o), page = b.newPage.bind(b);
+  b.newPage = async p => {
+    const q = await page(p); await q.addInitScript(watch);
+    if (trace) await b.startTracing(q, { categories: ['gpu', 'gpu.angle', 'disabled-by-default-gpu.service', 'disabled-by-default-gpu.angle', 'toplevel', '__metadata'] });
+    if (profile) { talk = await q.context().newCDPSession(q); await talk.send('Profiler.enable'); await talk.send('Profiler.setSamplingInterval', { interval: 1000 }); await talk.send('Profiler.start'); }
+    return q;
+  };
+  return b;
+};
+const roots = [];
 if (existsSync('tools/world/variants')) {
-  cpSync('src/world', 'shots/now', { recursive: true });
-  for (const name of readdirSync('tools/world/variants').sort()) { put(`tools/world/variants/${name}`); execSync(`npx vite build --outDir dist_${name}`, { stdio: 'ignore' }); roots.push(`dist_${name}`); }
-  put('shots/now');
+  cpSync('src', 'shots/now', { recursive: true });
+  for (const name of readdirSync('tools/world/variants').sort()) { cpSync(`tools/world/variants/${name}/src`, 'src', { recursive: true }); execSync(`npx vite build --outDir dist_${name}`, { stdio: 'ignore' }); roots.push(`dist_${name}`); }
+  cpSync('shots/now', 'src', { recursive: true });
 }
 execSync('npx vite build', { stdio: 'ignore' }); roots.push('dist');
-const rounds = +(process.argv.find(a => a.startsWith('rounds='))?.slice(7) ?? 2), table = {};
-for (const round of Array.from({ length: rounds }, () => roots).flat()) {
-  const t = Date.now(), { page, close } = await open(`?quality=${quality}`, { width: 1440, height: 900, root: round }), ready = Date.now() - t;
+const table = {}, s = ms => (ms / 1000).toFixed(2);
+for (let round = 0; round < rounds; round++) for (const root of roots) {
+  const { page, browser, close, errors } = await open(`?valley=1&quality=${quality}`, { width: 1440, height: 900, root, phone: process.argv.includes('phone') });
   // Ready means the first picture was asked for. It is there when a pixel of it can be read.
-  const seen = await page.evaluate(() => new Promise(done => requestAnimationFrame(() => { const t = performance.now(), gl = document.querySelector('#view').getContext('webgl2'); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); done([t, performance.now()]); })));
-  await page.waitForFunction('hand.steered', null, { timeout: 60000 });
-  const hand = await page.evaluate(() => window.hand);
-  const r = await page.evaluate(() => { const f = performance.getEntriesByType('resource').filter(e => e.name.includes('/world/')); return { now: performance.now(), files: [Math.min(...f.map(e => e.startTime)), Math.max(...f.map(e => e.responseEnd))], marks: performance.getEntriesByType('mark').map(m => [m.name, Math.round(m.startTime)]), book }; });
-  console.log(`\n${round}, quality ${quality}: ready after ${(ready / 1000).toFixed(1)} s with the browser's start, ${(seen[0] / 1000).toFixed(1)} s in the page, first picture finished at ${(seen[1] / 1000).toFixed(1)} s; window.ready ${(hand.ready / 1000).toFixed(2)} s, steered ${(hand.steered / 1000).toFixed(2)} s`);
-  console.log(`  files ${(r.files[0] / 1000).toFixed(1)} to ${(r.files[1] / 1000).toFixed(1)} s, first draw at ${(r.book.first / 1000).toFixed(1)} s; marks ${r.marks.map(([n, t]) => `${n} ${(t / 1000).toFixed(1)}`).join(', ')}`);
+  const r = await page.evaluate(async () => {
+    const asked = performance.now(), gl = document.querySelector('#view').getContext('webgl2'); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); const seen = performance.now();
+    const files = performance.getEntriesByType('resource');
+    return { asked, seen, book, marks, inner: performance.getEntriesByType('mark').map(m => [m.name, m.startTime]), long: performance.getEntriesByType('longtask').length,
+      files: [files.length, files.reduce((a, f) => a + f.encodedBodySize, 0), Math.max(...files.map(f => f.responseEnd))], heap: performance.memory?.usedJSHeapSize };
+  });
+  console.log(`\n${root}, quality ${quality}: first picture there at ${s(r.seen)} s, errors ${errors.length}`);
+  console.log('  marks', r.marks.join(', ')); console.log('  inner', r.inner.map(([n, t]) => `${n} ${s(t)}`).join(', '));
+  console.log(`  files ${r.files[0]}, ${(r.files[1] / 1e6).toFixed(1)} MB, last at ${s(r.files[2])} s; first draw ${s(r.book.first)} s; heap ${(r.heap / 1e6).toFixed(0)} MB`);
   console.log('  calls (ms):', Object.entries(r.book.calls).filter(c => c[1] > 20).sort((a, b) => b[1] - a[1]).map(([n, d]) => `${n} ${Math.round(d)}`).join(', '));
-  for (const [n, b] of Object.entries(r.book.links).sort((a, b) => (b[1].done - b[1].from || 0) - (a[1].done - a[1].from || 0)).slice(0, 14)) console.log(`  ${n.padEnd(34)} link ${Math.round(b.link)}, wait ${Math.round(b.wait)}, first draw ${Math.round(b.draw)}, asked for at ${(b.from / 1000).toFixed(2)} s, done at ${((b.done ?? NaN) / 1000).toFixed(2)} s`);
-  // The animal is there when its skin asks for its shader.
-  (table[round] ??= []).push([hand.ready, hand.steered, r.book.links['skin hide']?.from ?? NaN]);
-  await close();
-}
-for (const [name, t] of Object.entries(table)) console.log(`${name}, quality ${quality}: ready ${t.map(a => (a[0] / 1000).toFixed(2)).join(' ')}; steered ${t.map(a => (a[1] / 1000).toFixed(2)).join(' ')}; animal grown ${t.map(a => (a[2] / 1000).toFixed(2)).join(' ')} s`);
-if (process.argv.includes('loadonly')) process.exit(0);
-// And what one picture costs afterwards, with a runner that has left prints and dust.
-for (const root of [...roots, ...roots]) {
-  const { page, close } = await open(`?film&quality=${quality}`, { width: 1920, height: 1080, root });
-  const r = await page.evaluate(async frames => {
-    film.clear(); film.world.clear(); await film.grow(9, { form: 'runner' });
-    const a = film.now, f = a.focus, gl = film.renderer.getContext(), dot = new Uint8Array(4), out = {};
-    for (let t = 0; t < 4; t += 1 / 30) { a.walker.want.speed = 6; a.walker.want.turn = 0; film.advance(1 / 30); film.world.update(1 / 30, film.camera, f, a.size * 1.15); }
-    for (const [name, x, y, z] of [['wide', 7, 2, 5], ['close', 1.6, .6, 1.4], ['above', 1, 5, 1]]) {
-      const h = film.ground.height(f.x + x, f.z + z); film.look([f.x + x, h + y, f.z + z], [f.x, film.ground.height(f.x, f.z) + .4, f.z], 40);
-      const go = n => { for (let i = 0; i < n; i++) film.draw(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); };
-      go(Math.ceil(frames / 5)); const t = performance.now(); go(frames); out[name] = (performance.now() - t) / frames;
+  console.log('  the long ones:', r.book.slow.sort((a, b) => a[1] - b[1]).map(([n, t, d, of]) => `${s(t)} ${n}${of ? ` (${of})` : ''} ${Math.round(d)}`).join(', '));
+  for (const [n, b] of Object.entries(r.book.links).sort((a, b) => a[1].from - b[1].from)) console.log(`  ${n.padEnd(36)} asked ${s(b.from)}, done ${b.done ? s(b.done) : '?'}, link ${Math.round(b.link)}, wait ${Math.round(b.wait)}, first draw ${Math.round(b.draw)}`);
+  console.log('  workers:', r.book.jobs.map(([n, a, b]) => `${n} ${s(a)}-${s(b)}`).join(', '));
+  if (trace) {
+    const all = JSON.parse((await browser.stopTracing()).toString()).traceEvents, names = new Map(), kinds = new Map(), start = all.find(e => e.name === 'navigationStart' || e.name === 'TracingStartedInBrowser');
+    for (const e of all) if (e.ph === 'M' && e.name === 'thread_name') names.set(`${e.pid}/${e.tid}`, e.args.name);
+    for (const e of all) if (e.ph === 'M' && e.name === 'process_name') kinds.set(e.pid, e.args.name);
+    const zero = Math.min(...all.filter(e => e.ts > 0).map(e => e.ts)), sum = new Map(), long = [];
+    for (const e of all) if (e.ph === 'X' && /gpu/i.test(kinds.get(e.pid) ?? '')) {
+      const k = `${names.get(`${e.pid}/${e.tid}`) ?? e.tid} | ${e.name}`, v = sum.get(k) ?? [0, 0]; v[0]++; v[1] += e.dur / 1000; sum.set(k, v);
+      if (e.dur > 80000 && !/ThreadControllerImpl|RunTask|TaskGraph|Scheduler::|CommandBuffer/.test(e.name)) long.push([e.ts, e.dur, k, JSON.stringify(e.args ?? {}).slice(0, 90)]);
     }
-    return out;
-  }, process.platform === 'win32' ? 240 : 2);
-  console.log(`${root}, 1920 x 1080, quality ${quality}: ${Object.entries(r).map(([n, ms]) => `${n} ${ms.toFixed(2)} ms`).join(', ')}`);
+    console.log('  graphics process, sums (times, ms):'); for (const [k, v] of [...sum].sort((a, b) => b[1][1] - a[1][1]).slice(0, 45)) console.log(`    ${k}: ${v[0]}, ${Math.round(v[1])}`);
+    console.log('  graphics process, long ones (since the trace began):'); for (const [t, d, k, a] of long.sort((a, b) => a[0] - b[0]).slice(0, 140)) console.log(`    ${((t - zero) / 1e6).toFixed(2)} s ${Math.round(d / 1000)} ms ${k} ${a}`);
+  }
+  if (profile) {
+    const { profile: p } = await talk.send('Profiler.stop'), self = new Map(), of = new Map(p.nodes.map(n => [n.id, n]));
+    p.samples.forEach((id, i) => { const c = of.get(id).callFrame, k = `${c.functionName || '(nameless)'} ${c.url.split('/').pop()}:${c.lineNumber + 1}:${c.columnNumber}`; self.set(k, (self.get(k) ?? 0) + p.timeDeltas[i] / 1000); });
+    console.log('  own time (ms):', [...self].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([k, v]) => `${k} ${Math.round(v)}`).join('; '));
+  }
+  (table[root] ??= []).push(r.seen);
   await close();
 }
+for (const [name, t] of Object.entries(table)) console.log(`${name}, quality ${quality}: first picture ${t.map(s).join(' ')} s`);
 process.exit(0);
