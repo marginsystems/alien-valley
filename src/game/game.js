@@ -61,6 +61,15 @@ export class Game {
     }
     for (const [k, p] of out) this.settle(k, p)
   }
+  // The big herd from beyond the ridge: it comes out of where the storm comes from, runs through the valley and is gone.
+  rush() {
+    const {x, z} = this.sky, half = this.r.range(-6, 6), at = d => ({x: x * d, z: z * d}), forms = this.wave === 0 ? [['grazer', 11], ['strider', 6]] : [['runner', 12], ['grazer', 6], ['strider', 3]], herds = forms.map(([f, n]) => { const k = this.valley.species.find(s => s.form === f), h = new Herd(k, this.ground, at(150), 5); this.herds.push(h); return [k, h, n] })
+    const line = []; for (const [k, h, n] of herds) for (let i = 0; i < n + (k.young ? 3 : 0); i++) line.push([k, h, i >= n])
+    line.forEach(([k, h, young], i) => {
+      const lane = half + (i % 7 - 3) * 4.4 + this.r.range(-1.6, 1.6), back = 168 + Math.floor(i / 7) * 8 + this.r.range(-3, 3), px = x * back + z * lane, pz = z * back - x * lane
+      this.queue.push(() => { if (!this.sky || this.sky.stay) return; const m = this.born(k, {x: px, z: pz, heading: Math.atan2(-x, -z)}, {young, herd: h}); if (m) { m.do = 'storm'; m.heads = 60; m.own = this.r.range(.92, 1.06); m.angle = this.r.range(0, .9); m.w.v = m.a.plan.trot; m.w.free = true } })
+    })
+  }
   empty() { for (const m of this.minds) m.a.dispose(); this.minds = []; this.herds = []; this.queue = []; this.scanner.target = null; this.scanner.lit = null }
 
   // ---- ears ----
@@ -77,7 +86,7 @@ export class Game {
   toggleDoor() { this.shut = !this.shut; this.pod.door(!this.shut); this.tool.click?.() }
   atDoor() { const p = this.player.pos, {x, z, heading} = this.home, dx = p.x - (x + Math.sin(heading) * 1.7), dz = p.z - (z + Math.cos(heading) * 1.7); return this.inside > .5 || Math.hypot(dx, dz) < 3.2 }
 
-  advance(dt, want) {
+  advance(dt, want) { if (!(dt > 1e-5)) return // a browser's first frame can have no length at all
     const {player: p, pod, storm, scanner: s, tool, you} = this; this.time += dt; const play = this.state === 'play'
     // One new body a frame, so that nothing stutters.
     if (this.queue.length && (this.birth = (this.birth ?? 0) - dt) <= 0) { this.queue.shift()(); this.birth = .12 }
@@ -87,7 +96,7 @@ export class Game {
     const still = {x: 0, z: 0}, move = play && this.black < .5 ? want ?? still : still
     if (storm.phase === 'here' && this.exposed > .5) p.slow = .72; else p.slow = 1
     p.solids = this.bodies(); p.update(dt, move); this.inside = pod.inside(p.pos); const closed = 1 - pod.open
-    if (this.sounds) for (const e of p.steps) if (e.kind !== 'jump') { if (this.inside > .4 || pod.walk((this.tmp2 ??= new T.Vector3()).copy(p.pos), 0) !== null) pod.step?.(e.force); else this.sounds.steps.step({mass: 260, force: e.force, far: 1.4, pan: .1 * (e.side ?? 0)}) }
+    if (this.sounds) for (const e of p.steps) if (e.kind !== 'jump') { if (!pod.step?.(p.pos, e.force)) this.sounds.steps.step({mass: 260, force: e.force, far: 1.4, pan: .1 * (e.side ?? 0)}) }
     for (const e of p.steps) if (e.kind === 'step' && this.inside < .1 && pod.walk((this.tmp2 ??= new T.Vector3()).copy(p.pos), 0) === null) this.world.step({x: e.x, y: this.solid.height(e.x, e.z), z: e.z, heading: e.heading, radius: .125, force: e.force * .7, toes: 0, toe: 0, side: e.side})
     you.x = p.pos.x; you.y = p.eye.y; you.z = p.pos.z; you.vx = p.vel.x; you.vz = p.vel.z; you.speed = p.speed; you.crouch = p.crouch; you.hidden = this.inside > .5 && closed > .4 || this.state === 'title'
 
@@ -128,14 +137,15 @@ export class Game {
     }
     if (this.trouble) {
       this.since += dt
-      if (this.since >= KNOW && !this.called) { this.called = true; storm.start({from: this.from, warn: WARN, hold: HOLD, strength: 1}); this.storms++; this.swapped = false; this.passed = 0; if (this.state === 'play') { this.tool.warn?.(); this.say(this.storms > 1 ? 'Storm. Back to the pod.' : 'The herds know first. A storm is coming: get to the pod.', 7) } this.prepare(Math.min(2, this.storms)).catch(() => {}) }
+      if (this.since >= KNOW && !this.called) { this.called = true; storm.start({from: this.from, warn: WARN, hold: HOLD, strength: 1}); this.storms++; this.swapped = false; this.passed = 0; this.rushIn = 9; if (this.state === 'play') { this.tool.warn?.(); this.say(this.storms > 1 ? 'Storm. Back to the pod.' : 'The herds know first. A storm is coming: get to the pod.', 7) } this.prepare(Math.min(2, this.storms)).catch(() => {}) }
+      if (this.called && this.rushIn > 0 && (this.rushIn -= dt) <= 0) this.rush()
       if (this.called && storm.phase === 'calm') { this.sky = null; this.called = this.trouble = false; this.next = REST }
     }
     storm.update(dt, p.eye)
     const thick = storm.at(p.pos.x, p.pos.z), safe = this.inside * (1 - this.pod.open); this.exposed = thick * (1 - safe)
     if (this.state !== 'play') this.exposed = 0
     // The herds leave, and in the thick of it others come.
-    for (let i = this.minds.length - 1; i >= 0; i--) { const m = this.minds[i], w = m.w; if (this.sky && w.free && (Math.hypot(w.x, w.z) > 175 || Math.hypot(w.x, w.z) > 75 && storm.at(w.x, w.z) > .9)) { m.a.dispose(); this.minds.splice(i, 1) } }
+    for (let i = this.minds.length - 1; i >= 0; i--) { const m = this.minds[i], w = m.w; if (this.sky && w.free && (w.x * this.sky.x + w.z * this.sky.z < -165 || Math.hypot(w.x, w.z) > 75 && storm.at(w.x, w.z) > .9)) { m.a.dispose(); this.minds.splice(i, 1) } }
     if (storm.phase === 'here') {
       this.passed += dt
       if (!this.swapped && thick > .85 && this.passed > 3) { const w = Math.min(2, this.storms), ready = this.valley.species.filter(s => s.wave === w).every(s => this.grown.get(s.form)?.ready && (!s.young || this.grown.get(s.form + ' young')?.ready)); if (ready) { this.swapped = true; this.wave = w; this.empty(); this.populate(w); this.sky = {stay: true}; this.world.clear() } }

@@ -398,7 +398,7 @@ export class Walker {
       head.vx += (wx * wx * (tx - head.dx) - 1.7 * wx * head.vx) * dt; head.dx += head.vx * dt
       head.vz += (wx * wx * (tz - head.dz) - 1.7 * wx * head.vz) * dt; head.dz += head.vz * dt
       // Level through the bounce of the body: the eyes need a steady picture.
-      head.vy += (wy * wy * (root.y + y + nod - head.y) - 1.7 * wy * (head.vy - (root.y - (head.root ?? root.y)) / dt * .55)) * dt; head.y += head.vy * dt
+      head.vy += (wy * wy * (root.y + y + nod - head.y) - 1.7 * wy * (head.vy - (root.y - (head.root ?? root.y)) / Math.max(dt, 1e-4) * .55)) * dt; head.y += head.vy * dt
     }
     head.root = root.y
     const c = Math.cos(yaw), s = Math.sin(yaw), goal = head.base.set(root.x + head.dx * c + head.dz * s, head.y, root.z - head.dx * s + head.dz * c)

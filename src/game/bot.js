@@ -1,5 +1,5 @@
 // Plays the game the way a careful visitor would. Tests and the film use it; it only presses what a person can press.
-import {clamp} from '../animal/random.js'
+import {reachOf} from './scan.js'
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 export class Bot {
   constructor(game, {calm = 1} = {}) { this.g = game; this.calm = calm; this.want = {x: 0, z: 0, run: false, crouch: false, jump: false, scan: false, turnX: 0, turnY: 0, hits: []}; this.stuck = 0; this.side = 1; this.vx = this.vy = 0; this.at = {x: 0, z: 0}; this.log = [] }
@@ -30,9 +30,9 @@ export class Bot {
     // The nearest animal nobody has looked at yet.
     let goal = null, best = 1e9; for (const m of g.minds) { if (g.known.has(m.kind)) continue; const d = Math.hypot(m.w.x - p.pos.x, m.w.z - p.pos.z) + (m === this.goal ? -8 : 0) + (Math.max(Math.abs(m.w.x), Math.abs(m.w.z)) > g.solid.half - 4 ? 30 : 0); if (d < best) { best = d; goal = m } }
     this.goal = goal; if (!goal) { this.walk(door.x, door.z, dt, {near: 2}); return w }
-    const a = goal.a, dx = a.focus.x - p.eye.x, dz = a.focus.z - p.eye.z, d = Math.hypot(dx, dz) - a.size * .4, look = {yaw: Math.atan2(dx, dz), pitch: Math.atan2(a.focus.y - p.eye.y, Math.hypot(dx, dz))}, shy = goal.kind.slow, stop = Math.max(goal.kind.calm + 2.2, goal.kind.giant ? 14 : 5.5, shy * (goal.kind.bold ? 1.1 : .62))
-    if (d < 32) { const err = this.face(look.yaw, look.pitch, dt, 5); w.scan = d < 27 && err < .5 }
-    if (d > stop) { const f = w.turnX, h = w.turnY, scan = w.scan; this.walk(a.focus.x, a.focus.z, dt, {crouch: shy > 12 && d < shy * 1.5, run: d > Math.max(34, goal.kind.fast * 1.6), look: d < 32 ? look : null}); if (d < 32) { w.turnX = f; w.turnY = h } w.scan = scan } else if (goal.do === 'charge' || goal.do === 'warn') w.z = -1
+    const a = goal.a, dx = a.focus.x - p.eye.x, dz = a.focus.z - p.eye.z, d = Math.hypot(dx, dz) - a.size * .4, look = {yaw: Math.atan2(dx, dz), pitch: Math.atan2(a.focus.y - p.eye.y, Math.hypot(dx, dz))}, shy = goal.kind.slow, reach = reachOf(a), stop = goal.kind.form === 'giant' ? 17 : Math.min(reach * .8, Math.max(goal.kind.calm + 2.5, 4.5, shy * (goal.kind.bold ? 1 : .55)))
+    if (d < 32) { const err = this.face(look.yaw, look.pitch, dt, 5); w.scan = d < reach && err < .5 }
+    if (d > stop) { const f = w.turnX, h = w.turnY, scan = w.scan; this.walk(a.focus.x, a.focus.z, dt, {crouch: shy > 12 && d < shy * 1.5, run: d > Math.max(34, goal.kind.fast * 1.6), look: d < 32 ? look : null}); if (d < 32) { w.turnX = f; w.turnY = h } w.scan = scan } else { w.crouch = shy > 12; if (goal.do === 'charge' || goal.do === 'warn') w.z = -1 }
     return w
   }
 }

@@ -72,7 +72,7 @@ addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) listen();
 let auto = ask.has('bot') ? new Bot(game) : null // ?bot: the page plays by itself, for measuring
 const nothing = {x: 0, z: 0, turnX: 0, turnY: 0, hits: []}
 function step(dt, want) { game.advance(dt, want); game.draw(dt) }
-window.game = () => game; window.parts = {T, Bot, renderer, scene, camera, world, storm, pod, tool, hud, input, valley, listen}
+window.game = () => game; window.parts = {T, Bot, Voices, Sound, renderer, scene, camera, world, storm, pod, tool, hud, input, valley, listen}
 if (film) { window.step = step; window.ready = true } else {
   game.ready = true; step(1 / 60, nothing); $('#veil').classList.add('gone'); window.ready = true
   let last = performance.now(), slow = 0, count = 0

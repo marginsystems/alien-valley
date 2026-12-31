@@ -63,7 +63,9 @@ export class Mind {
       if (this.do !== 'storm') { this.do = 'storm'; this.heads = 0; if (this.place === 0) this.speak('alarm') }
       if (this.heads > lift) { gaze = this.gaze; gaze.x = w.x + sky.x * 200; gaze.y = a.focus.y + 24; gaze.z = w.z + sky.z * 200 }
       if (this.heads > go) {
-        gaze = null; const side = Math.sin(this.angle * 7) * 26, away = 60; tx = w.x - sky.x * away + sky.z * side * .4; tz = w.z - sky.z * away - sky.x * side * .4
+        gaze = null; const side = Math.sin(this.angle * 7) * 10, away = 60; tx = w.x - sky.x * away + sky.z * side; tz = w.z - sky.z * away - sky.x * side
+        // Nobody is run over: they part around whoever stands there.
+        if (you && !you.hidden) { const dx = you.x - w.x, dz = you.z - w.z, s = Math.sin(w.yaw), c = Math.cos(w.yaw), ahead = dx * s + dz * c, left = dx * c - dz * s; if (ahead > -1 && ahead < 14 && Math.abs(left) < 3.4 + p.width) { const way = left > 0 ? -1 : 1, k = 60 * (1 - Math.abs(left) / (3.4 + p.width)) * (1 - ahead / 20); tx += c * way * k; tz -= s * way * k } }
         w.free = true; speed = p.giant ? p.trot : lerp(p.trot, p.top, clamp((this.heads - go) / 1.5, 0, 1)) * this.own * (this.young ? 1 : .9); hurry = 1
         if (this.heads > go + 2 && r.chance(dt * .12)) this.speak('alarm')
       }
@@ -89,6 +91,7 @@ export class Mind {
         if (this.do === 'come') { this.do = 'look'; this.left = 2; this.tired = r.range(4, 9) }
         const far = Math.hypot(this.spot.x - w.x, this.spot.z - w.z), home = Math.hypot(herd.x - w.x, herd.z - w.z), room = 3 + herd.members.length * 1.1 * herd.size * .5
         if (kind.file) { // one behind the other
+          this.do = 'move'
           const lead = herd.members[this.place - 1]
           if (lead) { const b = lead.w, back = a.size * 1.1 + lead.a.size * .8; tx = b.x - Math.sin(b.yaw) * back; tz = b.z - Math.cos(b.yaw) * back; const gap = Math.hypot(tx - w.x, tz - w.z); speed = clamp(b.v + (gap - .6) * .5, 0, p.trot); if (gap < .5) { tx = b.x; tz = b.z } } else { tx = herd.x; tz = herd.z; speed = clamp((home - 2) * .5, 0, p.walk * 1.15) }
         } else if (home > room * 1.8 && this.do !== 'move') { this.do = 'move'; this.pickSpot(room); this.left = 30; if (r.chance(.35)) this.speak('talk') } else if (this.left < 0 || this.do === 'move' && far < 1.2) {

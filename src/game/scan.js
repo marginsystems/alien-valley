@@ -1,7 +1,9 @@
 // Which animal the scanner points at, and how far its scan has come. The nearer, the faster.
 import {Vector3} from 'three'
 import {clamp, lerp} from '../animal/random.js'
-const FAR = 24, SEE = 70, to = new Vector3()
+const SEE = 70, to = new Vector3()
+// From how far the scanner reads an animal: a small one only from near, a giant from across the valley floor.
+export const reachOf = a => clamp(9 + a.size * 2.4, 12, 36)
 
 export class Scanner {
   constructor(ground) { this.ground = ground; this.shares = new Map(); this.target = null; this.on = false; this.raise = 0; this.vRaise = 0; this.still = 0; this.glow = 0; this.lit = null }
@@ -26,8 +28,8 @@ export class Scanner {
     const seen = this.find(eye, dir, minds); this.lost = seen ? 0 : (this.lost ?? 0) + dt; if (seen || this.lost > .35) this.target = seen
     const t = this.target, a = t?.a, kind = t?.kind; this.far = a ? Math.max(0, eye.distanceTo(a.focus) - a.size * .4) : 0
     const up = want ? 1 : 0; this.vRaise += (95 * (up - this.raise) - 16 * this.vRaise) * dt; this.raise += this.vRaise * dt
-    const reach = FAR * (1 - .75 * dust), can = t && !known.has(kind) && this.far < reach; this.close = !!can; this.on = !!(want && can && this.raise > .6)
-    this.rate = can ? 1 / lerp(3, 11, clamp((this.far - 4) / 19, 0, 1)) : 0
+    const reach = a ? reachOf(a) * (1 - .6 * dust) : 1, can = t && !known.has(kind) && this.far < reach; this.close = !!can; this.on = !!(want && can && this.raise > .6)
+    this.rate = can ? 1 / lerp(3.2, 9, clamp((this.far - 3) / Math.max(4, reach - 3), 0, 1)) : 0
     let done = null
     for (const [k, v] of this.shares) if (!(this.on && k === kind)) { const left = v - dt * .16; if (left <= 0) this.shares.delete(k); else this.shares.set(k, left) }
     if (this.on) { const v = (this.shares.get(kind) ?? 0) + dt * this.rate; if (v >= 1) { this.shares.delete(kind); done = t } else this.shares.set(kind, v) }

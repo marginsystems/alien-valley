@@ -8,7 +8,7 @@ export const TEMPERS = {
   grazer: {wave: 0, many: 4, young: 1, calm: 3, slow: 7, fast: 17, mood: 'Goes on feeding while you walk slowly. The calf stays on the far side of its mother.'},
   strider: {wave: 0, many: 3, young: 0, calm: 0, slow: 0, fast: 12, curious: true, mood: 'Curious. Stand still and it comes to look at you.'},
   crab: {wave: 0, many: 3, young: 0, calm: 1.6, slow: 3.2, fast: 8, mood: 'Minds nobody until you are next to it, then walks off sideways.'},
-  runner: {wave: 1, many: 4, young: 1, calm: 7, slow: 19, fast: 32, mood: 'Shy. Crouch, and keep low until you are close.'},
+  runner: {wave: 1, many: 4, young: 1, calm: 4, slow: 17, fast: 30, mood: 'Shy. Go down low before you are near, and stay down.'},
   hexer: {wave: 1, many: 3, young: 0, calm: 5, slow: 9, fast: 14, bold: true, mood: 'Holds its ground. Lowers its head before it charges, and stops if you back off.'},
   crawler: {wave: 1, many: 3, young: 0, calm: 2, slow: 6, fast: 15, lazy: true, mood: 'Lies in the sun. Quick once it moves.'},
   giant: {wave: 2, many: 1, young: 0, calm: 0, slow: 0, fast: 0, mood: 'Does not notice you. Mind its feet.'},

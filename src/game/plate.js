@@ -13,12 +13,13 @@ export function plate(a, {renderer, scene, sun, draw}) {
   const mid = (span[0] + span[1]) / 2; at.set(w.x + s * mid * .8, a.walker.legs[0].plant.y + up * .5, w.z + c * mid * .8)
   const camera = new T.PerspectiveCamera(fov, W / H, .1, far * 3); camera.position.copy(at).addScaledVector(way, far); camera.position.y += far * .06; camera.lookAt(at); camera.updateMatrixWorld()
   const hidden = scene.children.filter(o => o.visible && !o.isLight && o !== a.group), back = scene.background, colour = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha(), auto = renderer.shadowMap.autoUpdate, old = {geometry: a.mesh.geometry, scan: a.skin.scan?.y, seen: a.mesh.visible, eyes: a.eyes.map(e => e.visible)}
+  const before = scene.onBeforeRender, after = scene.onAfterRender; scene.onBeforeRender = scene.onAfterRender = () => {} // no storm on the page
   for (const o of hidden) o.visible = false; a.mesh.visible = true; a.mesh.geometry = looks[0]; for (const e of a.eyes) e.visible = true; if (a.skin.scan) a.skin.scan.y = 0
   scene.background = null; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(PAPER, 1)
   const ratio = renderer.getPixelRatio(), view = renderer.getViewport(new T.Vector4()), cut = renderer.getScissorTest()
   renderer.setScissorTest(false); renderer.clear(); renderer.setViewport(0, 0, wide / ratio, high / ratio); draw(camera)
   const page = document.createElement('canvas'); page.width = W; page.height = H; const g = page.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(renderer.domElement, 0, box.y - high, wide, high, 0, 0, W, H)
-  renderer.setViewport(view); renderer.setScissorTest(cut); renderer.setClearColor(colour, alpha); renderer.shadowMap.autoUpdate = auto; scene.background = back
+  renderer.setViewport(view); renderer.setScissorTest(cut); renderer.setClearColor(colour, alpha); renderer.shadowMap.autoUpdate = auto; scene.background = back; scene.onBeforeRender = before; scene.onAfterRender = after
   for (const o of hidden) o.visible = true; a.mesh.geometry = old.geometry; a.mesh.visible = old.seen; a.eyes.forEach((e, i) => { e.visible = old.eyes[i] }); if (a.skin.scan) a.skin.scan.y = old.scan
   // Where it stands: a soft shade under the feet.
   const foot = H * (.5 + up * .5 / (2 * need)), shade = g.createRadialGradient(W / 2, 0, 0, W / 2, 0, W * .36); shade.addColorStop(0, '#8d806acc'); shade.addColorStop(1, '#8d806a00')
