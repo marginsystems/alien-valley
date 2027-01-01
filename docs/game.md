@@ -265,6 +265,15 @@ Pictures
 
 - Plain storm, pod and scanner, so that the game runs before the real ones exist and in tests without pictures.
 
+## tremor.ts
+
+- Wildlife reads the surge after the storm has advanced. A late join sees the current breach without repeating a
+  rumble that has already happened.
+- The bearing points to the ground where the mouth will rise. Once the player faces the breach, the label clears
+  just before the sand breaks. While scanning, climbing or reading the guide the label stays hidden.
+- The pod pin sits at its centre. The bearing has two lines above its anchor, up to 52 pixels tall. When the two
+  overlap, the bearing moves above home or below it if the drive controls are in the way.
+
 ## ui.ts
 
 - `Show` is something that is there or not and moves a little when it comes and goes. All springs run on the game's
@@ -372,6 +381,9 @@ While it runs
 - `createRides`, `createHeat` and `createPeople` are null when missing. Then one walks, sees plain light and is alone.
 
 ## src/sound.ts
+
+- `Sound.tremor` reuses wind noise through three falling filters and the existing compressor and mute control. It
+  pans toward the rising sand. The pod and crawler reduce its level to 60 percent.
 
 - Footfalls and wind are made from noise. What a step sounds like follows from the weight on it.
 - `Grain` gives the same hiss every time. The samples do not depend on an `AudioContext`, so they can be made before

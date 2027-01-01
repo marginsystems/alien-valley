@@ -42,10 +42,10 @@ const colours = [
   ['#53432a', '#171b1a', '#ebc784', '#a53214'],
 ];
 
-function planFor(seed: number, young: boolean): WormPlan {
-  const r = seeded(seed ^ (young ? 0xae7 : 0x5aa)),
+function planFor(seed: number, young: boolean, storm = false): WormPlan {
+  const r = seeded(seed ^ (storm ? 0x568a : young ? 0xae7 : 0x5aa)),
     scale = young ? 0.79 : 1;
-  const [base, back, belly, display] = colours[(seed + (young ? 1 : 0) - 1) & 3];
+  const [base, back, belly, display] = colours[(seed + (storm ? 2 : young ? 1 : 0) - 1) & 3];
   return {
     form: 'sandworm',
     name: 'Orren',
@@ -54,7 +54,7 @@ function planFor(seed: number, young: boolean): WormPlan {
     height: 6.2 * scale,
     head: { length: 9 * scale, broad: 0.7 },
     walk: 8,
-    top: 16,
+    top: storm ? 17.4 : 16,
     skin: {
       kind: 'hide',
       surface: 'shell',
@@ -445,7 +445,7 @@ export function makeWorm(seed: number): Worm {
     body,
     joints,
     eyes,
-    plans: [planFor(seed, false), planFor(seed, true)],
+    plans: [planFor(seed, false), planFor(seed, true), planFor(seed, false, true)],
     laid: { vertices: pos.length / 3, data: Float32Array.from(fit) },
   };
 }

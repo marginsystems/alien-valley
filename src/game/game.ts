@@ -11,6 +11,7 @@ import { Far } from './far.ts';
 import { Player } from './player.ts';
 import { Scanner } from './scan.ts';
 import { plate } from './plate.ts';
+import { Tremor } from './tremor.ts';
 import { Finds } from './finds.ts';
 import { words, weight, metres, mph } from './valley.ts';
 import { heard } from '../sound.ts';
@@ -183,6 +184,7 @@ export class Game {
   declare fresh?: Animal | null;
   declare picked?: Find | null;
   declare wildlife?: ReturnType<typeof startWildlife>;
+  declare tremor?: Tremor;
   declare birth?: number;
   declare gear?: number;
   declare idle?: number;
@@ -657,7 +659,6 @@ export class Game {
     const { player: p, pod, storm, scanner: s, tool, you } = this;
     this.time += dt;
     const play = this.state === 'play';
-    this.wildlife?.update(dt, this.net?.room);
     if (this.fresh) {
       const m = this.fresh;
       this.fresh = null;
@@ -741,6 +742,11 @@ export class Game {
     if (this.seat?.place === 0) this.nose(you, this.rides[this.seat.ride]);
 
     this.weather(dt);
+    if (this.wildlife) {
+      this.wildlife.update(dt, this.net?.room, storm.surge ?? null);
+      this.tremor ??= new Tremor();
+      this.tremor.update(this.wildlife.tremor, this.camera, p, this.sounds?.steps, this.inside > 0.5 || !!ride);
+    }
     if (this.leaving && this.seat && Math.abs(this.rides[this.seat.ride].speed) <= 0.4) this.getOut();
     if (play)
       for (const h of want?.hits ?? []) {
@@ -1833,6 +1839,7 @@ export class Game {
           true,
         );
     }
+    if (play && !this.reading && !this.climb && !this.scanner.on && this.tremor?.cue) list.push(this.tremor.cue);
     hud!.names(list, dt);
   }
 
@@ -1851,6 +1858,7 @@ export class Game {
         camera.updateProjectionMatrix();
       }
     }
+    this.storm.follow = !!ride && !!this.chase && !this.climb;
     if (ride && (!this.climb || this.climb.atSeat)) {
       ride.view(camera, dt, { seat: this.seat!.place, yaw: this.head.yaw, pitch: this.head.pitch, chase: this.chase });
       if (this.chase) p.eye.copy(camera.position);

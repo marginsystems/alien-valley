@@ -9,6 +9,7 @@ import type {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import type { SandEvent, Wave } from './burrow.ts';
 import type { Laid, Skin } from '../skin/types.ts';
 import type { Uniforms, WorldLight } from '../world/types.ts';
 
@@ -340,7 +341,8 @@ export interface WildAnimal {
 
 export interface WildGroup {
   animals: WildAnimal[];
-  at(seconds: number): void;
+  readonly tremor?: SandEvent | null;
+  at(seconds: number, wave?: Wave | null): void;
   dispose(): void;
 }
 

@@ -1,5 +1,5 @@
 import type { Point3 } from '../world/types.ts';
-import type { StormPhase, StormStart } from './types.ts';
+import type { StormPhase, StormStart, StormSurge } from './types.ts';
 
 export interface StormPlan extends Required<StormStart> {
   x: number;
@@ -10,6 +10,7 @@ export interface StormPlan extends Required<StormStart> {
 
 export interface StormState {
   phase: StormPhase;
+  surge: StormSurge | null;
   front: number;
   high: number;
   deep: number;
@@ -70,12 +71,25 @@ export function plan({
   };
 }
 
+export function surgeAt(p: Pick<StormPlan, 'warn' | 'hold'>, t: number): StormSurge | null {
+  const front = t - p.warn,
+    first = -18,
+    spacing = 21.25;
+  const index = Math.floor((front - first + 3) / spacing);
+  const at = first + index * spacing;
+  if (index < 0 || index > 2 || p.warn + at < 3 || at + 18 > p.hold + CLEARING) return null;
+  const age = front - at;
+  const opening = index ? smooth(1.5, 4, age) * (1 - smooth(7.5, 11, age)) : 0;
+  return { index, age, opening };
+}
+
 export function stateAt(p: Pick<StormPlan, 'warn' | 'hold' | 'strength' | 'speed' | 'end'>, t: number): StormState {
   const u = clamp((t - p.warn - p.hold) / CLEARING);
   const rise = smooth(0, 3.2, t) * (1 - smooth(0.72, 1, u)),
     grown = 0.9 + 0.1 * smooth(0, Math.min(14, p.warn * 0.4), t);
   return {
     phase: t >= p.end ? 'calm' : t >= p.warn + p.hold ? 'passing' : t >= p.warn ? 'here' : 'coming',
+    surge: surgeAt(p, t),
     front: p.speed * (p.warn - t),
     high: WALL.high * (0.72 + 0.28 * p.strength) * grown,
     deep: WALL.deep * (0.55 + 0.45 * grown),

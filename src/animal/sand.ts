@@ -19,7 +19,7 @@ const vertexShader = `
   ${HAZE}
   ${HEIGHT}
   attribute vec4 origin, speed, look;
-  uniform vec4 upHole, downHole, ledges[6];
+  uniform vec4 upHole, downHole, ledges[42];
   uniform vec3 shoulder;
   uniform vec3 uSoil, uBounce, uSun, uSky, uWind;
   uniform vec2 direction;
@@ -34,7 +34,13 @@ const vertexShader = `
     vec4 hole = origin.w < .5 ? upHole : downHole;
     if (falling) {
       int lower = min(4, int(origin.w) - 2);
-      vec4 ledge = mix(ledges[lower], ledges[lower + 1], origin.w - float(lower + 2));
+      float t = clamp(origin.z / .8, 0., 6.);
+      int row = min(5, int(t));
+      int i = row * 6 + lower;
+      float col = origin.w - float(lower + 2);
+      vec4 early = mix(ledges[i], ledges[i + 1], col);
+      vec4 late = mix(ledges[i + 6], ledges[i + 7], col);
+      vec4 ledge = mix(early, late, t - float(row));
       hole = vec4(ledge.xyz, upHole.w - ledge.w);
     }
     float birth = min(origin.z, 0.) + max(origin.z, 0.) * pace;
@@ -114,7 +120,7 @@ export function createSpray(world: Pick<WildWorld, 'light' | 'uniforms'>, drops:
     upHole: { value: new T.Vector4() },
     downHole: { value: new T.Vector4() },
     direction: { value: new T.Vector2() },
-    ledges: { value: Array.from({ length: 6 }, () => new T.Vector4()) },
+    ledges: { value: Array.from({ length: 42 }, () => new T.Vector4()) },
     shoulder: { value: new T.Vector3() },
     scale: { value: 1 },
     pace: { value: 1 },
@@ -146,8 +152,8 @@ export function createSpray(world: Pick<WildWorld, 'light' | 'uniforms'>, drops:
       current = path;
       uniforms.shoulder.value.copy(path.right);
       uniforms.ledges.value.forEach((ledge, i) => {
-        const d = 6 + 7.5 * i;
-        path.follow(d, p, tangent);
+        const d = 6 + 7.5 * (i % 6);
+        path.follow(d, p, tangent, d / speed + Math.floor(i / 6) * 0.8 * pace);
         ledge.set(p.x, p.y, p.z, d / speed);
       });
     }

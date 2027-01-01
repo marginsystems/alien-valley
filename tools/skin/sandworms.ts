@@ -115,7 +115,7 @@ try {
       await g.wildlife!.ready;
       const group = g.wildlife!.animals;
       const worms = group.filter((a) => a.plan.form === 'sandworm');
-      if (group.length !== 7 || worms.length !== 2 || worms[0].mesh.geometry !== worms[1].mesh.geometry)
+      if (group.length !== 8 || worms.length !== 3 || worms.some((a) => a.mesh.geometry !== worms[0].mesh.geometry))
         throw Error('Missing shared body');
       if (group.some((a) => !g.warmth().animals.includes(a)) || g.valley.species.length !== 8)
         throw Error('Heat or scanner mismatch');

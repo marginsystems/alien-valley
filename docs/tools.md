@@ -934,6 +934,18 @@ Pictures that end in `-before` are only made for valley 1.
 
 ## tools/storm
 
+### rover.ts
+
+Replay the storm in the crawler's chase camera at 30 simulation steps per second. The eight pictures include all
+three breaches, the height field beyond the pod at the salt pan, and the clearing. The replay checks that the storm
+uses the same height maps as the terrain, the third Orren surfaces on each wave, and the storm pass ends.
+
+```sh
+node tools/storm/rover.ts [out=shots/storm] [root=dist] [valley=1] [width=1344] [quality=1]
+```
+
+Use quality 0 for a touch viewport. Valleys 1, 2 and 3 start in the first, second and third hours respectively.
+
 ### blue.ts
 
 Makes `src/storm/blue.ts`: 64 x 64 thresholds without clumps or lattice, by the method "void and cluster". The

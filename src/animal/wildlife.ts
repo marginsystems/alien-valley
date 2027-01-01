@@ -1,4 +1,5 @@
 import type { Camera, Scene, WebGLRenderer } from 'three';
+import type { SandEvent, Wave } from './burrow.ts';
 import { clamp } from './random.ts';
 import type { WildAnimal, WildGroup, WildOptions, WildWorld } from './types.ts';
 
@@ -11,7 +12,8 @@ export type Clock = (dt: number, room?: Relay | null) => number;
 export interface Wildlife {
   animals: WildAnimal[];
   ready: Promise<void[]>;
-  update(dt: number, room?: Relay | null): void;
+  readonly tremor: SandEvent | null;
+  update(dt: number, room?: Relay | null, wave?: Wave | null): void;
   dispose(): void;
 }
 export type Factory = (options: WildOptions) => WildGroup | Promise<WildGroup>;
@@ -68,6 +70,7 @@ export function startWildlife(
     signal: controller.signal,
   };
   let seconds = 0;
+  let surge: Wave | null | undefined;
   const ready = Promise.all(
     factories.map(async (make, i) => {
       let group: WildGroup | undefined;
@@ -77,7 +80,7 @@ export function startWildlife(
           group.dispose();
           return;
         }
-        group.at(seconds);
+        group.at(seconds, surge);
         live[i] = group;
         animals.length = 0;
         for (const g of live) if (g) animals.push(...g.animals);
@@ -90,9 +93,13 @@ export function startWildlife(
   return {
     animals,
     ready,
-    update(dt, room) {
+    get tremor() {
+      return live[1]?.tremor ?? null;
+    },
+    update(dt, room, wave) {
+      surge = wave;
       seconds = clock(dt, room);
-      for (const group of live) group?.at(seconds);
+      for (const group of live) group?.at(seconds, surge);
     },
     dispose() {
       controller.abort();

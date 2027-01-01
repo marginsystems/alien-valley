@@ -140,6 +140,15 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
     air.rest();
   };
   const storm: Storm = {
+    get surge() {
+      return state?.surge ?? null;
+    },
+    get follow() {
+      return air.uniforms.uFollow.value > 0;
+    },
+    set follow(chase) {
+      air.uniforms.uFollow.value = chase ? 1 : 0;
+    },
     get phase() {
       return now ? state!.phase : 'calm';
     },
@@ -229,7 +238,7 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
       eased = clamp(eased);
       const deepIn = smooth(20, 140, s) * smooth(0.5, 0.95, state.left),
         wish = smooth(0, 1, eased);
-      lull = Math.max(lullAt(time), wish);
+      lull = Math.max(lullAt(time), wish, state.surge?.opening ?? 0);
       const bright = 1 + deepIn * (1.05 + 0.85 * lull - 1);
 
       while (ahead.length && ahead[0].t <= time) {
@@ -306,7 +315,8 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
           out.set(p, clamp(lum(Math.exp(-q * 0.35), q, depth(p, q, lean)) / here, 0.02, 12));
         },
       });
-      const stream = smooth(-640, -120, s) * smooth(0, 0.5, state.left) * Math.min(1, now.strength);
+      const stream =
+        smooth(-560, -61, s) * smooth(0.12, 0.88, state.left) * smooth(0, 4, time) * Math.min(1, now.strength);
       const g = grains.uniforms;
       g.uGone.value.copy(gone).multiplyScalar(1 / 0.62);
       g.uBlow.value.copy(blow);

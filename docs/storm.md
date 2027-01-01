@@ -17,6 +17,12 @@ the ground.
   the same 1150 m.
 - `BLOBS`: billows that tile: heaps with sharp creases between them at three sizes (red, green, blue), and a soft
   noise (alpha). They are drawn slice by slice into a 3D texture. Mipmaps are made with the last slice only.
+- One GPU pass after the last slice packs loose sand, fine ribbons, lift and drift into a repeating 512 × 512
+  wind texture, 256 × 256 at quality 0. The full-resolution composite samples two moving scales of this field
+  through up to 2.7 m of air above the bed. It needs the relief and placement maps beyond the central 63 m.
+  Clamp height at the bed or a negative sample can turn the exponential falloff into a solid sheet of sand.
+- The chase camera sees less dust along the first 8 m of its boom. The two breaks in the storm increase the
+  length of each step in clear air, so even the phone's 34 samples reach the next bank of dust.
 - `BODY`: where the dust is and what it shines with.
 - `TABLE`: the dust between each place in the wall and the sun, and the sky, at full thickness. It is smooth, so a
   table of 144 x 48 is enough. It is drawn again when the height of the wall changes.
@@ -52,6 +58,10 @@ it began.
 - `SWALLOW`: what many bounces inside the cloud cost, per colour.
 - `VEER`: radians. Behind the edge the wind veers and blows across the way the wall came.
 - `BREEZE`: the light air of a calm evening, m/s.
+- `surgeAt` starts the first Orren breach 18 seconds before the front reaches the valley centre. The next two
+  follow at 21.25 second intervals, each with a short opening in the dust. The shared storm clock gives each
+  visitor the same three seconds of warning and leaves 18 seconds for the tail. A short storm skips any breach
+  that would run past the clearing. The openings affect sight and light. Exposure and shelter stay the same.
 - `stateAt(p, t)`: everything that depends on time alone. `front` is metres from the middle of the valley to the
   leading edge. The storm rises behind the ridge in 3.2 s, not out of nothing. It thins so that sight opens at an even
   pace.

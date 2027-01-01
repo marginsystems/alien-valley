@@ -7,7 +7,7 @@ import { sandPaths } from './burrow.ts';
 import { createScree } from './scree.ts';
 import { createSpray } from './sand.ts';
 import type { Skin } from '../skin/types.ts';
-import type { SandEvent } from './burrow.ts';
+import type { SandEvent, Wave } from './burrow.ts';
 import type { Drops } from './sand-spray.ts';
 import type { WildAnimal, WildGroup, WildHead, WildOptions } from './types.ts';
 import type { Jaw, Worm, WormEye, WormPlan } from './worm-form.ts';
@@ -77,12 +77,16 @@ export function wormRig(joints: Jaw[], scale: number, eyes: WormEye[]): WormRig 
   function pose({ path, age, distance, gape }: SandEvent) {
     const lo = clamp(distance - length * scale, 0, path.length),
       hi = clamp(distance, 0, path.length);
-    path.follow((lo + hi) / 2, sphere.center, z);
+    path.follow((lo + hi) / 2, sphere.center, z, age);
     sphere.radius = (hi - lo) * 0.5 + 14;
     for (let i = 0; i < spine; i++) {
-      path.follow(distance - i * step * scale, p, z);
+      path.follow(distance - i * step * scale, p, z, age);
       const roll = 0.18 * Math.sin(age * 1.13 - i * 0.193) + 0.075 * Math.sin(0.67 * age + 0.24 * i);
-      x.copy(path.right).applyAxisAngle(z, roll);
+      const bank = path.right.dot(z);
+      x.copy(path.right)
+        .addScaledVector(z, -bank)
+        .normalize()
+        .applyAxisAngle(z, roll + 0.39 * bank);
       y.crossVectors(z, x).normalize();
       bones[i].matrixWorld.makeBasis(x, y, z).scale(size).setPosition(p);
       if (!i) {
@@ -115,9 +119,26 @@ export async function createWorms({ seed, scene, world, renderer, camera, signal
   const shared = sharedBody(body),
     paths = sandPaths(seed, world.ground);
   const ball = new T.SphereGeometry(1, 24, 16);
-  const dust = new T.Group(),
-    spray = createSpray(world, drops),
-    sand = createScree(world, dust);
+  const dust = new T.Group();
+  function plume() {
+    const group = new T.Group(),
+      spray = createSpray(world, drops),
+      sand = createScree(world, group);
+    group.add(spray.mesh);
+    dust.add(group);
+    return {
+      group,
+      spray,
+      sand,
+      dispose() {
+        spray.dispose();
+        sand.dispose();
+      },
+    };
+  }
+  const fair = plume(),
+    gale = plume();
+  gale.group.visible = false;
   const skins: Skin[] = [],
     animals: Orren[] = [],
     bodies: T.SkinnedMesh[] = [];
@@ -130,14 +151,13 @@ export async function createWorms({ seed, scene, world, renderer, camera, signal
     ball.dispose();
     shared.dispose();
     dust.removeFromParent();
-    spray.dispose();
-    sand.dispose();
+    fair.dispose();
+    gale.dispose();
   }
   try {
     const base = createSkin({ plan: plans[0], renderer, light: world.light, laid });
     skins.push(base);
     base.ready(shared.geometry);
-    dust.add(spray.mesh);
     scene.add(dust);
     if (renderer && camera) renderer.compileAsync(dust, camera, scene).catch(() => {});
     plans.forEach((plan, i) => {
@@ -187,18 +207,35 @@ export async function createWorms({ seed, scene, world, renderer, camera, signal
     throw e;
   }
 
-  function at(seconds: number) {
-    const event = paths.read(seconds),
-      { path, distance } = event;
+  function place(event: SandEvent | null, plume: typeof fair) {
+    plume.group.visible = !!event;
+    if (!event) return;
+    const { path, distance } = event;
     const a = animals[path.index],
       scale = a.plan.scale;
-    for (const other of animals) other.mesh.visible = false;
     if (distance >= -13 && distance <= path.length + length * scale + 12) {
       a.mesh.visible = true;
       a.position(event);
     }
-    spray.at(event, scale);
-    sand.at(event, scale, (length * scale) / path.speed);
+    plume.spray.at(event, scale);
+    plume.sand.at(event, scale, (length * scale) / path.speed);
   }
-  return { animals, at, dispose };
+  const near = (e: SandEvent | null) => e && e.age >= -3 && e.age < 4.6;
+  let tremor: SandEvent | null = null;
+  function at(seconds: number, wave?: Wave | null) {
+    const regular = paths.read(seconds),
+      visitor = paths.during(wave);
+    for (const a of animals) a.mesh.visible = false;
+    place(regular, fair);
+    place(visitor, gale);
+    tremor = near(visitor) ? visitor : near(regular) ? regular : null;
+  }
+  return {
+    animals,
+    at,
+    dispose,
+    get tremor() {
+      return tremor;
+    },
+  };
 }

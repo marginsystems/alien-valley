@@ -1,5 +1,6 @@
 import { clamp } from '../animal/random.ts';
 import { mph } from './valley.ts';
+import { clearPod } from './tremor.ts';
 import type { Ride } from '../ride/types.ts';
 import type { ToolRoom } from '../tool/types.ts';
 import type { Finds } from './finds.ts';
@@ -22,6 +23,7 @@ export interface Tag {
   y: number;
   on: boolean;
   arrow?: boolean;
+  avoidPod?: boolean;
   faint?: number;
 }
 interface TagShown {
@@ -198,6 +200,7 @@ export class Hud {
   declare percent: HTMLElement;
   declare pod: Show;
   declare podText: HTMLElement;
+  podPin: { x: number; y: number } | null = null;
   declare podArrow: HTMLElement;
   declare found: Show;
   declare guide: Show;
@@ -333,6 +336,7 @@ export class Hud {
   marker(show: boolean, x: number, y: number, text: string, angle: number): void;
   marker(show: boolean, x?: number, y?: number, text?: string, angle?: number): void {
     this.pod.set(show);
+    this.podPin = show ? { x: x!, y: y! } : null;
     if (!show) return;
     const s = $('#pod').style;
     s.left = `clamp(100px, ${(x! * 100).toFixed(2)}%, calc(100% - 100px))`;
@@ -390,6 +394,7 @@ export class Hud {
   }
   names(list: Tag[], dt: number): void {
     for (const n of list) {
+      if (n.avoidPod) clearPod(n, this.podPin, innerWidth, innerHeight);
       let t = this.tags.get(n.id);
       if (!t) {
         const el = document.createElement('div'),

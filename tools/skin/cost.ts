@@ -68,7 +68,7 @@ async function frames({ software, encounter }: { software: boolean; encounter: b
     g.begin();
     await g.wildlife?.ready;
     await world.prepareDay(1);
-    if (g.wildlife && g.wildlife.animals.length !== 7) throw new Error('Wildlife missing');
+    if (g.wildlife && g.wildlife.animals.length !== 8) throw new Error('Wildlife missing');
   }
   g.empty();
   const [x, z, heading, high, pitch] = encounter ? [15, 37.6, 1.433, 2.5, 0.042] : [21, 40, Math.PI, 3.5, -0.24];

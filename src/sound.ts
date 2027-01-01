@@ -151,6 +151,35 @@ export class Sound<C extends BaseAudioContext = BaseAudioContext> {
     t.start(when);
     o.start(when);
   }
+  tremor(level: number, pan: number, when = this.ctx.currentTime): void {
+    if (level < 0.01) return;
+    const { ctx } = this,
+      stereo = ctx.createStereoPanner();
+    stereo.pan.value = clamp(pan, -0.84, 0.84);
+    stereo.connect(this.out);
+    const band = (buffer: AudioBuffer, hz: number, amp: number, start: number, rise: number, fall: number) => {
+      const t = when + start,
+        end = t + rise + fall;
+      const s = ctx.createBufferSource(),
+        f = ctx.createBiquadFilter(),
+        g = ctx.createGain();
+      s.buffer = buffer;
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(hz, t);
+      f.frequency.exponentialRampToValueAtTime(hz * 0.45, end);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(amp * level, t + rise);
+      g.gain.exponentialRampToValueAtTime(0.0001, end);
+      s.connect(f);
+      f.connect(g);
+      g.connect(stereo);
+      s.start(t, start);
+      s.stop(end + 0.01);
+    };
+    band(this.brown, 112, 1.18, 0, 0.28, 2.4);
+    band(this.brown, 69, 0.83, 0.47, 0.17, 1.95);
+    band(this.hiss, 630, 0.47, 0.15, 0.31, 1.38);
+  }
   step(
     { mass, force = 0.5, far = 5, pan = 0, tip = false, quiet = 1, wet = 0 }: StepSound,
     when = this.ctx.currentTime,

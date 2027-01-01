@@ -3,6 +3,12 @@ import type { Point, Quality, Uniforms, World } from '../world/types.ts';
 
 export type StormPhase = 'calm' | 'coming' | 'here' | 'passing';
 
+export interface StormSurge {
+  index: number;
+  age: number;
+  opening: number;
+}
+
 export interface StormStart {
   from?: number;
   warn?: number;
@@ -36,6 +42,8 @@ export interface StormSound {
 }
 
 export interface Storm {
+  readonly surge: StormSurge | null;
+  follow: boolean;
   readonly phase: StormPhase;
   readonly eta: number;
   readonly time: number;

@@ -40,13 +40,18 @@ From flesh to a mesh that can be drawn: normals, occlusion, tones, bone weights 
 
 ## burrow.ts
 
-Two Orren, an adult and a young one, each with its own set of passages through the soft ground.
+An adult and a young Orren alternate on clear days. A third surfaces three times during a storm.
 
 - `crossings`: `[ax, az, bx, bz]` in valley metres. Both ends lie on open sand, clear of boulders, the pod and the
   circuit of the Seyra. The first one runs across the pan beyond the pod.
-- `passage`: a tilted arch through the two holes, `lift` metres high and leaning `lean` metres to the side. A spine
-  joint follows the head by a fixed number of metres, even through the tight turn into the dive. That is why the curve
-  is measured by length (160 steps).
+- `passage` starts with a tilted arch. A sideways wave travels back along the moving body. Its displacement and
+  slope both fall to zero at the holes, so the rims stay put and the tail can slip cleanly below ground.
+- `bend` fits the wave to a fixed length, 3.5% longer than the arch. For each of 224 intervals, the squared distance is
+  the original squared distance plus the squared sideways step times the squared amplitude. Solve for that last
+  factor once per pose and reuse the distance table for all 65 bones. No integration history is needed on a late join.
+- Across 2,048 seeds sampled every 1.4 s through 14 s, peak lateral displacement ranged from 4.34 to 8.26 m.
+  The largest sampled change in distance between adjacent spine joints was 1.82 mm. The western storm path ends
+  three quarters of the way across the spare stretch of sand to keep the young animal clear.
 - `arc`: half angle in radians, 1.27 for high passages up to 1.306 for a lift of 23 m. The lower passages need a
   steeper lip to keep the flanks clear of the rim.
 - `skew`: a longer climb than fall. The crest is just beyond the midpoint.
@@ -359,6 +364,8 @@ Two bursts in a single draw.
 
 - The fine dust catches light from the same sky, bounced ground light and low sun as the animal. Clods fall under
   gravity (4.905 is half of 9.81). Fine spray loses momentum and follows the wind.
+- `ledges` holds six places along the spine sampled at seven release times, 0.8 s apart in the local clock. Interpolate
+  at the instant each clod breaks free. After that it falls independently of the moving armour.
 - `pace`: birth times above 0 are stretched to the time the body needs to pass. They were made for 7.3 s.
 - `mesh.visible`: only the trailing dust survives the tail, for at most another 4.2 s. The numbers -2.86, 7.32 and 4.2
   are the first birth, the last birth and the longest late life in `sand-spray.ts`. Keep them in step.
@@ -497,12 +504,14 @@ hinge from the first ring. All lengths are metres at the scale of the adult. The
 ## worm.ts
 
 Orren move by pushing successive rings of armour through two fixed holes. Nothing persists in the terrain, so the motion
-can be sampled in any order.
+can be sampled in any order. Two animals use the regular crossings. A third uses the two spare crossings prepared with
+the river and a clock relative to the approaching front. All three share the same geometry, with separate skeletons.
+Separate banks and spray let a regular breach finish even when a storm crossing starts.
 
 - `wormRig`: the arch supplies the world frames directly. The inverse of each bone takes a point back to its ring
   centre, or to the pivot of a jaw, in the rest pose.
 - Order of the bones: 65 spine rings, 6 jaws, then two lids per eye. `worm-form.ts` counts on it.
-- `roll`: a shallow rolling wave travels from the head to the tail.
+- The armour banks into the turn. Project the sideways axis perpendicular to each tangent before adding the roll.
 - `open`: the lids close against the sand before diving and open as the dust clears.
 - `dispose`: unwinds whatever was built, so a failed build leaves nothing in the scene. `bodies.push(mesh)` comes before
   `scene.add(mesh)`, because an `added` listener can throw after Three.js has already parented the mesh.

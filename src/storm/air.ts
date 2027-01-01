@@ -47,7 +47,7 @@ ${FRONT}
 uniform sampler3D uBlobs;
 uniform sampler2D uLow, uVeil;
 uniform vec3 uSunDirection, uSun, uSky, uGround, uGlow;
-uniform float uTime, uGrown, uShelter, uThick;
+uniform float uTime, uGrown, uShelter, uThick, uOpening, uFollow;
 uniform vec4 uRoom, uBolts[4], uReach; uniform vec2 uRoomSize; uniform float uFlash;
 const vec3 BOLT = vec3(1., .80, .56);
 // Where the dust begins on a ray from inside the closed pod: behind its walls and its window.
@@ -166,19 +166,24 @@ void main() {
     float thin = thinAt(s, h) * uWall.w, step;
     if (d < -reach) step = max(-d - reach * .9, toWall > 1e-4 ? (-reach - s) / toWall : 1e5);
     // Folds that go too deep for the steps there are: dark dust, not the sky behind.
-    else if (i > STEPS - 3 && entered > 0. && uWall.w > .4 && h < uWall.y * .7) { shine += clear * last * .85; clear = 0.; break; }
+    else if (i > STEPS - 3 && entered >= 0. && uWall.w > .4 && h < uWall.y * .7) { shine += clear * last * .85; clear = 0.; break; }
     else {
       vec3 q = vec3(dot(p.xz, side), h, s);
       d += heaped(q, t, uSize);
       if (d <= 0.) step = max(-d * .62, (pixel * 1.2 + .4) * (1. + float(i) * .07));   // a ray that only grazes gets away
       else {
         float most = lost(h) * uWall.w, close = mix(uThick, 1., smoothstep(30., 150., t));
+        float gap = uOpening * (1. - smoothstep(106., 211., t)) * (1. - smoothstep(42., 85., h));
+        close = mix(close, .048, gap);
+        close *= 1. - uFollow * .79 * (1. - smoothstep(8., 18., t));
         // Short steps at the skin of the wall, where all of its shape is, longer ones behind it.
         if (entered < 0.) entered = t;
         step = min(.13 * t + .4, max(max(5. + .008 * t, .38 / most), pixel));
         step = min(step, max(1.1 + pixel * .8, (t - entered) * .42 + 1.1));
+        step = mix(step, max(step, min(1.5 + .19 * t, 14.)), gap);
         if (t == entered) t += step * grain * .9;
-        step = min(step, end - t);
+        step = clamp(step, 0., max(0., end - t));
+        if (step <= 0.) break;
         // Gusts: long sheets close to the eye, patches further off.
         float sheet = 1.;
         if (t < 260.) {
@@ -224,10 +229,29 @@ void main() {
   gl_FragColor = vec4(shine, clear);
 }`;
 
+const SCOUR = `
+precision highp sampler3D;
+uniform sampler3D uBlobs;
+void main() {
+  vec2 p = gl_FragCoord.xy / SIZE;
+  vec4 a = textureLod(uBlobs, vec3(p, .11), 0.);
+  vec4 b = textureLod(uBlobs, vec3(p * 2., .71), 0.);
+  vec2 curl = vec2(a.g, a.a) - .5;
+  vec2 q = p + curl * vec2(.009, .075) + (b.ag - .5) * vec2(.004, .022);
+  vec4 swale = textureLod(uBlobs, vec3(q, .48), 0.);
+  vec4 row = textureLod(uBlobs, vec3(q * vec2(2., 4.), .34), 0.);
+  vec4 line = textureLod(uBlobs, vec3(q * vec2(4., 12.), .86), 0.);
+  float loose = smoothstep(.34, .71, .48 * swale.a + .32 * a.r + .20 * b.a);
+  float fine = smoothstep(.37, .70, .56 * row.a + .28 * line.a + .16 * row.g);
+  float lift = smoothstep(.34, .79, .59 * swale.g + .27 * a.a + .14 * row.r);
+  gl_FragColor = vec4(loose, fine, lift, b.a);
+}`;
+
 const LAY = `
 precision highp float;
 ${RAY}${BODY}${HEIGHT}
-uniform sampler2D uScene, uAirMap, uBlue;
+uniform sampler2D uScene, uAirMap, uBlue, uScour;
+uniform float uSize;
 uniform float uTurn, uShare, uStream, uSheets, uDisc;
 uniform vec3 uLitNow; uniform float uRun;
 uniform vec2 uAirSize;
@@ -259,23 +283,29 @@ void main() {
 
   float grain = texelFetch(uBlue, (pixel + ivec2(19, 7)) & 63, 0).r;
   if (uStream > 0. && z < 1. && far < 160.) {
-    // Loose sand runs over the ground in long low streams. Seen flat they join to a moving skin.
-    vec3 p = uEye + v * far; float glass = begins(uEye, v); vec2 way = -uFrom, side = vec2(uFrom.y, -uFrom.x);
-    float over = p.y - landHeight(p.xz), steep = max(-v.y, .035), thickness = 0.;
+    vec3 p = uEye + v * far;
+    float glass = begins(uEye, v);
+    float over = max(0., p.y - landHeight(p.xz));
+    float steep = max(-v.y, .085), span = min(max(far - glass, 0.), 2.7 / max(.17, steep));
+    vec2 way = -uFrom, side = vec2(uFrom.y, -uFrom.x);
+    float carried = dot(uGone.xz, way), wide = max(far * uSize / uShare, .0001);
+    float lod = log2(max(1., wide * SCALE)), thickness = 0.;
     for (int k = 0; k < STREAMS; k++) {
-      float h = (float(k) + .5) / float(STREAMS); h = h * h * .9 + .015;
-      vec2 g = p.xz - v.xz / steep * h;
-      float along = dot(g, way), across = dot(g, side), wide = smoothstep(4., 90., far);
-      float run = along - dot(uGone.xz, way);
-      float bend = (textureLod(uBlobs, vec3(run / 61., across / 47., uTime * .02), 1.).a - .5) * 5.;
-      float patch_ = textureLod(uBlobs, vec3(run / 190., across / 133., .3 + uTime * .01), 1.).a;
-      vec4 n = textureLod(uBlobs, vec3(run / 27., (across + bend) / 5.2, h * .25 + uTime * .05), wide * 3.);
-      vec4 m = textureLod(uBlobs, vec3(run / 9.1 + .4, (across + bend) / 1.9, h * .4 + uTime * .09), 1. + wide * 4.);
-      float line = smoothstep(.48, .78, n.a * .60 + m.a * .28 + n.b * .12 + (patch_ - .5) * 1.1 + uStream * .07);
-      thickness += line * exp(-(over + h) / .16);
+      float u = (float(k) + .5) / float(STREAMS), d = u * u * span;
+      float h = over + d * steep, ds = 2. * u * span / float(STREAMS);
+      vec2 g = p.xz - v.xz * d;
+      vec2 w = vec2(dot(g, way), dot(g, side));
+      vec4 eddy = textureLod(uScour, vec2((w.x - .62 * carried) / 172., w.y / 81.), lod);
+      vec2 drift = vec2(w.x - carried, w.y + (eddy.a - .5) * 1.4 + .28 * h);
+      vec4 lines = textureLod(uScour, drift / vec2(93., 29.), lod);
+      float ribbon = lines.g * (.08 + .92 * lines.r);
+      float lift = eddy.b * (.32 + .68 * eddy.r);
+      float stream = 1.48 * ribbon * exp(-h / .31);
+      float plume = (.45 * lift * (.24 + .76 * lines.g) + .051 * lines.b) * exp(-h / (.57 + 1.26 * lift));
+      thickness += (stream + plume) * ds;
     }
-    float skin = 1. - exp(-thickness / float(STREAMS) * uStream * min(.9 / steep, 9.) * 1.5);
-    skin *= smoothstep(glass, glass + .5, far) * (1. - smoothstep(90., 160., far));
+    float skin = .65 * (1. - exp(-2.28 * thickness * uStream));
+    skin *= smoothstep(glass, glass + .65, far) * (1. - smoothstep(93., 160., far));
     vec2 shade = veil(dot(p.xz, uFrom) - uWall.x, 1.);
     vec3 lit = (uSun * exp(-shade.x * REDDEN) * (.30 * max(uSunDirection.y, 0.) + .5 * lobe(dot(v, uSunDirection), .55)) + uSky * exp(-shade.y * .35) + uGlow * glow(shade.y, depth(shade))) * vec3(.46, .30, .185);
     c = mix(c, tone(lit), skin);
@@ -372,6 +402,7 @@ export type AirUniforms = {
   uTime: THREE.IUniform<number>;
   uGrown: THREE.IUniform<number>;
   uBlobs: THREE.IUniform<THREE.Texture>;
+  uScour: THREE.IUniform<THREE.Texture>;
   uLow: THREE.IUniform<THREE.DataTexture>;
   uVeil: THREE.IUniform<THREE.Texture>;
   uBlue: THREE.IUniform<THREE.DataTexture>;
@@ -399,6 +430,8 @@ export type AirUniforms = {
   uSheets: THREE.IUniform<number>;
   uRun: THREE.IUniform<number>;
   uThick: THREE.IUniform<number>;
+  uOpening: THREE.IUniform<number>;
+  uFollow: THREE.IUniform<number>;
   uRoom: THREE.IUniform<THREE.Vector4>;
   uRoomSize: THREE.IUniform<THREE.Vector2>;
   uFlash: THREE.IUniform<number>;
@@ -409,6 +442,9 @@ export type AirUniforms = {
   uGone: THREE.IUniform<THREE.Vector3>;
   uHeightNear: THREE.IUniform<THREE.DataTexture>;
   uHeightFar: THREE.IUniform<THREE.DataArrayTexture>;
+  uRelief: THREE.IUniform<THREE.DataTexture>;
+  uReliefAt: THREE.IUniform<number>;
+  uPieces: THREE.IUniform<THREE.DataTexture>;
 };
 
 export interface Air extends StormAir {
@@ -499,6 +535,14 @@ export function createAir({ renderer, scene, world, quality }: AirOptions): Air 
       generateMipmaps: false,
     });
   blobs.texture.wrapS = blobs.texture.wrapT = blobs.texture.wrapR = THREE.RepeatWrapping;
+  const side = quality ? 512 : 256;
+  const scour = new THREE.WebGLRenderTarget(side, side, {
+    depthBuffer: false,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    generateMipmaps: true,
+  });
   const table = new THREE.WebGLRenderTarget(144, 48, {
     type: THREE.HalfFloatType,
     depthBuffer: false,
@@ -519,6 +563,7 @@ export function createAir({ renderer, scene, world, quality }: AirOptions): Air 
     uTime: { value: 0 },
     uGrown: { value: 1 },
     uBlobs: { value: blobs.texture },
+    uScour: { value: scour.texture },
     uLow: { value: hillsMap },
     uVeil: { value: table.texture },
     uBlue: { value: blue },
@@ -546,6 +591,8 @@ export function createAir({ renderer, scene, world, quality }: AirOptions): Air 
     uSheets: { value: 0 },
     uRun: { value: 0 },
     uThick: { value: 1 },
+    uOpening: { value: 0 },
+    uFollow: { value: 0 },
     uRoom: { value: new THREE.Vector4(0, 0, 0, 1) },
     uRoomSize: { value: new THREE.Vector2() },
     uFlash: { value: 0 },
@@ -556,8 +603,16 @@ export function createAir({ renderer, scene, world, quality }: AirOptions): Air 
     uGone: { value: new THREE.Vector3() },
     uHeightNear: world.uniforms.uHeightNear,
     uHeightFar: world.uniforms.uHeightFar,
+    uRelief: world.uniforms.uRelief,
+    uReliefAt: world.uniforms.uReliefAt,
+    uPieces: world.uniforms.uPieces,
   };
-  const make = (name: string, fragmentShader: string, defines: Record<string, number> = {}, toneMapped = false) =>
+  const make = (
+    name: string,
+    fragmentShader: string,
+    defines: Record<string, number | string> = {},
+    toneMapped = false,
+  ) =>
     new THREE.ShaderMaterial({
       name: `storm ${name}`,
       uniforms,
@@ -573,7 +628,8 @@ export function createAir({ renderer, scene, world, quality }: AirOptions): Air 
   heaps.delete(renderer);
   const tabled = make('table', TABLE),
     march = make('march', MARCH, { STEPS: look.steps });
-  const lay = make('lay', LAY, { STREAMS: look.streams }, true);
+  const bake = make('scour', SCOUR, { SIZE: side + '.' });
+  const lay = make('lay', LAY, { STREAMS: look.streams, SCALE: (side / 29).toFixed(2) }, true);
   const all = [heap, tabled, march, lay];
 
   function pass(material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null, layer?: number) {
@@ -594,6 +650,8 @@ export function createAir({ renderer, scene, world, quality }: AirOptions): Air 
     pass(heap, blobs, i);
   }
   heap.dispose();
+  pass(bake, scour);
+  bake.dispose();
 
   let picture: Picture | null = null,
     mine = false,
@@ -677,6 +735,7 @@ export function createAir({ renderer, scene, world, quality }: AirOptions): Air 
       u.uWall.value.set(state.front, state.high, state.deep, state.thick);
       u.uTime.value = time;
       u.uGrown.value = state.high / 295;
+      u.uOpening.value = state.surge?.opening ?? 0;
       u.uShelter.value = shelter;
       u.uStream.value = stream;
       u.uSheets.value = sheets;
@@ -764,7 +823,7 @@ export function createAir({ renderer, scene, world, quality }: AirOptions): Air 
       this.rest();
       (scene as unknown as SceneHooks).onBeforeRender = before;
       (scene as unknown as SceneHooks).onAfterRender = after;
-      for (const t of [blobs, table, dust, hillsMap, blue, quad.geometry, ...all]) t.dispose();
+      for (const t of [blobs, scour, table, dust, hillsMap, blue, quad.geometry, ...all]) t.dispose();
     },
   };
 }

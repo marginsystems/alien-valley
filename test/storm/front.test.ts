@@ -180,3 +180,30 @@ test('a low sun does not make the thick of the storm darker', async () => {
       assert.ok(Math.abs(is / was - 1) < 0.01, `${low} ${up}: ${is} instead of ${was}`);
     }
 });
+
+test('the approach and two breaks recur from the shared clock, with time for every tail', () => {
+  const p = plan({ warn: 56, hold: 32 }),
+    seen = new Set<number>();
+  let previous = 0,
+    peaks = 0,
+    held = 0;
+  for (let j = 0; j < p.end * 60; j++) {
+    const { surge } = stateAt(p, j / 60);
+    const open = surge?.opening ?? 0;
+    assert.ok(Math.abs(open - previous) < 0.011);
+    if (open && !previous) peaks++;
+    if (open === 1) held++;
+    if (surge && !seen.has(surge.index)) {
+      seen.add(surge.index);
+      assert.ok(surge.age <= -2.98);
+      assert.equal(stateAt(p, j / 60 + 21).surge?.index, surge.index);
+    }
+    previous = open;
+  }
+  assert.deepEqual([...seen], [0, 1, 2]);
+  assert.equal(peaks, 2);
+  assert.ok(held >= 420);
+  assert.equal(stateAt(p, p.end).surge, null);
+  const short = plan({ warn: 2, hold: 6 });
+  for (let i = 0; i <= short.end; i++) assert.equal(stateAt(short, i).surge, null);
+});
