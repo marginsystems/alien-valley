@@ -13,8 +13,8 @@ import numpy as np
 from numba import njit, prange
 
 GRIDS = {'A': (2048, 0.0625), 'B': (1024, 0.5), 'C': (1024, 2.0), 'D': (1024, 8.0)}
-DIP = np.array([math.cos(math.radians(-38)), math.sin(math.radians(-38))])   # the way the layers go down (x, z)
-AXIS = np.array([0.30, 0.954])                                               # the way the valley runs
+DIP = np.array([math.cos(math.radians(-38)), math.sin(math.radians(-38))])
+AXIS = np.array([0.30, 0.954])
 AXIS = AXIS / np.hypot(*AXIS)
 HALF = 60.0
 
@@ -22,7 +22,7 @@ HALF = 60.0
 def coords(name):
     n, c = GRIDS[name]
     t = (np.arange(n) - n // 2) * c
-    return np.meshgrid(t, t)            # x along columns, z along rows
+    return np.meshgrid(t, t)
 
 
 @njit(cache=True, inline='always')
@@ -59,7 +59,6 @@ def fbm(x, z, wave, octaves, gain, seed):
             f = 1.0 / wave; a = 1.0; v = 0.0
             px = x[r, c]; pz = z[r, c]
             for o in range(octaves):
-                # turned a little every octave, so no direction shows
                 v += a * gnoise(px * f, pz * f, seed + o * 17)
                 px, pz = px * 0.8 - pz * 0.6 + 11.3, px * 0.6 + pz * 0.8 - 7.1
                 f *= 2.03; a *= gain
@@ -228,7 +227,6 @@ def ranges(x, z):
     wall = smooth(430, 1250, a + 120 * fbm(x, z, 420, 4, .55, 5))
     h = floor + wall * (150 + 110 * fbm(x, z, 1500, 4, .5, 7))
     h += smooth(1300, 3300, a) * (190 + 230 * np.abs(fbm(x, z, 2300, 5, .5, 9)))
-    # Hogbacks: long plates standing out of the slopes, scarp to one side, bare back to the other.
     lane = t + 90 * fbm(x, z, 700, 3, .5, 21)
     plates = ribs(lane, 330, 5, 26, .8)
     along = -x * DIP[1] + z * DIP[0]
@@ -240,7 +238,6 @@ def ranges(x, z):
     return h.astype(np.float32)
 
 
-# Leaning blades of hard rock: where, how long and high, how many side by side.
 BLADES = [(445, 318, 95, 88, 3), (-372, 430, 115, 74, 2), (-505, -235, 140, 104, 3), (120, -640, 150, 112, 3), (285, 735, 165, 126, 3), (640, -300, 120, 82, 2), (-150, 740, 130, 105, 2)]
 
 
@@ -257,13 +254,11 @@ def blades(x, z):
             s = along - s0 - (n * 23 * (-1) ** (k + n)); l = long * (1, .8, .62)[n]
             d = t - t0 - n * (high * .62) + 3.2 * rough + .06 * s
             crest = 1 - np.abs(np.clip(s / l, -1, 1)) ** 2.2
-            # A few large breaks in the crest, not a row of teeth.
             wide = fbm(s, d * .55 + k * 191. + n * 77., 92, 3, .5, 130 + k)
             notch = smooth(.12, .3, fbm(s, d * .4 + k * 57. + n * 31., 58, 2, .5, 137 + k))
             e = h0 * crest * np.clip(.80 + .26 * wide - .24 * notch, .2, 1.05)
             e = e + h0 * .10 * fbm(x, z, 17, 4, .6, 139 + k) * crest
             face = np.where(d < 0, e + d * 2.7, e - d * .98)
-            # Layers of the plate step back a little down its face.
             step = 7.5 + 2.5 * wide
             v = face / step; f = v - np.floor(v)
             face = np.where(d < 0, (np.floor(v) + np.clip(f * 2.4, 0, 1)) * step, face)
@@ -284,7 +279,6 @@ def lean(x, z, h, wave, share, seed):
     return h + (s - v) * wave * share
 
 
-# Dry washes through the square: points, half width, depth.
 WASHES = [
     (np.array([(-80, -46), (-58, -33), (-41, -30), (-26, -16), (-12, -13), (2, 3), (9, 18), (26, 27), (38, 42), (54, 50), (80, 66)], float), 2.6, .95),
     (np.array([(70, -44), (52, -33), (40, -30), (27, -17), (16, -12), (6, -2), (1, 3)], float), 1.3, .55),
@@ -318,7 +312,6 @@ def loop(k):
     return np.stack([r * np.cos(a), r * np.sin(a)], -1)
 
 
-# Straight runs: from, to.
 LANES = [((-44, -8), (30, -36)), ((-34, 22), (44, 6)), ((-6, 52), (14, -50))]
 
 
@@ -368,7 +361,6 @@ def bedrock(x, z, rocky, ribbed, mask):
     a, ga = slabs(t, s, 1.7, .85, 150)
     b, gb = slabs(t, s, .52, .30, 160)
     crack = np.minimum(smooth(0, .11, ga), .35 + .65 * smooth(0, .055, gb))
-    # Some plates are gone, their place filled with sand.
     gone = smooth(-.75, -.45, a)
     h = where * ((.105 * a + .032 * b) * gone + .05 * gone - .085 * (1 - crack) * gone)
     return h.astype(np.float32), (where * gone * (.35 + .65 * crack)).astype(np.float32)
@@ -376,7 +368,6 @@ def bedrock(x, z, rocky, ribbed, mask):
 
 def grow(log=print):
     H = {}
-    # D
     x, z = coords('D')
     h = ranges(x, z)
     h = lean(x, z, h, 46, .55 * 1, 71)
@@ -387,7 +378,6 @@ def grow(log=print):
     big, _ = blades(x, z)
     tall = h + big
     log('D', h.min(), h.max())
-    # C
     x, z = coords('C')
     base = sample(H['D'], 8.0, x, z)
     a = np.abs(across(x, z)[1])
@@ -401,12 +391,10 @@ def grow(log=print):
     big, H['blade'] = blades(x, z)
     H['C'] = (h * (1 - edge) + base * edge + big).astype(np.float32)
     H['D'] = tall
-    # The middle of the valley stands at height 0.
     base = sample(H['C'], 2.0, x, z)
     lift = float(H['C'][512 - 20:512 + 20, 512 - 20:512 + 20].mean())
     H['C'] -= lift; H['D'] -= lift
     log('C', H['C'].min(), H['C'].max())
-    # B
     x, z = coords('B')
     base = sample(H['C'], 2.0, x, z)
     mask = easy(x, z)
@@ -421,7 +409,6 @@ def grow(log=print):
     H['B'] = (h * (1 - edge) + base * edge).astype(np.float32)
     H['plain'] = plain
     log('B', H['B'].min(), H['B'].max())
-    # A
     x, z = coords('A')
     mask = easy(x, z)
     h = sample(plain, .5, x, z)
@@ -432,7 +419,6 @@ def grow(log=print):
     rain(h, soft, .0625, 200000, 4, 70, .075, .15, .3)
     broken, block = bedrock(x, z, rocky, ribbed, mask)
     h = (h + broken).astype(np.float32)
-    # The walk stays rough but never steps up more than an animal of 0.3 m can take.
     from scipy.ndimage import gaussian_filter
     easyh = gaussian_filter(h, 9)
     steep = gaussian_filter(np.hypot(*np.gradient(easyh, .0625)), 10)
@@ -444,7 +430,6 @@ def grow(log=print):
     H['A'] = (h * (1 - edge) + outer * edge).astype(np.float32)
     H['mask'] = mask; H['block'] = block
     log('A', H['A'].min(), H['A'].max())
-    # Hand the fine heights back up, so all four agree wherever they meet.
     H['B'][512 - 127:512 + 128, 512 - 127:512 + 128] = H['A'][8:-1:8, 8:-1:8][:255, :255]
     H['C'][512 - 127:512 + 128, 512 - 127:512 + 128] = H['B'][4::4, 4::4][:255, :255]
     H['D'][512 - 127:512 + 128, 512 - 127:512 + 128] = H['C'][4::4, 4::4][:255, :255]

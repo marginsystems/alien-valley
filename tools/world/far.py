@@ -24,11 +24,11 @@ shots = here / '../../shots'; shots.mkdir(exist_ok=True)
 t0 = time.time()
 log = lambda *a: print(f'{time.time() - t0:6.1f}', *a, flush=True)
 rng = np.random.default_rng(20270101)
-quick = 'quick' in sys.argv                          # heights and stones only, no light
+quick = 'quick' in sys.argv
 
-HALF = 224.0                                         # playable
-N, CELL = 8192, 1 / 16                               # the finest lattice over the whole of B, x = i / 16 - 256
-PIECE, PIECES = 128, 64                              # a piece in lattice points, pieces along a side
+HALF = 224.0
+N, CELL = 8192, 1 / 16
+PIECE, PIECES = 128, 64
 H, info, blob = top.read(first)
 A, B, C, D = (H[k].astype(np.float64) for k in 'ABCD')
 delta = top.stones(info, blob)
@@ -36,16 +36,15 @@ log('read', {k: (round(float(v.min()), 2), round(float(v.max()), 2)) for k, v in
 STEP = {'A': .0005, 'B': .002, 'C': .008, 'D': .03}
 low = {'A': info['grids'][0]['min'], 'B': -40.0, 'C': -40.0, 'D': -60.0}
 quant = lambda k, h: np.round((h - low[k]) / STEP[k]).astype(np.int64)
-seen = lambda k, h: (quant(k, h) * STEP[k] + low[k]).astype(np.float32).astype(np.float64)   # what the page will read
+seen = lambda k, h: (quant(k, h) * STEP[k] + low[k]).astype(np.float32).astype(np.float64)
 
 t = (np.arange(1024) - 512) * .5
 X, Z = np.meshgrid(t, t); M = np.maximum(np.abs(X), np.abs(Z))
 
 
-# ---------- the shape at half a metre ----------
 def outline(x, z):
     """How far out a point is, corners rounded, the line wandering."""
-    bays = np.maximum(8 + 15 * fbm(x, z, 85, 3, .55, 401), .5)      # it comes in by up to 20 m and never lies further out than 221
+    bays = np.maximum(8 + 15 * fbm(x, z, 85, 3, .55, 401), .5)
     return (np.abs(x) ** 7 + np.abs(z) ** 7) ** (1 / 7) + bays + 1.2 * fbm(x, z, 11, 3, .5, 402)
 
 
@@ -57,18 +56,15 @@ def rocky_end(x, z):
 def end(x, z, h):
     """The land ends in what nobody drives over: deep dry gullies where the valley runs on, broken steps of rock at its sides."""
     d = outline(x, z) - 221; kind = rocky_end(x, z)
-    # Gully: a long way down that a vehicle also gets up again (at most 21 degrees), a flat sandy bed, and on its far side a bank as
-    # steep as earth stands. Whoever drives out here turns round in it; nobody falls into it.
     side = 1.1 * fbm(x, z, 7, 3, .55, 404); down = np.clip((d + .5 * side + 20) / 15, 0, 1)
     bed = (.5 * down + .5 * smooth(0, 1, down)) * (1 - smooth(5.0, 8.6, d + side))
     gully = -(3.7 + .7 * fbm(x, z, 40, 2, .5, 405)) * bed - .7 * smooth(-16, -5, d) * (1 - smooth(-5, 0, d)) * np.clip(fbm(x, z, 9, 3, .55, 406), 0, 1)
-    # Step: a wall of layers towards the valley, ledges in it, a long back outwards.
     tall = 4.6 + 2.2 * fbm(x, z, 38, 3, .5, 407)
     face = np.clip((d + 2.9 + side * 1.2) / 3.7, 0, 1); ledge = face * 2.6; i = np.floor(ledge); f = ledge - i
     face = np.clip((i + smooth(0, .8, f)) / 2.6, 0, 1)
     step = tall * face * (1 - smooth(4, 24, d)) + .5 * smooth(-9, -2, d) * (1 - face)
     keep = 1 - smooth(243, 252, np.maximum(np.abs(x), np.abs(z)))
-    return h + gaussian_filter(((1 - kind) * gully + kind * step) * keep, .6)       # a point every half metre holds no sharper edge
+    return h + gaussian_filter(((1 - kind) * gully + kind * step) * keep, .6)
 
 
 tall_at_ = np.zeros((512, 512)); tall_at_[192:320, 192:320] = delta.reshape(128, 64, 128, 64).max((1, 3))
@@ -79,7 +75,6 @@ def shape():
     wobble = 2.2 * fbm(X, Z, 24, 3, .5, 41) + .5 * fbm(X, Z, 4, 3, .5, 42)
     rocky = smooth(-.12, .42, fbm(X, Z, 46, 3, .5, 43)); gaps = smooth(-.25, .3, fbm(along, tt * 2.2, 15, 4, .6, 44))
     big = ribs(tt + wobble, 13, 51, .85, .8) * gaps * rocky
-    # What the middle has and B had not: the lower ribs and the swell of a few metres.
     less = ribs(tt + wobble * .8 + 3, 3.4, 52, .22, .75) * smooth(-.2, .25, fbm(along, tt * 3, 5, 4, .6, 45))
     more = less * (.25 + .75 * rocky) * .30 + (.62 + .45 * rocky) * .085 * fbm(X, Z, 5.5, 3, .5, 111)
     h, calm, salt, few, scree, apex, rim = places.ground(X, Z, B); own = smooth(66, 76, M); h = B + (h - B) * own; calm = calm * own; salt = salt * own
@@ -105,7 +100,7 @@ def cubic(f):
 
 @njit(cache=True, inline='always')
 def shape_at(B, i, j):
-    """The half metre grid at a point of the finest lattice, curved, as ground.js reads it."""
+    """The half metre grid at a point of the finest lattice, curved, as ground.ts reads it."""
     a = i >> 3; b = j >> 3; u = cubic((i & 7) / 8); v = cubic((j & 7) / 8); s = 0.
     for q in range(4):
         r = min(max(b + q - 1, 0), 1023); k = 0.
@@ -127,7 +122,6 @@ R = finer(A, Bn)
 log('relief finer than the shape', 'spread', round(float(R[80:-80, 80:-80].std()), 4), 'most', round(float(np.abs(R[80:-80, 80:-80]).max()), 3))
 
 
-# ---------- which piece lies where ----------
 old = np.fromfile(first / 'placed.bin', np.dtype([('p', '<f4', 3), ('s', '<f4'), ('q', '<i2', 4), ('k', 'u1'), ('lo', 'u1'), ('hi', 'u1'), ('ao', 'u1'), ('r', '<f4')]))
 om = np.maximum(np.abs(old['p'][:, 0]), np.abs(old['p'][:, 2])); near = om < 63.42
 
@@ -137,30 +131,28 @@ def choose():
     slope = lambda h: np.clip(np.hypot(*np.gradient(gaussian_filter(h, 1.2), .5)), 0, 1.2)
     real = B.copy(); real[M > 60] = Bn[M > 60]
     F = np.stack([g(real) * 1.0, (big * .6 + rocky * .4) * .22, slope(real) * .30, less * .12], -1).astype(np.float32)
-    # Better left where they are: the washes of the middle, its smoothed walk, its largest rocks.
     bad = np.zeros((1024, 1024))
     for points, half, _ in land.WASHES: bad = np.maximum(bad, .05 * (1 - smooth(half * 1.2, half * 1.2 + 2, land.distance(X, Z, land.curve(points))[0])))
     bad = np.maximum(bad, .0035 * land.easy(X, Z))
     for o in old[near]:
         if o['r'] > 1.0: bad = np.maximum(bad, .010 * (np.hypot(X - o['p'][0], Z - o['p'][2]) < o['r'] + .6))
     bad = uniform_filter(bad, 20)
-    # Corner of the window (a piece and a metre around it) in half metres from -256.
     lo, hi = 512 - 119, 512 + 119 - 20
     pieces = np.full((PIECES, PIECES, 2), 0, np.int32); done = np.zeros((PIECES, PIECES), bool)
-    use = np.zeros((1024, 1024), np.float32); r8 = R[::2, ::2].astype(np.float32)      # 1/8 m
+    use = np.zeros((1024, 1024), np.float32); r8 = R[::2, ::2].astype(np.float32)
     order = sorted(((cj, ci) for cj in range(PIECES) for ci in range(PIECES) if max(abs(ci * 8 - 256), abs(ci * 8 - 248), abs(cj * 8 - 256), abs(cj * 8 - 248)) > 58), key=lambda c: c)
     for cj, ci in order:
         cost = guide(F, ci * 16 - 2, cj * 16 - 2, lo, hi, bad, use)
-        for dj in range(-4, 1):                      # not the neighbour's own piece again
+        for dj in range(-4, 1):
             for di in range(-4, 5):
                 q, p = cj + dj, ci + di
                 if 0 <= q and 0 <= p < PIECES and done[q, p]:
-                    sx, sz = pieces[q, p, 0] // 4 - 2 - lo, pieces[q, p, 1] // 4 - 2 - lo      # corner in half metres
+                    sx, sz = pieces[q, p, 0] // 4 - 2 - lo, pieces[q, p, 1] // 4 - 2 - lo
                     cost[max(sz - 9, 0):sz + 10, max(sx - 9, 0):sx + 10] += .03
         best = np.argpartition(cost.ravel(), 48)[:48]
         sx = lo + best % cost.shape[1]; sz = lo + best // cost.shape[1]
         x, z = seams(r8, pieces, done, ci, cj, sx.astype(np.int64), sz.astype(np.int64), cost.ravel()[best])
-        pieces[cj, ci] = (x, z); done[cj, ci] = True       # corner of the piece in eighths of a metre from -256
+        pieces[cj, ci] = (x, z); done[cj, ci] = True
         q, p = z // 4, x // 4
         use[max(q - 14, 0):q + 15, max(p - 14, 0):p + 15] += .0011
     return pieces, done
@@ -188,7 +180,7 @@ def seams(r8, pieces, done, ci, cj, sx, sz, cost):
     for k in prange(n):
         for dz in range(-2, 3):
             for dx in range(-2, 3):
-                x = (sx[k] + 2) * 4 + dx; z = (sz[k] + 2) * 4 + dz          # corner of the piece in eighths from -256
+                x = (sx[k] + 2) * 4 + dx; z = (sz[k] + 2) * 4 + dz
                 s = 0.; m = 0
                 for side in range(4):
                     di = (-1, 0, -1, 1)[side]; dj = (0, -1, -1, -1)[side]
@@ -207,7 +199,6 @@ def seams(r8, pieces, done, ci, cj, sx, sz, cost):
 
 
 pieces, laid = choose()
-# As the page wants it: what to add to a lattice point to find it in the middle's grid.
 shift = np.zeros((PIECES, PIECES, 2), np.int64)
 for j in range(PIECES):
     for i in range(PIECES): shift[j, i] = (pieces[j, i, 0] * 2 - i * PIECE - 3072, pieces[j, i, 1] * 2 - j * PIECE - 3072) if laid[j, i] else (-3072, -3072)
@@ -263,7 +254,6 @@ def whole(A, B, C, R, shift, inner):
     return out_
 
 
-# ---------- the seam: the rim of the finest grid hands over to the land outside, except right under the rocks that stay there ----------
 reach = om + old['r'] / 1.25 * 1.05
 kept = near & (reach < 62.2)
 Cn = C.copy(); k = np.arange(-126, 127); Cn[np.ix_(512 + k, 512 + k)] = Bn[np.ix_(512 + k * 4, 512 + k * 4)]
@@ -282,10 +272,9 @@ An = A * (1 - s) + outside[3072:5120, 3072:5120] * s
 An = np.where(m <= 60, A, seen('A', An))
 assert (An[m <= 60] == A[m <= 60]).all()
 R2 = finer(An, Bn); assert (R2[80:-80, 80:-80] == R[80:-80, 80:-80]).all()
-G = whole(An, Bn, Cn, R, shift, 62.95)               # the ground, everywhere
+G = whole(An, Bn, Cn, R, shift, 62.95)
 log('ground')
 e = np.abs(np.diff(G[:, 3088:5104], axis=0)).max(1); log('largest step from point to point: at the seam', e[5103].round(3), e[3087].round(3), 'close by', e[5040:5160].max().round(3))
-# Rocks of the rim that go: their tops leave the map.
 q = (np.arange(8192) - 4096) / 64
 for keep in (False, True):
     for o in old[near & (kept == keep)]:
@@ -301,11 +290,10 @@ del gone, outside
 log('rocks of the middle', int(kept.sum()), 'moved to the new land', int((near & ~kept).sum()))
 
 
-# ---------- stones ----------
 meta = json.load(open(out / 'rocks.json')); rocks_bin = (out / 'rocks.bin').read_bytes()
-TILT = [(.05, .3), (.16, .4), (.30, 2.5), (.46, 4.4)]   # how much and which way: four ways to lie
+TILT = [(.05, .3), (.16, .4), (.30, 2.5), (.46, 4.4)]
 POSES = [(math.sin(a / 2) * math.cos(b), 0., math.sin(a / 2) * math.sin(b), math.cos(a / 2)) for a, b in TILT]
-WIDE = 1.45                                          # a table covers -WIDE..WIDE, in the rock's own size
+WIDE = 1.45
 
 
 def rot(q):
@@ -333,7 +321,7 @@ def fill(top_, tri, cell, n):
                     if y > top_[j, i]: top_[j, i] = y
 
 
-tables, sizes = [], []                               # tops of every rock in every way to lie; how tall, how far out
+tables, sizes = [], []
 for r in meta['rocks']:
     l = r['lods'][0]; n = 128 if r['layer'] < 4 else 64
     p = np.frombuffer(rocks_bin, np.int16, l['vertices'] * 4, l['position']).reshape(-1, 4)[:, :3] / 32767
@@ -348,7 +336,7 @@ SCALE = [.015]
 for _ in range(255): SCALE.append(SCALE[-1] * 1.024)
 SCALE = np.array(SCALE)
 KINDS = {'boulder': [0, 1, 2, 3], 'block': [2, 3, 4, 5, 6], 'stone': [4, 5, 6, 7, 8, 9], 'pebble': [6, 7, 8, 9, 10, 11, 12, 13, 14]}
-stones = []                                          # x, z, shape, pose, yaw, size step, how deep
+stones = []
 objects = places.build(Bn, log); solids = {k: places.circles(v_, t_, Bn) for k, (v_, n_, t_) in objects.items()}
 log('solids', {k: len(v_) for k, v_ in solids.items()})
 from scipy.spatial import cKDTree
@@ -380,13 +368,13 @@ def put(kind, x, z, tall, sink, shape=None):
     k = shape if shape is not None else KINDS[kind][rng.integers(len(KINDS[kind]))]
     pose = int(rng.choice(4, p=(.3, .35, .25, .1) if kind in ('boulder', 'block') else (.2, .3, .3, .2)))
     lo, hi, wide = sizes[k * 4 + pose]
-    if tall > .5: sink = min(sink + .12, .5)         # large ones have settled
+    if tall > .5: sink = min(sink + .12, .5)
     n = int(np.clip(np.round(np.log(tall / ((hi - lo) * (1 - sink)) / .015) / np.log(1.024)), 0, 255)); S = SCALE[n]; r = wide * S
-    if max(abs(x), abs(z)) - r < 62.1: return 0      # the middle has its own
+    if max(abs(x), abs(z)) - r < 62.1: return 0
     if not free(x, z, r, tall): return 0
     here_ = tri_at(G, x, z); a = np.arange(0, 6.28, .785)
     round_ = [tri_at(G, x + r * .75 * math.cos(b), z + r * .75 * math.sin(b)) for b in a]; lowest = min(round_)
-    if r > .06 and max(round_) - lowest > r * 1.2: return 0           # nothing stays lying on a wall
+    if r > .06 and max(round_) - lowest > r * 1.2: return 0
     foot = min(here_, lowest + (hi - lo) * S * .12) - sink * (hi - lo) * S - lo * S
     deep = int(np.clip(round(((foot - here_) / S + 1.3) / 1.8 * 255), 0, 255))
     stones.append((x, z, k, pose, int(rng.integers(YAWS)), n, deep))
@@ -395,12 +383,10 @@ def put(kind, x, z, tall, sink, shape=None):
 
 size_of = np.array([r['size'] for r in meta['rocks']])
 tall_of = lambda o: size_of[o['k']][1] * o['s'] * .68
-# The large ones that were there: sand has drifted against them.
 large = []
 for o in old[~near][:330]:
     r = put('boulder', float(o['p'][0]), float(o['p'][2]), min(tall_of(o), 3), rng.uniform(.22, .38), int(o['k']))
     if r: large.append((o['p'][0], o['p'][2], r, tall_of(o)))
-# With every piece of the middle its stones: each lies in the hollow or behind the drift that was made for it. Another shape, turned another way.
 src = old[near]; tree = cKDTree(src['p'][:, [0, 2]]); big_tree = cKDTree(np.array([l[:2] for l in large])); big_r = np.array([l[2] for l in large])
 for j, i in zip(*np.nonzero(laid)):
     cx, cz = pieces[j, i] / 8 - 256; ox, oz = i * 8 - 256 - cx, j * 8 - 256 - cz
@@ -414,11 +400,10 @@ for j, i in zip(*np.nonzero(laid)):
         r = put('boulder' if tall > .55 else 'block' if tall > .2 else 'stone' if tall > .065 else 'pebble', float(x), float(z), tall, rng.uniform(.18, .42))
         if r and tall > .45: large.append((x, z, r, tall))
 fitted = len(stones)
-for px, pz, r, tall in large:                        # what has broken off lies around them
+for px, pz, r, tall in large:
     for _ in range(rng.poisson(6 if tall > .8 else 3)):
         a, d = rng.uniform(0, 6.283), r * (.8 + rng.exponential(.7)); s_ = min(tall * rng.uniform(.06, .32), .4)
         if s_ > .025: put('stone' if s_ > .07 else 'pebble', px + math.cos(a) * d, pz + math.sin(a) * d, s_, rng.uniform(.15, .4))
-# What belongs to the places: the fallen cliff's boulders, the largest rolled furthest; what the crater threw out; the river's gravel; rubble at every foot.
 def strew(w, n, kind, size, sink=(.2, .45)):
     c = np.cumsum((w * (M > 66) * (M < 246)).ravel()); c /= c[-1]
     return sum(put(kind, X.ravel()[i] + rng.uniform(-.25, .25), Z.ravel()[i] + rng.uniform(-.25, .25), size(), rng.uniform(*sink)) > 0 for i in np.searchsorted(c, rng.random(n)))
@@ -432,14 +417,10 @@ for name in ('rock arch', 'balanced rock', 'standing stones'):
     c_ = np.array(solids[name]); d_ = (cKDTree(c_[:, :2]).query(np.stack([X.ravel(), Z.ravel()], 1), workers=-1)[0]).reshape(X.shape); w_ = np.exp(-np.maximum(d_ - 1, 0) / 2.4)
     counts += [strew(w_, 420, 'block', lambda: .15 + .5 * rng.random() ** 2), strew(w_, 1500, 'stone', lambda: .05 + .12 * rng.random() ** 1.5), strew(w_, 26, 'boulder', lambda: .5 + 1.1 * rng.random() ** 2)]
 log('stones of the places', counts)
-# Rubble along the end of the land: in the gullies and under the steps.
-t2 = np.arange(-250, 250, .5); x, z = np.meshgrid(t2, t2); e = outline(x, z) - 221 - 4.5 * (1 - rocky_end(x, z))      # in a gully it lies under the far bank
+t2 = np.arange(-250, 250, .5); x, z = np.meshgrid(t2, t2); e = outline(x, z) - 221 - 4.5 * (1 - rocky_end(x, z))
 w = np.exp(-((e + 1) / 5.5) ** 2) * (.25 + smooth(-.1, .5, fbm(x, z, 14, 3, .55, 411))) * (np.maximum(np.abs(x), np.abs(z)) < 246); c = np.cumsum(w.ravel()); c /= c[-1]
 for n, kind, f in ((420, 'boulder', lambda: .55 + 1.7 * rng.random() ** 2.2), (2600, 'block', lambda: .2 + .4 * rng.random() ** 1.5), (5200, 'stone', lambda: .07 + .16 * rng.random() ** 2)):
     for i in np.searchsorted(c, rng.random(n)): put(kind, x.ravel()[i] + rng.uniform(-.25, .25), z.ravel()[i] + rng.uniform(-.25, .25), f(), rng.uniform(.2, .45))
-# `free` asks the circle whose middle is nearest, and a larger one beside it can reach further: what lies in such a one is left out here, at
-# the end, so that every other stone keeps its place. (The land in public/world was baked before this: 660 of its 85330 stones still reach into
-# the foot of a place, where they look like blocks that lean on it. The next bake leaves them out and moves no other.)
 stones = np.array(stones)
 reach_ = np.array([sizes[int(a) * 4 + int(b)][2] * SCALE[int(c_)] for a, b, c_ in stones[:, [2, 3, 5]]])
 clear_ = np.array([(np.hypot(solid_all[:, 0] - a, solid_all[:, 1] - b) - solid_all[:, 2]).min() > r_ * .5 for a, b, r_ in zip(stones[:, 0], stones[:, 1], reach_)])
@@ -455,7 +436,6 @@ tall = np.array([(sizes[int(a) * 4 + int(b)][1] - sizes[int(a) * 4 + int(b)][0])
 log('stones', len(stones), 'with the pieces', fitted, 'over .3 m', int((tall > .3).sum()), 'over 1 m', int((tall > 1).sum()))
 
 
-# ---------- writing the heights ----------
 blob2, info2 = b'', {'version': 2, 'half': HALF, 'grids': [], 'dip': info['dip']}
 two = lambda p_: [[round(float(a), 2), round(float(b), 2)] for a, b in p_]
 info2['places'] = [{'name': n_, 'x': x_, 'z': z_, 'r': r_} for n_, x_, z_, r_ in places.PLACES]
@@ -490,7 +470,6 @@ def picture(h, cell_, name, sun=(.7636, .3275, .5563), size=None):
     (im.resize((size, size), Image.LANCZOS) if size else im).save(shots / name, quality=88)
 
 
-# ---------- the ground with its stones ----------
 @njit(cache=True)
 def cover_with(T, Y, xs, zs, S, c, s, tb, n, r):
     """Tops of one stone into the lattice."""
@@ -525,7 +504,6 @@ log('stones laid into the land')
 if quick: places.store(here / 'cache', objects, {k_: np.ones((len(o_[0]), 4)) for k_, o_ in objects.items()}); sys.exit()
 
 
-# ---------- light ----------
 hours = [json.load(open(out / n))['sun'] for n in ('sky.json', 'day1.json', 'day2.json')]
 SUNS = [np.array([math.cos(h['elevation']) * math.cos(h['azimuth']), math.sin(h['elevation']), math.cos(h['elevation']) * math.sin(h['azimuth'])]) for h in hours]
 
@@ -588,7 +566,7 @@ gray = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8)
 own = {'B': G[::8, ::8].copy(), 'C': Cn.astype(np.float32), 'D': Dn.astype(np.float32)}; Cf, Df = own['C'], own['D']
 far_sun = [[], [], []]; far_open = []
 for k, cell_, f, reach_, scale in (('B', .5, .5, 2600., 1.75), ('C', 2., 2., 5200., 1.75), ('D', 8., 8., 6000., 1.7)):
-    ground_only = G if k == 'B' else T               # stones out there take their sun and sky from B alone, so B is baked without them: none stands in its own shade
+    ground_only = G if k == 'B' else T
     points = [v_.astype(np.float32) for v_ in (X, own['B'], Z)] if k == 'B' else None; less_ = lambda v_, S=None: v_ if k != 'B' else v_ * (1 - places.shadows(objects, points, S))
     for d, S in enumerate(SUNS): far_sun[d].append(gray(less_(sunny(1024, cell_, S, ground_only, Cf, Df, f, reach_ * (2 if d else 1), own[k], .012 + .3 * cell_, -1, 1e9), S)))
     far_open.append(gray(less_(openness(1024, cell_, ground_only, Cf, Df, f, scale, own[k], -1, 1e9)))); log('light', k)
@@ -596,7 +574,6 @@ Image.fromarray(np.vstack([v_ for p in zip(far_sun[0], far_open) for v_ in p])).
 for d in (1, 2): Image.fromarray(np.vstack(far_sun[d])).save(out / f'day{d}_far.webp', quality=86, method=5)
 
 
-# Every 12.5 cm, in 16 squares that load after the first picture. The edge of a shadow is stored wide and drawn sharp.
 def squares(a, quality):
     parts = []
     for j in range(4):
@@ -622,12 +599,10 @@ def sun_at(x, y, z, S, T, C, D):
     return out_
 
 
-# The shapes of the places take their light from the same sun, behind the same hills.
 lights = {k_: places.lit(*o_, SUNS, lambda x, y, z, S: sun_at(x, y, z, S, G, Cf, Df)) for k_, o_ in objects.items()}
 places.store(here / 'cache', objects, lights); log('light of the places')
 
 
-# ---------- what lies on the ground, see bake.py ----------
 def cover(k, h, cell_):
     x, z = np.meshgrid(*[(np.arange(1024) - 512) * cell_] * 2)
     slope = np.hypot(*np.gradient(h, cell_)); s1 = {'B': 3, 'C': 3, 'D': 2}[k]
@@ -637,7 +612,7 @@ def cover(k, h, cell_):
     _, w_ = land.across(x, z)
     crust = smooth(.12, .5, fbm(x, z, 75, 3, .5, 302)) * smooth(-.1, .25, hollow * 3 + .3 * fbm(x, z, 9, 3, .5, 303)) * (1 - smooth(.12, .3, slope)) * (1 - smooth(200, 480, np.abs(w_)))
     if k != 'B': crust = land.blades(x, z)[1]; bare = np.maximum(bare, crust)
-    if k == 'B':                                     # over .65 the page draws salt
+    if k == 'B':
         crust = np.maximum(np.minimum(crust, .58), spot['salt']); sand = np.maximum(sand * (1 - .8 * spot['salt']), .8 * (bed < 6) * smooth(-.25, .2, patch + .3 * fbm(x, z, 5, 3, .5, 304))); bare = bare * (1 - spot['salt'])
     return np.stack([gray(gaussian_filter(v_, .7)) for v_ in (sand, bare, crust)], -1)
 
@@ -645,7 +620,6 @@ def cover(k, h, cell_):
 Image.fromarray(np.vstack([cover('B', Bn, .5), cover('C', Cn, 2.), cover('D', Dn, 8.)])).save(out / 'cover_far.webp', quality=80, method=5)
 Image.open(first / 'cover.webp').convert('RGB').crop((0, 0, 1024, 1024)).save(out / 'cover_near.webp', lossless=True, exact=True, method=6)
 (out / 'cover.webp').unlink(missing_ok=True)
-# Which ground this light belongs to: a test holds it against the files, so no old one lies among them.
 mark_ = lambda b: hashlib.sha1(b).hexdigest()
 json.dump({'top.bin': mark_(blob2), **{f.name: mark_(f.read_bytes()) for f in sorted(out.glob('land_*.bin')) + sorted(out.glob('*_far.webp')) if f.name != 'land_places.bin'}}, open(here / 'baked.json', 'w'), indent=1)
 log('done')

@@ -9,7 +9,7 @@ OUT = Path(__file__).parent / '../../public/world'
 
 @njit(cache=True)
 def unrice(b, total, stride):
-    """Undoes `rice` in bake.py, like `unpack` in src/world/ground.js."""
+    """Undoes `rice` in bake.py, like `unpack` in src/world/ground.ts."""
     out = np.empty(total, np.int64); bit = 0; k = 0
     for i in range(total):
         if i % 32 == 0:

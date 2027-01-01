@@ -1,5 +1,8 @@
 {
-  "face": ["Every animal here is grown by code", "One number in, a new body out. No animal models, no recorded motion."],
+  "face": [
+    "Every animal here is grown by code",
+    "One number in, a new body out. No animal models, no recorded motion."
+  ],
   "first": ["Two legs", ""],
   "grazer": ["Four legs", ""],
   "gallop": ["The gait follows from speed and leg length", ""],

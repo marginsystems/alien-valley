@@ -1,27 +1,27 @@
 # Second update: drive, see heat, meet others
 
 What comes on top of [GAME.md](GAME.md). [CONTRACT.md](CONTRACT.md) still says how ground, skin and animals work:
-metres, Y up, heading 0 faces +Z, left is +X, plain ES modules, Three.js 0.187.0, nothing else at runtime.
+metres, Y up, heading 0 faces +Z, left is +X, strict TypeScript, Three.js 0.187.0, nothing else at runtime.
 Time only comes in through `update(dt)`, chance only from a seed, never `Math.random` in anything that is seen or shared:
 several people stand in the same valley now and have to see the same things.
 
 The look stays a nature film in low sun. No neon, no purple, no glowing holograms, no low poly. Made things look used.
 
-| Folder | Owner |
-| --- | --- |
-| `src/ride/`, `public/ride/`, `tools/ride/`, `test/ride/` | **ride**: the crawler |
-| `src/heat/`, `tools/heat/`, `test/heat/` | **heat**: heat view, zoom, animals one can see through |
-| `src/people/`, `public/people/`, `tools/people/`, `test/people/` | **people**: the other explorers |
-| `src/world/`, `public/world/`, `tools/world/`, `test/world/` | **land**: more valley to drive in |
-| `src/animal/`, `src/skin/`, `public/skin/`, `tools/skin/`, `test/animal/`, `test/skin/` | **animals** (another team): colours, skin, bodies |
-| `src/net/`, `src/game/`, `src/main.js`, `src/parts.js`, `index.html`, `src/page.css`, everything else | **game** |
+| Folder                                                                                                | Owner                                                  |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `src/ride/`, `public/ride/`, `tools/ride/`, `test/ride/`                                              | **ride**: the crawler                                  |
+| `src/heat/`, `tools/heat/`, `test/heat/`                                                              | **heat**: heat view, zoom, animals one can see through |
+| `src/people/`, `public/people/`, `tools/people/`, `test/people/`                                      | **people**: the other explorers                        |
+| `src/world/`, `public/world/`, `tools/world/`, `test/world/`                                          | **land**: more valley to drive in                      |
+| `src/animal/`, `src/skin/`, `public/skin/`, `tools/skin/`, `test/animal/`, `test/skin/`               | **animals** (another team): colours, skin, bodies      |
+| `src/net/`, `src/game/`, `src/main.ts`, `src/parts.ts`, `index.html`, `src/page.css`, everything else | **game**                                               |
 
 Stay in your folders. If you need a change elsewhere, name it in your last message, with the exact lines.
 
 ## Ride: the crawler of Caldera Run (MIT, our own)
 
 ```js
-// src/ride/index.js
+// src/ride/index.ts
 export async function createRides({renderer, scene, world, quality})   // loads the model once
 const ride = rides.add({x, z, heading})
 ride.pos, ride.yaw, ride.speed     // middle of the machine on the ground, heading, m/s forward
@@ -46,7 +46,7 @@ It leaves tracks and dust. Lamps are real lights in the storm. Budget: 8 MB of f
 ## Heat: a second pair of eyes
 
 ```js
-// src/heat/index.js
+// src/heat/index.ts
 export function createHeat({renderer, scene, camera, world, quality})
 heat.on = true                     // switches over in about a third of a second, never in one frame
 heat.amount                        // 0..1 now
@@ -58,8 +58,8 @@ heat.veil(creature)                // gives a Creature the see-through look
 heat.sound(ctx, out)
 heat.dispose()
 
-// src/heat/stalker.js
-export class Stalker               // what a see-through animal decides, same shape as Mind in src/game/herd.js
+// src/heat/stalker.ts
+export class Stalker               // what a see-through animal decides, same shape as Mind in src/game/herd.ts
 ```
 
 A camera that sees warmth, like the ones rangers use: cold ground and sky in dark greys, living things from deep red over orange to
@@ -72,7 +72,7 @@ streams around the shape. In the heat view they are as plain as any other animal
 ## People: the other explorers
 
 ```js
-// src/people/index.js
+// src/people/index.ts
 export async function createPeople({renderer, scene, camera, world, quality})
 const one = people.add({name, look})    // look: {suit, trim, visor: '#hex', patch: integer}
 one.update(dt, {x, y, z, yaw, pitch, vx, vz, crouch 0..1, air: bool, scan: bool, seat: null | {eye, turn}})   // every frame, already smooth
@@ -89,7 +89,7 @@ the public movement code of marginsystems/threejs-game-rendering.
 ## Land: more valley
 
 `ground.half` grows from 60 to at least 220, and everything in the contract holds out there: heights a foot or a wheel can trust,
-stones, shadows, prints, no seams, no popping. Today the code stops at ±64: `world.step` in `src/world/index.js` returns early outside it and `stone()` in `src/world/ground.js` returns 0 outside ±63.9. Those bounds are work to change with `ground.half`, not covered yet. `ground.places` lists spots worth a drive: `[{name, x, z, r}]`, six or more, each
+stones, shadows, prints, no seams, no popping. `world.step` in `src/world/index.ts` takes steps within ±250. In `src/world/ground.ts` `stone()` is `middleStone()` within ±60 and the higher of `middleStone()` and `stones.above()` outside it; `middleStone()` is 0 outside ±63.9. Those bounds change together with `ground.half`. `ground.places` lists spots worth a drive: `[{name, x, z, r}]`, six or more, each
 one different to look at. The middle of the valley stays exactly as it is. First load grows by 3 MB at most.
 
 ## Together

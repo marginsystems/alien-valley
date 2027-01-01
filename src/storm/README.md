@@ -36,13 +36,13 @@ storm.update(dt, eye); world.update(dt, camera, focus, radius); renderer.render(
 - `storm.sound(ctx, out)` may be called again for another context. For a film: an `OfflineAudioContext` that is
   suspended for every frame (`ctx.suspend(t).then(() => { storm.update(dt, eye); ctx.resume(); })`).
 
-| File | |
-| --- | --- |
-| `front.js` | the storm as numbers: wall, thickness, light, wind. No page, tested in Node |
-| `air.js` | the dust in the picture: billows, march, laying it over the scene, sand running over the ground |
-| `grains.js` | sand flying past the eye |
-| `sound.js` | rumble, wind, sand |
-| `../world/weather.js` | what a storm may change in the valley |
+| File                  |                                                                                                 |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| `front.ts`            | the storm as numbers: wall, thickness, light, wind. No page, tested in Node                     |
+| `air.ts`              | the dust in the picture: billows, march, laying it over the scene, sand running over the ground |
+| `grains.ts`           | sand flying past the eye                                                                        |
+| `sound.ts`            | rumble, wind, sand                                                                              |
+| `../world/weather.ts` | what a storm may change in the valley                                                           |
 
 Look at it: `npx vite`, then `/tools/storm/view.html` (Space starts a storm from where you look, H is the shelter, M the sound).
 Stills: `sh tools/storm/shots.sh [names]`, everything before a merge: `sh tools/storm/check.sh seams`.

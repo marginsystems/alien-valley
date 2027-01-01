@@ -16,7 +16,7 @@ RIVER = [(-226, 58), (-204, 70), (-178, 86), (-148, 86), (-116, 106), (-84, 102)
 CRATER_R, PAN_R = 23., 30.
 PLACES = [(p['name'], p['x'], p['z'], p['r']) for p in json.loads((Path(__file__).parent / 'places.json').read_text())]
 assert [p[1:3] for p in PLACES] == [STONES, RIVER_BEND, ARCH, CRATER, PAN, FALL, NEEDLE, BONES]
-q_of = lambda x, y, z: y + .30 * (x * DIP[0] + z * DIP[1])      # height across the layers
+q_of = lambda x, y, z: y + .30 * (x * DIP[0] + z * DIP[1])
 
 
 def at(h, x, z):
@@ -24,27 +24,26 @@ def at(h, x, z):
     return map_coordinates(h, [(z.ravel() + 256) * 2, (x.ravel() + 256) * 2], order=1, mode='nearest').reshape(x.shape)
 
 
-# ---------- the ground, every half metre ----------
 def river(X, Z, h):
     line = land.curve(np.array(RIVER, float), .5); d, i = land.distance(X, Z, line)
     g = gaussian_filter1d(at(gaussian_filter(h, 10), line[:, 0], line[:, 1]), 30, mode='nearest')
     fall = np.linspace(g[:20].mean(), g[-20:].mean(), len(g)); bed = np.clip(.55 * fall + .45 * g, g - .9, g + .3) - 2.9
     t = np.gradient(gaussian_filter1d(line, 8, axis=0, mode='nearest'), axis=0); t /= np.hypot(*t.T)[:, None]
     turn = gaussian_filter1d(t[:, 0] * np.gradient(t[:, 1]) - t[:, 1] * np.gradient(t[:, 0]), 14, mode='nearest') / .5
-    side = (X - line[i, 0]) * -t[i, 1] + (Z - line[i, 1]) * t[i, 0]                                   # which bank, in metres from the middle
-    cut = np.clip(-np.sign(side) * turn[i] * 38, -1, 1)                                               # 1 at the outside of a bend: there the bank breaks off
+    side = (X - line[i, 0]) * -t[i, 1] + (Z - line[i, 1]) * t[i, 0]
+    cut = np.clip(-np.sign(side) * turn[i] * 38, -1, 1)
     half = 5.4 + 1.5 * fbm(X, Z, 21, 3, .5, 501) + .8 * fbm(X, Z, 6, 3, .5, 502)
     wide = 3.6 - 2.2 * np.clip(cut, 0, 1) + 5.5 * np.clip(-cut, 0, 1)
     v = np.clip((d - half) / wide, 0, 1); v = np.where(cut > 0, v ** .8, v * v * (3 - 2 * v))
     floor = bed[i] + .30 * fbm(X, Z, 8, 3, .55, 503) + .45 * np.clip(-side * np.sign(turn[i]) / 6, -.6, .6) * np.clip(np.abs(turn[i]) * 30, 0, 1)
-    floor = floor - .40 * np.exp(-((side - 2.4 * np.sin(i * .035)) / 1.1) ** 2)                       # the last water kept to a narrow run
+    floor = floor - .40 * np.exp(-((side - 2.4 * np.sin(i * .035)) / 1.1) ** 2)
     return np.where(d < half + wide, np.minimum(floor * (1 - v) + h * v, h + .3), h), 1 - smooth(half - .5, half + wide + 1.5, d)
 
 
 def crater(X, Z, h):
     x, z = X - CRATER[0], Z - CRATER[1]; d = np.hypot(x, z) + 1e-6; a = np.arctan2(z, x)
     u = d / (CRATER_R * (1 + .07 * np.sin(2 * a + 1) + .05 * np.sin(3 * a + 4) + .04 * np.sin(5 * a)) + 1.4 * fbm(X, Z, 9, 3, .55, 511))
-    gap = np.exp(-(np.angle(np.exp(1j * (a - .42))) / .42) ** 2)                                      # to the south-east the rim has slumped: there one can walk in
+    gap = np.exp(-(np.angle(np.exp(1j * (a - .42))) / .42) ** 2)
     bowl = -4.0 * (1 - u ** 2.1) + 2.2 * u ** 6; easy = -4.0 * np.clip(1 - u, 0, 1) + .35 * u ** 6
     z_in = np.maximum(bowl * (1 - gap) + easy * gap, -3.5 + .12 * fbm(X, Z, 5, 3, .5, 512) - .25 * (1 - np.clip(u * 2, 0, 1)))
     z_out = (2.8 * (1 - .86 * gap)) * np.clip(u, 1, 9) ** -3.4 * (1 + .30 * fbm(X, Z, 6, 3, .55, 513))
@@ -64,7 +63,7 @@ def fallen(X, Z, h):
     """A piece of the cliff has come down: a fan of debris below, a bite out of the edge above."""
     s = gaussian_filter(h, 2)
     soft = gaussian_filter(h, 12); gx, gz = [float(at(soft, FALL[0] + a * 6, FALL[1] + b * 6) - at(soft, FALL[0] - a * 6, FALL[1] - b * 6)) for a, b in ((1, 0), (0, 1))]
-    l = math.hypot(gx, gz); ux, uz = gx / l, gz / l                                                   # uphill
+    l = math.hypot(gx, gz); ux, uz = gx / l, gz / l
     run = np.arange(-6, 24, .5); line = at(s, FALL[0] + ux * run, FALL[1] + uz * run); top = run[np.argmax(np.gradient(line))] + 2.
     ax, az = FALL[0] + ux * top, FALL[1] + uz * top; apex = float(at(s, ax, az)) - .2
     d = np.hypot(X - ax, Z - az) + 1.6 * fbm(X, Z, 10, 3, .55, 531)
@@ -82,10 +81,8 @@ def ground(X, Z, h):
     return h, calm, salt, few, scree, apex, rim
 
 
-# ---------- roads ----------
 ROADS = [('pod', 'salt pan'), ('salt pan', 'fallen cliff'), ('fallen cliff', 'rock arch'), ('rock arch', 'crater'), ('crater', 'standing stones'), ('standing stones', 'dry river'),
          ('dry river', 'bones'), ('dry river', 'balanced rock'), ('balanced rock', 'salt pan'), ('pod', 'rock arch'), ('pod', 'standing stones')]
-# Where a road reaches a place: at its edge, with the best view.
 DOORS = {'pod': (13., 36.5), 'standing stones': (-118., -14.), 'dry river': (-46., 104.), 'rock arch': (30., -122.), 'crater': (-108., -116.), 'salt pan': (92., 6.), 'fallen cliff': (132., -58.), 'balanced rock': (142., 128.), 'bones': (-92., 154.)}
 ROAM = [(96, -78), (62, -112), (6, -112), (-52, -124), (-96, -84), (-116, -46), (-112, 20), (-126, 70), (-146, 112), (-74, 146), (-30, 178), (40, 188), (112, 178), (150, 92), (118, 48), (128, -28)]
 
@@ -125,7 +122,6 @@ def drivable(X, Z, h, lines):
     return h, d
 
 
-# ---------- shapes ----------
 @njit(cache=True, inline='always')
 def _h3(i, j, k, s):
     v = (i * 374761393 + j * 668265263 + k * 2147483647 + s * 1274126177) & 0xffffffff
@@ -179,7 +175,7 @@ def mesh(field, lo, hi, step, name, least=.5):
     ax = [np.arange(a, b + step, step, dtype=np.float32) for a, b in zip(lo, hi)]; x, y, z = np.meshgrid(*ax, indexing='ij')
     f = field(x, y, z).astype(np.float32); f[0], f[-1], f[:, -1], f[:, :, 0], f[:, :, -1] = 1, 1, 1, 1, 1
     v, t, n, _ = marching_cubes(f, 0, spacing=(step,) * 3)
-    if np.mean(map_coordinates(f, ((v + n * step) / step).T, order=1, mode='nearest')) < 0: n = -n                  # outwards, faces too
+    if np.mean(map_coordinates(f, ((v + n * step) / step).T, order=1, mode='nearest')) < 0: n = -n
     a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
     if np.mean(np.sum(np.cross(b - a, c - a) * n[t[:, 0]], 1)) < 0: t = t[:, ::-1]
     _, piece = connected_components(coo_matrix((np.ones(len(t) * 2, bool), (t[:, [0, 1]].ravel(), t[:, [1, 2]].ravel())), shape=(len(v),) * 2), directed=False)
@@ -212,7 +208,6 @@ def arch(h, log):
 
     def field(x, y_, z):
         ds = (x - cx) * e[0] + (z - cz) * e[1]; dn = -(x - cx) * e[1] + (z - cz) * e[0] + .7 * np.sin(ds * .16); yy = y_ - y0; best = tube(ds.ravel(), dn.ravel(), yy.ravel(), s, y, thick, deep).reshape(x.shape)
-        # What is left of the wall it was once part of.
         for s0, tall, long, w in ((-17.5, 9.4, 9.2, 2.7), (15.8, 5.5, 7.6, 2.5), (22, 3.1, 5.8, 2.0)):
             r = np.sqrt(((ds - s0) / long) ** 2 + (np.maximum(yy, 0) / tall) ** 2 + (dn / w) ** 2); g_ = np.sqrt((ds - s0) ** 2 / long ** 4 + np.maximum(yy, 0) ** 2 / tall ** 4 + dn ** 2 / w ** 4); best = both(best, np.where(r < .3, -w * .7, r * (r - 1) / np.maximum(g_, 1e-4)), 1.3)
         return worn(best, x, y_, z)
@@ -246,7 +241,7 @@ def standing(h, log):
         def field(x, y, z):
             yy = y - y0; dx, dz = x - x0 - tx * yy, z - z0 - tz * yy; a, b = dx * c + dz * s, -dx * s + dz * c; f = np.clip(yy / tall, 0, 1)
             a = a - .25 * w * np.sin(yy * .5 + bump); hl = l * (1 - k * f ** 1.6) * (1 + .12 * np.sin(yy * .9 + bump)); hw = w * (1 - .30 * f ** 1.4) * (1 + .10 * np.sin(yy * 1.3 + bump * 2))
-            top = 1 + cap * smooth(.80, .86, f) - .20 * smooth(.62, .74, f) * (1 - smooth(.76, .82, f)) * (cap > 0); hl, hw = hl * top, hw * top      # some still carry the hard layer that kept them
+            top = 1 + cap * smooth(.80, .86, f) - .20 * smooth(.62, .74, f) * (1 - smooth(.76, .82, f)) * (cap > 0); hl, hw = hl * top, hw * top
             foot = .26 * np.exp(-np.maximum(yy, 0) / .55); da, db, dy = np.abs(a) - hl - foot + .3, np.abs(b) - hw - foot + .3, yy - tall + .3 + .35 * a / l
             out = np.sqrt(np.maximum(da, 0) ** 2 + np.maximum(db, 0) ** 2 + np.maximum(dy, 0) ** 2) + np.minimum(np.maximum.reduce([da, db, dy]), 0) - .3
             return worn(out, x, y, z, min(.28 + .022 * tall, w * .55))
@@ -275,7 +270,7 @@ def chain(x, y, z, p, best):
 def bones(h, log):
     """What is left of something 34 m long that lay down on its back: a cage of ribs, a row of vertebrae, a skull half in the sand."""
     rng = np.random.default_rng(5); cx, cz = BONES; a = math.radians(-32); e, n = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)]); soft = gaussian_filter(h, 3)
-    spine = lambda s: (s, 1.5 * math.sin(s * .13 + .6))                                               # along, sideways
+    spine = lambda s: (s, 1.5 * math.sin(s * .13 + .6))
     chains = []
     def put(points): chains.append(np.array(points, float))
     ribs_ = 12
@@ -287,25 +282,24 @@ def bones(h, log):
                 w = W * math.sin(min(t * 2.45, 2.62)) * 1.02; y = H * (t ** .88) - .15
                 pts.append((along - 1.5 * t * t * big + lean_ * t, y, off + side * (w * (1 + twist * t) + .25), (.27 - .15 * t ** 1.5) * (.75 + .3 * big) * (1 if t < end or end < .9 else .8)))
             put(pts)
-    for i in range(30):                                                                               # vertebrae, sunk by turns
+    for i in range(30):
         s = -20.5 + i * 1.13; along, off = spine(s); r = .58 * min(1, .30 + (i / 10) ** 1.1) * (1 if i < 24 else .84); y = .05 + .22 * math.sin(i * .9) - (.35 if i < 5 else 0) + rng.normal(0, .06); d = rng.normal(0, .10)
         put([(along - .36, y, off - d, r * .98), (along - .12, y, off, r * .80), (along + .12, y, off, r * .80), (along + .36, y, off + d, r * .98)])
         for side in (-1, 1): put([(along, y + .1, off, r * .5), (along - .15, y + .22 + rng.normal(0, .05), off + side * r * 2.5, r * .20)])
         put([(along - .05, y, off, r * .45), (along - .45, y + r * 1.9, off + d, r * .20)])
-    for _ in range(5):                                                                                # ribs that have fallen
+    for _ in range(5):
         s, off, b = rng.uniform(-9, 9), rng.choice([-1, 1]) * rng.uniform(4.6, 7.5), rng.uniform(0, 6.28); L = rng.uniform(2.5, 4.6)
         put([(s + math.cos(b) * L * (t - .5) - math.sin(b) * 1.1 * math.sin(t * 3.14), .04 + .10 * math.sin(t * 3.1), off + math.sin(b) * L * (t - .5) + math.cos(b) * 1.1 * math.sin(t * 3.14), .19 - .09 * t) for t in np.linspace(0, 1, 9)])
-    # The skull lies on its lower jaw, 7 m long: along from the back of the head, up, to the side.
     s0, o0 = spine(14.6); big_ = 1.14
     def skull(points): return np.array([(p[0] * big_, p[1] * big_, p[2] * big_, p[3] * big_) for p in points], float)
-    half_ = lambda a: float(np.interp(a, [2.2, 3.4, 4.8, 5.9, 6.25], [.80, .60, .47, .33, .12]))        # how wide the row of teeth is
+    half_ = lambda a: float(np.interp(a, [2.2, 3.4, 4.8, 5.9, 6.25], [.80, .60, .47, .33, .12]))
     crown = [skull([(-.05, 1.62, 0, .50), (.55, 1.62, 0, .74), (1.35, 1.52, 0, .74), (2.1, 1.36, 0, .60), (3.2, 1.10, 0, .44), (4.5, .92, 0, .33), (5.6, .80, 0, .26), (6.1, .70, 0, .20)])]
     for sd in (-1, 1):
-        crown += [skull([(2.0, .95, sd * .74, .30), (3.2, .82, sd * .58, .27), (4.6, .72, sd * .42, .24), (5.8, .66, sd * .26, .20), (6.15, .66, sd * .08, .19)]),       # upper jaw
-                  skull([(-.15, 1.15, sd * 1.12, .22), (.6, .86, sd * 1.36, .15), (1.4, .80, sd * 1.27, .15), (2.1, .95, sd * .86, .22)]),                              # cheek
-                  skull([(-.05, 1.75, sd * .55, .20), (-.22, 1.45, sd * 1.0, .20), (-.12, 1.1, sd * 1.12, .22)]),                                                     # back corner
-                  skull([(1.0, 1.98, sd * .62, .15), (1.55, 2.00, sd * .78, .20), (2.1, 1.74, sd * .72, .17), (2.5, 1.44, sd * .55, .12)]),                             # brow
-                  skull([(1.12, 1.75, sd * .80, .13), (1.05, 1.25, sd * 1.16, .11), (1.1, .84, sd * 1.32, .12)])]                                                      # behind the eye
+        crown += [skull([(2.0, .95, sd * .74, .30), (3.2, .82, sd * .58, .27), (4.6, .72, sd * .42, .24), (5.8, .66, sd * .26, .20), (6.15, .66, sd * .08, .19)]),
+                  skull([(-.15, 1.15, sd * 1.12, .22), (.6, .86, sd * 1.36, .15), (1.4, .80, sd * 1.27, .15), (2.1, .95, sd * .86, .22)]),
+                  skull([(-.05, 1.75, sd * .55, .20), (-.22, 1.45, sd * 1.0, .20), (-.12, 1.1, sd * 1.12, .22)]),
+                  skull([(1.0, 1.98, sd * .62, .15), (1.55, 2.00, sd * .78, .20), (2.1, 1.74, sd * .72, .17), (2.5, 1.44, sd * .55, .12)]),
+                  skull([(1.12, 1.75, sd * .80, .13), (1.05, 1.25, sd * 1.16, .11), (1.1, .84, sd * 1.32, .12)])]
         for k in range(15): a = 2.35 + k * .262; long_ = (.34 if k % 3 else .24) * (1.15 - .02 * k) * (0 if k in (4, 11) else 1); w = half_(a); crown += [skull([(a, .62, sd * w, .085), (a + .05, .62 - long_ * .6, sd * (w + .03), .062), (a - .02, .62 - long_, sd * w, .02)])] if long_ else []
     lower = []
     for sd in (-1, 1):
@@ -318,7 +312,6 @@ def bones(h, log):
         s = (x - cx) * e[0] + (z - cz) * e[1]; o = (x - cx) * n[0] + (z - cz) * n[1]; S, Y, O = (v.astype(np.float64).ravel() for v in (s, yy, o)); best = np.full(S.shape[0], 1.)
         for c in chains: best = chain(S, Y, O, c, best)
         best = best.reshape(x.shape)
-        # The skull, a little turned over, its bones grown into each other.
         a_, b_, c_ = s - s0, yy + .10, o - o0; lie = math.radians(9); b_, c_ = b_ * math.cos(lie) - c_ * math.sin(lie), c_ * math.cos(lie) + b_ * math.sin(lie)
         spot_ = (a_ > -1.2) & (a_ < 8.2) & (np.abs(c_) < 2.6) & (b_ < 3.2); A, B, C = (np.ascontiguousarray(v[spot_], np.float64) for v in np.broadcast_arrays(a_, b_, c_)); whole = np.full(A.shape[0], 2.)
         for c in crown: whole = both(whole, chain(A, B, C, c, np.full(A.shape[0], 2.)), .16 if c[0, 3] > .12 else .03)
@@ -332,7 +325,6 @@ def bones(h, log):
     return mesh(field, (cx - ext[0], float(at(soft, cx, cz)) - 1.8, cz - ext[1]), (cx + ext[0], float(at(soft, cx, cz)) + 8.2, cz + ext[1]), .07, 'bones', .002)
 
 
-# ---------- where they are in the way ----------
 def circles(v, t, h, up=3.0, cell=.25):
     """Circles that hold what stands between knee height and `up` metres above the ground: people and vehicles stop at them."""
     x0, z0 = v[:, 0].min() - 1, v[:, 2].min() - 1; w, d = int((v[:, 0].max() - x0 + 2) / cell), int((v[:, 2].max() - z0 + 2) / cell); full = np.zeros((d, w), bool)
@@ -353,7 +345,6 @@ def build(h, log):
     return out
 
 
-# ---------- their shadows ----------
 @njit(cache=True)
 def _roof(tri, x0, z0, cell, w, d):
     """Highest point of the shape over every spot of a plane it has been slid onto along the light."""
@@ -390,7 +381,7 @@ def _covered(top, x0, z0, cell, kx, kz, x, y, z, slack, out, w):
         if 0 <= i < top.shape[1] and 0 <= j < top.shape[0] and top[j, i] > y[n] + slack: out[n] += w
 
 
-SKY = []                                             # 32 directions, as many to each part of the sky as it gives light to flat ground
+SKY = []
 for i_ in range(4):
     for k_ in range(8): r_ = math.sqrt((i_ + .5) / 4); b_ = (k_ + .5 * (i_ % 2)) * math.pi / 4; SKY.append((r_ * math.cos(b_), math.sqrt(1 - r_ * r_), r_ * math.sin(b_)))
 
@@ -427,7 +418,7 @@ def lit(v, n, t, suns, far):
 
 
 def store(folder, objects, lights):
-    """For places.mjs, which makes the levels of detail."""
+    """For places.ts, which makes the levels of detail."""
     import json
     folder.mkdir(exist_ok=True); info, blob = [], b''
     for name, (v, n, t) in objects.items():

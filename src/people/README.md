@@ -3,7 +3,7 @@
 Whoever plays with you is a person in a worn space suit. You see them in third person, they see you the same way.
 
 ```js
-import {createPeople} from './people/index.js'
+import {createPeople} from './people/index.ts'
 const people = await createPeople({renderer, scene, camera, world, quality})
 const one = people.add({name: 'Ada', look: {suit: '#a8a190', trim: '#9e4c22', visor: '#c9a24a', patch: 2}})
 one.update(dt, {x, y, z, yaw, pitch, vx, vz, crouch, air, scan, seat})   // every frame, before the world is drawn
@@ -23,29 +23,32 @@ people.dispose()
 - `quality` 0 changes to the lighter shapes earlier.
 
 ## How it works
-| File | What |
-| --- | --- |
-| `bones.js`, `body.js`, `plan.js` | Skeleton (Quaternius names and lengths, CC0), a pose as turns in the world, how the pose carries the suit |
-| `suit.js`, `paint.js`, `patches.js` | Unpacks `public/people/suit.bin`; one material for everybody: cloth, paint, wear, dust, eight emblems |
-| `mirror.js` | The ranges around the valley for the visors: looked up along the ground at the start, a few directions a frame, lit in the shader by the hour |
-| `motion.js`, `steer.js` | One person: hips turn where the way goes, on top jump, crouch, the look, the arm with the scanner, the seat |
-| `plain.js`, `walk/` | Walk and run in code, laid onto rough ground (public, MIT) |
-| `cycles.js` | Beyond 26 m whole strides from a table, made at the start from the movement in use |
+
+| File                                | What                                                                                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bones.ts`, `body.ts`, `plan.ts`    | Skeleton (Quaternius names and lengths, CC0), a pose as turns in the world, how the pose carries the suit                                     |
+| `suit.ts`, `paint.ts`, `patches.ts` | Unpacks `public/people/suit.bin`; one material for everybody: cloth, paint, wear, dust, eight emblems                                         |
+| `mirror.ts`                         | The ranges around the valley for the visors: looked up along the ground at the start, a few directions a frame, lit in the shader by the hour |
+| `motion.ts`, `steer.ts`             | One person: hips turn where the way goes, on top jump, crouch, the look, the arm with the scanner, the seat                                   |
+| `plain.ts`, `walk/`                 | Walk and run in code, laid onto rough ground (public, MIT)                                                                                    |
+| `cycles.ts`                         | Beyond 26 m whole strides from a table, made at the start from the movement in use                                                            |
 
 One person is one mesh: one draw, one more in the shadow. All share a geometry, a material and a program; colours, emblem and
 fading travel as one extra matrix with the bones.
 
 ## The recorded movement
+
 The real game moves people with recordings from our Game Dev Kits. They are sold and not public, so they live in `private/people/`,
 which Git ignores. `import.meta.glob` finds that folder when it is there. Without it the same page builds and people walk with
-`plain.js`. `people.engine` says which one runs: `recorded` or `made`.
+`plain.ts`. `people.engine` says which one runs: `recorded` or `made`.
 
 **Never commit anything from `private/`, nor anything made from it.** `suit.bin` holds nothing of it.
 
 ## Tools
-| What | Command |
-| --- | --- |
-| Bake the suit (shape in `tools/people/shape.mjs`) | `sh tools/people/bake.sh` |
-| Pictures in the valley, listed in `tools/people/views.js` | `. tools/pod/setup.sh; node tools/people/shots.mjs [names] [hour=0..2] [ask=plain] [cost=1]` |
-| Slide, distance, joint speed of every path | `node tools/people/measure.mjs [paths]`, one place frame by frame: `trace.mjs` |
-| Tests | `node --test test/people/people.test.js` |
+
+| What                                                      | Command                                                                                     |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Bake the suit (shape in `tools/people/shape.ts`)          | `sh tools/people/bake.sh`                                                                   |
+| Pictures in the valley, listed in `tools/people/views.ts` | `. tools/pod/setup.sh; node tools/people/shots.ts [names] [hour=0..2] [ask=plain] [cost=1]` |
+| Slide, distance, joint speed of every path                | `node tools/people/measure.ts [paths]`, one place frame by frame: `trace.ts`                |
+| Tests                                                     | `node --test test/people/people.test.ts`                                                    |

@@ -1,4 +1,3 @@
-# Draws the film's captions as transparent pictures: python captions.py (needs Pillow, uses the Mac's own font)
 import json, sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 W, H = 1920, 1080

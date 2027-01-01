@@ -28,7 +28,6 @@ def look(shape, eye, at, name, fov=50, w=1280, hh=720):
     shade = np.maximum(n @ sun, 0) * .85 + .22 + .12 * n[:, 1]; low = v[:-4, 1] < 0; shade[low] *= .8; shade = np.r_[shade, [.42] * 4]
     f = np.array(at, float) - eye; f /= np.linalg.norm(f); r = np.cross(f, [0, 1, 0]); r /= np.linalg.norm(r); u = np.cross(r, f); q = v - eye; z = q @ f; s = hh / 2 / math.tan(fov * math.pi / 360)
     p = np.stack([w / 2 + q @ r / np.maximum(z, .01) * s, hh / 2 - q @ u / np.maximum(z, .01) * s, z], 1); near = z > .3
-    # The ground is cut by hand: rows below the horizon.
     buf, dep = np.full((hh, w), .95), np.full((hh, w), 1e9); jj, ii = np.mgrid[0:hh, 0:w]; ray = f[1] + (hh / 2 - jj) / s * u[1] + (ii - w / 2) / s * r[1]; hit = ray < -1e-4; dep[hit] = -eye[1] / ray[hit]; buf[hit] = .42
     paint(p, t[:-2], shade, w, hh, buf, dep); Image.fromarray((np.clip(buf, 0, 1) ** .8 * 255).astype(np.uint8)).save(out / f'see_{name}.jpg', quality=88); print(name, 'drawn', round(time.time() - t0, 1), flush=True)
 

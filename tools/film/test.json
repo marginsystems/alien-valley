@@ -1,1 +1,12 @@
-{"grazer": {"secs": 2.2, "cast": [{"seed": 24, "form": "grazer", "x": -20, "z": 10, "heading": 1.9, "pace": "walk"}], "camera": {"side": 1.35, "far": 4, "up": 0.28, "fov": 28}}, "gallop": {"secs": 1.6, "cast": [{"seed": 5, "form": "runner", "x": -20, "z": 10, "heading": 1.9, "pace": "top"}], "camera": {"side": 1.35, "far": 4, "up": 0.28, "fov": 28}}}
+{
+  "grazer": {
+    "secs": 2.2,
+    "cast": [{ "seed": 24, "form": "grazer", "x": -20, "z": 10, "heading": 1.9, "pace": "walk" }],
+    "camera": { "side": 1.35, "far": 4, "up": 0.28, "fov": 28 }
+  },
+  "gallop": {
+    "secs": 1.6,
+    "cast": [{ "seed": 5, "form": "runner", "x": -20, "z": 10, "heading": 1.9, "pace": "top" }],
+    "camera": { "side": 1.35, "far": 4, "up": 0.28, "fov": 28 }
+  }
+}

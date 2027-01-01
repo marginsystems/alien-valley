@@ -35,7 +35,6 @@ else:
 log('land')
 
 
-# ---------- rocks ----------
 meta = json.load(open(out / 'rocks.json'))
 rocks_bin = (out / 'rocks.bin').read_bytes()
 shapes = []
@@ -85,9 +84,8 @@ def rot(q):
                      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
 
 
-# Which scans make which size, by the height that shows above the ground.
 KINDS = {'boulder': [0, 1, 2, 3], 'block': [2, 3, 4, 5, 6], 'stone': [4, 5, 6, 7, 8, 9], 'pebble': [6, 7, 8, 9, 10, 11, 12, 13, 14]}
-placed = []          # x y z  qx qy qz qw  scale kind
+placed = []
 
 
 def put(kind, x, z, tall, sink):
@@ -104,7 +102,6 @@ def put(kind, x, z, tall, sink):
     q = qmul(quat([math.cos(a), 0, math.sin(a)], abs(rng.normal(0, .14 if kind in ('boulder', 'block') else .3))), q)
     if l > 1e-5:
         q = qmul(quat(turn, math.asin(min(l, 1)) * .8), q)
-    # Lowest ground under the rim, so no edge hangs in the air.
     low = min(gh(x + r * .75 * math.cos(b), z + r * .75 * math.sin(b)) for b in np.arange(0, 6.28, .785))
     y = min(gh(x, z), low + size[1] * s * .12) - sink * size[1] * s
     placed.append((x, y, z, *q, s, k))
@@ -147,7 +144,6 @@ for px, pz in zip(*scatter(x, z, w, 1100, (1 - smooth(.04, .5, mask)) * inside))
     put('stone', px, pz, .07 + .15 * rng.random() ** 2, rng.uniform(.18, .45))
 for px, pz in zip(*scatter(x, z, w, 3000, (1 - .55 * mask) * inside)):
     put('pebble', px, pz, .03 + .05 * rng.random() ** 2, rng.uniform(.15, .45))
-# What has broken off lies around the large ones.
 for px, pz, r, tall in family:
     for _ in range(rng.poisson(5 if tall > .5 else 3)):
         a, d = rng.uniform(0, 6.283), r * (.8 + rng.exponential(.7))
@@ -171,7 +167,6 @@ placed = np.array(placed)
 log('rocks', near, 'near,', len(placed), 'in all')
 
 
-# ---------- sand that has drifted against the rocks ----------
 WIND = np.array([.871, -.491])
 
 
@@ -208,7 +203,6 @@ for name, lo, hi in (('A', 0, near), ('B', near, len(placed))):
     H[name] = (H[name] + np.clip(add, -.06, .22) * keep).astype(np.float32)
 
 
-# Where the finest grid ends it has to lie exactly on the next one.
 @njit(cache=True, parallel=True)
 def seam(A, B):
     n = A.shape[0]
@@ -225,7 +219,6 @@ def seam(A, B):
 seam(H['A'], H['B'])
 
 
-# ---------- what a foot stands on ----------
 FINE = 1 / 64
 NF = 8192
 
@@ -277,13 +270,12 @@ for k in 'ABCD':
     step = {'A': .0005, 'B': .002, 'C': .008, 'D': .03}[k]
     lo = float(H[k].min())
     grids[k] = (q(H[k], lo, step), lo, step)
-    H[k] = (grids[k][0] * step + lo).astype(np.float32)        # from here on, what the page will see
+    H[k] = (grids[k][0] * step + lo).astype(np.float32)
 delta = above(top, H['A'], FINE, NF)
 delta[:8] = 0; delta[-8:] = 0; delta[:, :8] = 0; delta[:, -8:] = 0
 log('top, share under rock', float((delta > 0).mean()))
 
 
-# ---------- packing ----------
 @njit(cache=True)
 def rice(v, n, stride, buf):
     """Each value minus what its three neighbours foretell, in groups of 32 with their own Rice length."""
@@ -344,7 +336,6 @@ for k in 'ABCD':
     b = pack(v, v.shape[1])
     info['grids'].append({'name': k, 'n': GRIDS[k][0], 'cell': GRIDS[k][1], 'min': lo, 'step': step, 'at': len(blob), 'bytes': len(b)})
     blob += b
-# Rocks: only the half metre blocks that hold one, 16 x 16 samples each.
 BL = 32
 nb = NF // BL
 dq = np.round(delta / .001).astype(np.int32)
@@ -371,7 +362,6 @@ json.dump(info, open(out / 'top.json', 'w'))
 log('top.bin', len(blob), [g['bytes'] for g in info['grids']], 'rock blocks', order.size, info['rocks']['bytes'])
 
 
-# ---------- light ----------
 @njit(cache=True, inline='always')
 def tall(x, z, T, A, B, C, D, rocks):
     m = max(abs(x), abs(z))
@@ -458,7 +448,6 @@ for d, v in later.items():
     Image.fromarray(np.vstack([gray(v[k]) for k in 'BCD'])).save(out / f'day{d}_far.webp', quality=86, method=5)
 
 
-# ---------- what lies on the ground: red sand that has gathered, green bare rock, blue pale crust (near) or hard blades (far) ----------
 def cover(k):
     n, cell = GRIDS[k]
     h = H[k]
@@ -489,8 +478,7 @@ covers = [cover(k) for k in 'ABCD']
 Image.fromarray(np.vstack(covers)).save(out / 'cover.webp', quality=80, method=5)
 
 
-# ---------- the placed rocks, with the light each one stands in ----------
-shades = {d: np.zeros((len(placed), 2), np.uint8) for d in LATER}      # sun at the foot and at the top
+shades = {d: np.zeros((len(placed), 2), np.uint8) for d in LATER}
 rec = np.zeros(len(placed), np.dtype([('p', '<f4', 3), ('s', '<f4'), ('q', '<i2', 4), ('k', 'u1'), ('lo', 'u1'), ('hi', 'u1'), ('ao', 'u1'), ('r', '<f4')]))
 for i, row in enumerate(placed):
     k = int(row[8]); size = shapes[k][2]; s = row[7]

@@ -1,5 +1,5 @@
 """Cabin diffuse transfer in its own moving frame.
-On a Mergestorm worker run node tools/ride/cabin.mjs, then
+On a Mergestorm worker run node tools/ride/cabin.ts, then
 blender -b -t 6 --python-exit-code 1 -P tools/ride/bounce.py
 The independent direct sun and live valley sky are applied at runtime.
 """
@@ -49,8 +49,6 @@ for name, color in json.loads((folder / "paints.json").read_text()).items():
     room.data.materials.append(diffuse(name, color))
 room.data.polygons.foreach_set("material_index", np.fromfile(folder / "slots", "<i4"))
 
-# Probe positions in Caldera coordinates. Six outward squares per site,
-# each with its own 3 by 3 texels, hidden from every other probe's rays.
 nx, ny, nz = 15, 10, 22
 z, y, x = np.meshgrid(np.linspace(2.04, 6.90, nz), np.linspace(.22, 2.19, ny),
                       np.linspace(-1.61, 1.61, nx), indexing="ij")
@@ -85,9 +83,6 @@ image.pixels.foreach_get(raw)
 faces = raw.reshape(h, ss, w, ss, 4).mean(axis=(1, 3))[:, :, :3].reshape(nz, ny, nx, 6, 3)
 assert np.isfinite(faces).all() and faces.std() > .02
 np.save(folder / "six.npy", faces)
-# Project to mean RGB, first moment RGB-weighted direction and strength.
-# Separate unit sky visibility from the directional component so a vehicle
-# can cross a cloud shadow without adding the baked light twice.
 rgb = faces.mean(axis=-2)
 power = faces @ [.2126, .7152, .0722]
 moment = power @ n

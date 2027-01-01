@@ -1,7 +1,32 @@
 [
- {"what": "late morning: sky.json, sky_base.bin, sky_detail.webp", "asset": "qwantani_late_afternoon_puresky"},
- {"what": "a low afternoon sun", "asset": "quarry_01_puresky", "azimuth": 62, "sun": [1, 0.77, 0.48], "strength": 5.8, "sky": 1.30, "haze": 0.00060, "grains": 0.18,
-  "tint": [1.08, 0.98, 1.00], "near": [1.00, 0.96, 1.18], "low": [1.12, 0.96, 1.06], "film": [1.13, 0.97, 0.80, 0.45]},
- {"what": "the last golden light", "asset": "syferfontein_6d_clear_puresky", "azimuth": 82, "elevation": 7.2, "sun": [1, 0.67, 0.33], "strength": 6.1, "sky": 1.22, "haze": 0.00070, "grains": 0.34,
-  "tint": [1.05, 0.98, 1.00], "near": [1.03, 0.92, 1.25], "low": [1.17, 0.91, 1.08], "film": [1.16, 0.96, 0.76, 0.50]}
+  { "what": "late morning: sky.json, sky_base.bin, sky_detail.webp", "asset": "qwantani_late_afternoon_puresky" },
+  {
+    "what": "a low afternoon sun",
+    "asset": "quarry_01_puresky",
+    "azimuth": 62,
+    "sun": [1, 0.77, 0.48],
+    "strength": 5.8,
+    "sky": 1.3,
+    "haze": 0.0006,
+    "grains": 0.18,
+    "tint": [1.08, 0.98, 1.0],
+    "near": [1.0, 0.96, 1.18],
+    "low": [1.12, 0.96, 1.06],
+    "film": [1.13, 0.97, 0.8, 0.45]
+  },
+  {
+    "what": "the last golden light",
+    "asset": "syferfontein_6d_clear_puresky",
+    "azimuth": 82,
+    "elevation": 7.2,
+    "sun": [1, 0.67, 0.33],
+    "strength": 6.1,
+    "sky": 1.22,
+    "haze": 0.0007,
+    "grains": 0.34,
+    "tint": [1.05, 0.98, 1.0],
+    "near": [1.03, 0.92, 1.25],
+    "low": [1.17, 0.91, 1.08],
+    "film": [1.16, 0.96, 0.76, 0.5]
+  }
 ]

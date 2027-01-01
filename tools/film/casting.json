@@ -1,1 +1,242 @@
-{"s010": {"secs": 0.04, "cast": [{"seed": 10, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s011": {"secs": 0.04, "cast": [{"seed": 11, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s012": {"secs": 0.04, "cast": [{"seed": 12, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s013": {"secs": 0.04, "cast": [{"seed": 13, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s014": {"secs": 0.04, "cast": [{"seed": 14, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s015": {"secs": 0.04, "cast": [{"seed": 15, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s016": {"secs": 0.04, "cast": [{"seed": 16, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s017": {"secs": 0.04, "cast": [{"seed": 17, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s018": {"secs": 0.04, "cast": [{"seed": 18, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s019": {"secs": 0.04, "cast": [{"seed": 19, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s020": {"secs": 0.04, "cast": [{"seed": 20, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s021": {"secs": 0.04, "cast": [{"seed": 21, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s022": {"secs": 0.04, "cast": [{"seed": 22, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s023": {"secs": 0.04, "cast": [{"seed": 23, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s024": {"secs": 0.04, "cast": [{"seed": 24, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s025": {"secs": 0.04, "cast": [{"seed": 25, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s026": {"secs": 0.04, "cast": [{"seed": 26, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s027": {"secs": 0.04, "cast": [{"seed": 27, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s028": {"secs": 0.04, "cast": [{"seed": 28, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s029": {"secs": 0.04, "cast": [{"seed": 29, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s030": {"secs": 0.04, "cast": [{"seed": 30, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s031": {"secs": 0.04, "cast": [{"seed": 31, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s032": {"secs": 0.04, "cast": [{"seed": 32, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s033": {"secs": 0.04, "cast": [{"seed": 33, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s034": {"secs": 0.04, "cast": [{"seed": 34, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s035": {"secs": 0.04, "cast": [{"seed": 35, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s036": {"secs": 0.04, "cast": [{"seed": 36, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s037": {"secs": 0.04, "cast": [{"seed": 37, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s038": {"secs": 0.04, "cast": [{"seed": 38, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s039": {"secs": 0.04, "cast": [{"seed": 39, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s040": {"secs": 0.04, "cast": [{"seed": 40, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s041": {"secs": 0.04, "cast": [{"seed": 41, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s042": {"secs": 0.04, "cast": [{"seed": 42, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s043": {"secs": 0.04, "cast": [{"seed": 43, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s044": {"secs": 0.04, "cast": [{"seed": 44, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s045": {"secs": 0.04, "cast": [{"seed": 45, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s046": {"secs": 0.04, "cast": [{"seed": 46, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s047": {"secs": 0.04, "cast": [{"seed": 47, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s048": {"secs": 0.04, "cast": [{"seed": 48, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s049": {"secs": 0.04, "cast": [{"seed": 49, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s050": {"secs": 0.04, "cast": [{"seed": 50, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s051": {"secs": 0.04, "cast": [{"seed": 51, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s052": {"secs": 0.04, "cast": [{"seed": 52, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s053": {"secs": 0.04, "cast": [{"seed": 53, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s054": {"secs": 0.04, "cast": [{"seed": 54, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s055": {"secs": 0.04, "cast": [{"seed": 55, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s056": {"secs": 0.04, "cast": [{"seed": 56, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}, "s057": {"secs": 0.04, "cast": [{"seed": 57, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3}], "camera": {"side": 1.15, "far": 3.0, "up": 0.08, "fov": 28}}}
+{
+  "s010": {
+    "secs": 0.04,
+    "cast": [{ "seed": 10, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s011": {
+    "secs": 0.04,
+    "cast": [{ "seed": 11, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s012": {
+    "secs": 0.04,
+    "cast": [{ "seed": 12, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s013": {
+    "secs": 0.04,
+    "cast": [{ "seed": 13, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s014": {
+    "secs": 0.04,
+    "cast": [{ "seed": 14, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s015": {
+    "secs": 0.04,
+    "cast": [{ "seed": 15, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s016": {
+    "secs": 0.04,
+    "cast": [{ "seed": 16, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s017": {
+    "secs": 0.04,
+    "cast": [{ "seed": 17, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s018": {
+    "secs": 0.04,
+    "cast": [{ "seed": 18, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s019": {
+    "secs": 0.04,
+    "cast": [{ "seed": 19, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s020": {
+    "secs": 0.04,
+    "cast": [{ "seed": 20, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s021": {
+    "secs": 0.04,
+    "cast": [{ "seed": 21, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s022": {
+    "secs": 0.04,
+    "cast": [{ "seed": 22, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s023": {
+    "secs": 0.04,
+    "cast": [{ "seed": 23, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s024": {
+    "secs": 0.04,
+    "cast": [{ "seed": 24, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s025": {
+    "secs": 0.04,
+    "cast": [{ "seed": 25, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s026": {
+    "secs": 0.04,
+    "cast": [{ "seed": 26, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s027": {
+    "secs": 0.04,
+    "cast": [{ "seed": 27, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s028": {
+    "secs": 0.04,
+    "cast": [{ "seed": 28, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s029": {
+    "secs": 0.04,
+    "cast": [{ "seed": 29, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s030": {
+    "secs": 0.04,
+    "cast": [{ "seed": 30, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s031": {
+    "secs": 0.04,
+    "cast": [{ "seed": 31, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s032": {
+    "secs": 0.04,
+    "cast": [{ "seed": 32, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s033": {
+    "secs": 0.04,
+    "cast": [{ "seed": 33, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s034": {
+    "secs": 0.04,
+    "cast": [{ "seed": 34, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s035": {
+    "secs": 0.04,
+    "cast": [{ "seed": 35, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s036": {
+    "secs": 0.04,
+    "cast": [{ "seed": 36, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s037": {
+    "secs": 0.04,
+    "cast": [{ "seed": 37, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s038": {
+    "secs": 0.04,
+    "cast": [{ "seed": 38, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s039": {
+    "secs": 0.04,
+    "cast": [{ "seed": 39, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s040": {
+    "secs": 0.04,
+    "cast": [{ "seed": 40, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s041": {
+    "secs": 0.04,
+    "cast": [{ "seed": 41, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s042": {
+    "secs": 0.04,
+    "cast": [{ "seed": 42, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s043": {
+    "secs": 0.04,
+    "cast": [{ "seed": 43, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s044": {
+    "secs": 0.04,
+    "cast": [{ "seed": 44, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s045": {
+    "secs": 0.04,
+    "cast": [{ "seed": 45, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s046": {
+    "secs": 0.04,
+    "cast": [{ "seed": 46, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s047": {
+    "secs": 0.04,
+    "cast": [{ "seed": 47, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s048": {
+    "secs": 0.04,
+    "cast": [{ "seed": 48, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s049": {
+    "secs": 0.04,
+    "cast": [{ "seed": 49, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s050": {
+    "secs": 0.04,
+    "cast": [{ "seed": 50, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s051": {
+    "secs": 0.04,
+    "cast": [{ "seed": 51, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s052": {
+    "secs": 0.04,
+    "cast": [{ "seed": 52, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s053": {
+    "secs": 0.04,
+    "cast": [{ "seed": 53, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s054": {
+    "secs": 0.04,
+    "cast": [{ "seed": 54, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s055": {
+    "secs": 0.04,
+    "cast": [{ "seed": 55, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s056": {
+    "secs": 0.04,
+    "cast": [{ "seed": 56, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  },
+  "s057": {
+    "secs": 0.04,
+    "cast": [{ "seed": 57, "x": -13, "z": -38.5, "heading": 1.1, "pace": "walk", "warm": 2.3 }],
+    "camera": { "side": 1.15, "far": 3.0, "up": 0.08, "fov": 28 }
+  }
+}

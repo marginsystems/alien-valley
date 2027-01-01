@@ -1,4 +1,3 @@
-# Puts pictures side by side: sheet.py out.jpg columns width file...
 import sys
 from PIL import Image
 out, cols, w = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]); ims = [Image.open(f).convert('RGB') for f in sys.argv[4:]]

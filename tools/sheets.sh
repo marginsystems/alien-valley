@@ -1,5 +1,4 @@
 #!/bin/sh
-# sh tools/sheets.sh name "views" per: contact sheets shots/name-1.jpg ... with one row per animal
 cd "$(dirname "$0")/../shots" || exit 1
 PY="${PYTHON:-python3}"
 "$PY" - "$1" "$2" "${3:-4}" <<'PY'

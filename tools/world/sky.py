@@ -7,7 +7,7 @@ Only the sky itself is kept (to 5.6 degrees below the horizon): the photo below 
 The late morning is the photo as it was measured. The later hours are turned so that their sun stands where the valley
 is open, made as bright as a photographer would expose them, and their sun has the colour and the strength of days.json:
 those photos differ in haze and white balance, the hours of one day must not. `tint` balances the whole sky, `near` the glow
-around the sun, `low` the haze along the horizon; `film` is how src/world/glsl.js holds the glare: its tint and how much
+around the sun, `low` the haze along the horizon; `film` is how src/world/glsl.ts holds the glare: its tint and how much
 colour it gives back; `grains` how much rough ground glows when a low sun is behind us. `elevation` lifts the sun a little and stretches the lowest sky with it.
 Run: uv run --with numpy --with scipy --with pillow python tools/world/sky.py 0 (or 1 2)
 """
@@ -35,17 +35,15 @@ def pack(step):
     ph = ((np.arange(W) + .5) / W - .5) * 2 * np.pi
     dw = (np.pi / H) * (2 * np.pi / W) * np.sin(th)[:, None]
 
-    # The photo is seen from inside: x = cos(phi), z = sin(phi), like caldera's sky.
     l = a.mean(-1)
     m = l > l[:H // 2].max() * .3
-    m[H // 2:] = False                                   # the photo is mirrored below the horizon
+    m[H // 2:] = False
     ys, xs = np.nonzero(m)
     az, el = ph[int(round(xs.mean()))], np.pi / 2 - th[int(round(ys.mean()))]
     sun = np.array([np.cos(el) * np.cos(az), np.sin(el), np.cos(el) * np.sin(az)])
     d = np.stack([np.sin(th)[:, None] * np.cos(ph), np.repeat(np.cos(th)[:, None], W, 1), np.sin(th)[:, None] * np.sin(ph)], -1)
     angle = np.degrees(np.arccos(np.clip(d @ sun, -1, 1)))
 
-    # Take the disc and the lens flare out: inside 2.6 degrees the light carries on as it falls off outside.
     ring = [(r, np.median(a[(angle > r - .1) & (angle < r + .1)], 0)) for r in np.arange(2.6, 7, .4)]
     r = np.array([q[0] for q in ring]); v = np.array([q[1] for q in ring])
     fits = [np.polyfit(np.log(r), np.log(v[:, k]), 1) for k in range(3)]
@@ -66,7 +64,7 @@ def pack(step):
         high = np.pi / 2 - th[:, None] + 0 * angle
         glowing = np.exp(-(angle / 26) ** 1.5)[..., None]; lying = (np.exp(-np.maximum(np.degrees(high), 0) / 7))[..., None] * (1 - glowing)
         for w, k in ((np.ones_like(glowing), 'tint'), (glowing, 'near'), (lying, 'low')): sky = sky * (1 + (np.array(day[k]) - 1) * w)
-        if 'elevation' in day:                           # rows from a little further down, most at the sun, none at the zenith
+        if 'elevation' in day:
             up_, to = np.degrees(np.pi / 2 - th), day['elevation']
             down = up_ - (to - np.degrees(el)) * (up_ / to) * np.exp(1 - np.maximum(up_, -4) / to)
             rows_ = (90 - down) / 180 * H - .5
@@ -81,7 +79,6 @@ def pack(step):
         c = np.array(day['sun'], float)
         E_sun = c * (day['strength'] * day['sky'] / (c @ Y))
 
-    # Colour of the horizon by azimuth, for the haze: mean of 1 to 5 degrees up.
     band = (np.degrees(np.pi / 2 - th) > 1) & (np.degrees(np.pi / 2 - th) < 5)
     horizon = sky[band].mean(0)
     haze = horizon.mean(0)
