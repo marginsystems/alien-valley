@@ -26,6 +26,7 @@ import type { Explorer, Look, People } from '../people/types.ts';
 import type { Pod } from '../pod/types.ts';
 import type { Ride } from '../ride/types.ts';
 import type { Skin } from '../skin/types.ts';
+import type { Stage } from '../opening/host.ts';
 import type { Sound } from '../sound.ts';
 import type { StormRoom } from '../storm/types.ts';
 import type { Tool, ToolView } from '../tool/types.ts';
@@ -183,6 +184,9 @@ export class Game {
   declare climb?: Boarding | null;
   declare fresh?: Animal | null;
   declare picked?: Find | null;
+  declare welcome?: Partial<Record<Form, Point>> | null;
+  declare opening?: Stage | null;
+  declare unarmed?: boolean;
   declare wildlife?: ReturnType<typeof startWildlife>;
   declare tremor?: Tremor;
   declare birth?: number;
@@ -445,7 +449,10 @@ export class Game {
         ['crab', 1.4, 32],
       ] as const) {
         const k = s.find((k) => k.form === form);
-        if (k) out.push([k, { x: x + Math.sin(heading + turn) * far, z: z + Math.cos(heading + turn) * far }]);
+        if (k) {
+          const there = { x: x + Math.sin(heading + turn) * far, z: z + Math.cos(heading + turn) * far };
+          out.push([k, this.welcome?.[form] ?? there]);
+        }
       }
     else
       for (const k of list) {
@@ -616,18 +623,21 @@ export class Game {
     this.hud?.tell(text, secs);
   }
 
-  begin(): void {
+  begin(place: Home | null = null): void {
     if (this.renderer) this.wildlife ??= startWildlife(this);
     this.state = 'play';
     this.time = 0;
-    if (this.storm.phase !== 'here') {
-      this.shut = false;
-      this.pod.door(true);
-      this.net?.door(true);
-    }
-    this.player.yaw = this.pod.stand.heading;
-    this.turning = 1.6;
     this.doorAt = this.home;
+    if (place) this.player.place(place, 0);
+    else {
+      if (this.storm.phase !== 'here') {
+        this.shut = false;
+        this.pod.door(true);
+        this.net?.door(true);
+      }
+      this.player.yaw = this.pod.stand.heading;
+      this.turning = 1.6;
+    }
     this.prepare(1)
       .then<unknown>(() => thrift.on || this.prepare(2))
       .then(() => this.world.prepareDay?.(1))
@@ -745,7 +755,8 @@ export class Game {
     if (this.wildlife) {
       this.wildlife.update(dt, this.net?.room, storm.surge ?? null);
       this.tremor ??= new Tremor();
-      this.tremor.update(this.wildlife.tremor, this.camera, p, this.sounds?.steps, this.inside > 0.5 || !!ride);
+      const felt = this.opening?.flying ? null : this.wildlife.tremor;
+      this.tremor.update(felt, this.camera, p, this.sounds?.steps, this.inside > 0.5 || !!ride);
     }
     if (this.leaving && this.seat && Math.abs(this.rides[this.seat.ride].speed) <= 0.4) this.getOut();
     if (play)
@@ -801,7 +812,7 @@ export class Game {
         eye: p.eye,
         dir: p.forward,
         minds: this.inSight(),
-        want: play && move.scan && !this.reading,
+        want: play && move.scan && !this.reading && !this.unarmed,
         known: this.known,
         dust,
         mast: this.inside > 0.5,
@@ -810,7 +821,8 @@ export class Game {
     if (done) this.find(done);
     const press = move.scan && !this.pressing;
     this.pressing = !!move.scan;
-    const out = play && !this.reading && this.inside < 0.5 && this.black < 0.5 && !this.seat && !this.climb;
+    const out =
+      play && !this.reading && !this.unarmed && this.inside < 0.5 && this.black < 0.5 && !this.seat && !this.climb;
     const taken = this.finds.update(dt, {
       eye: p.eye,
       dir: p.forward,
@@ -923,7 +935,7 @@ export class Game {
         net!.rest[i] = o.drive!.pack;
         r.follow(o.drive!.pack, dt);
       } else if (net && !net.leads && net.rest[i]) r.follow(net.rest[i], dt);
-      else r.update(dt, null);
+      else r.update(dt, this.opening?.wake(i) ?? null);
     });
   }
   sit(dt: number, ride: Ride, want: Keys | null, play: boolean): void {
@@ -1604,7 +1616,7 @@ export class Game {
 
   show(dt: number, want: Keys | null): void {
     const { scanner: s, storm, tool, hud, player: p } = this,
-      t = s.target,
+      t = this.unarmed ? null : s.target,
       k = t?.kind,
       known = k && this.known.has(k),
       coming = storm.phase === 'coming',
@@ -1630,8 +1642,8 @@ export class Game {
       state.note = 'Storm';
     }
     tool.stow?.(
-      !!this.climb || (!!this.seat && (this.chase || !(s.raise > 0.05))),
-      this.climb?.ladder || (this.chase && !!this.seat),
+      !!this.unarmed || !!this.climb || (!!this.seat && (this.chase || !(s.raise > 0.05))),
+      this.climb?.ladder || (this.chase && !!this.seat) || !!this.opening?.flying,
     );
     tool.show(state);
     tool.update(dt, {
@@ -1646,7 +1658,7 @@ export class Game {
     const play = this.state === 'play' && !this.resting,
       hold = hud.touch ? 'Hold Scan' : 'Hold the left button to scan';
     hud.all.set(play && !this.reading && !this.climb && this.black < 0.5);
-    hud.title.set(this.state === 'title' && this.ready && !this.dressing);
+    hud.title.set(this.state === 'title' && this.ready && !this.dressing && !this.opening?.flying);
     hud.end.set(this.state === 'end' && this.time - this.took > 2.2);
     hud.guide.set(this.reading && play);
     hud.pads.set(play && hud.touch && !this.reading && !this.climb);
@@ -1839,11 +1851,13 @@ export class Game {
           true,
         );
     }
-    if (play && !this.reading && !this.climb && !this.scanner.on && this.tremor?.cue) list.push(this.tremor.cue);
+    const free = play && !this.reading && !this.climb && !this.scanner.on && !this.unarmed;
+    if (free && this.tremor?.cue) list.push(this.tremor.cue);
     hud!.names(list, dt);
   }
 
   draw(dt: number): void {
+    if (this.opening?.paint(dt)) return;
     const { player: p, camera, world, heat } = this,
       ride = this.seat && this.rides[this.seat.ride],
       f = (this.focus ??= new T.Vector3()),
@@ -1868,6 +1882,7 @@ export class Game {
       this.climb?.pose(camera);
       this.rider(null);
     }
+    this.opening?.view(camera, dt);
     this.finds.draw(dt, camera);
     f.set(p.pos.x + s * reach * 0.62, 0, p.pos.z + c * reach * 0.62);
     f.y = lerp(p.pos.y, this.solid.height(f.x, f.z), 0.5);

@@ -25,6 +25,8 @@ const types: Record<string, string> = {
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
+  '.avif': 'image/avif',
+  '.mp3': 'audio/mpeg',
   '.wasm': 'application/wasm',
 };
 export async function open(
@@ -61,11 +63,15 @@ export async function open(
       viewport: { width, height },
       ...(phone ? { hasTouch: true, isMobile: true } : {}),
     });
-    const errors: string[] = [];
+    const errors: string[] = [],
+      said = new Map<string, number>();
     page.on('console', (m) => {
       if (m.type() === 'error' || m.type() === 'warning') {
-        errors.push(m.text());
-        console.log('page:', m.text().slice(0, 600));
+        const text = m.text(),
+          times = (said.get(text) ?? 0) + 1;
+        said.set(text, times);
+        errors.push(text);
+        if (times < 3) console.log('page:', text.slice(0, 600));
       }
     });
     page.on('pageerror', (e) => {
@@ -75,7 +81,12 @@ export async function open(
     await page.goto(
       `http://localhost:${(server.address() as AddressInfo).port}/${query.startsWith('?film') ? 'lab.html' : ''}${query}`,
     );
-    await page.waitForFunction('window.ready', null, { timeout: 240000 });
+    await page
+      .waitForFunction('window.ready', null, { timeout: +(process.env.PATIENCE ?? 240000) })
+      .catch(async (e: unknown) => {
+        console.log('not ready, came as far as:', await page.evaluate(() => window.marks?.join(', ')));
+        throw e;
+      });
     return {
       page,
       browser,

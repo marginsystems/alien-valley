@@ -11,19 +11,20 @@ folder read its file in `docs/`: it holds the measured numbers, the traps and th
 
 ## Folders
 
-| Folder                                            | What                                                            | Notes                                                                                |
-| ------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `src/main.ts`, `src/parts.ts`, `src/game/`        | the page, the frame loop, one round of the game                 | [game](docs/game.md)                                                                 |
-| `src/lab.ts`, `src/film/`                         | the animal test page (`lab.html`) and its film                  | [game](docs/game.md), [film](docs/film.md)                                           |
-| `src/animal/`, `src/skin/`                        | from a seed to a body, its walk and its coat, partly in workers | [animal](docs/animal.md), [skin](docs/skin.md)                                       |
-| `src/world/`, `src/storm/`                        | ground, light, hours of the day, the dust storm                 | [world](docs/world.md), [storm](docs/storm.md)                                       |
-| `src/pod/`, `src/tool/`, `src/ride/`, `src/heat/` | landing pod, scanner, crawler, heat view                        | [pod](docs/pod.md), [tool](docs/tool.md), [ride](docs/ride.md), [heat](docs/heat.md) |
-| `src/people/`, `src/people/walk/`                 | the other explorers and how they walk                           | [people](docs/people.md), [walk](docs/walk.md)                                       |
-| `src/net/`                                        | several people in one valley                                    | [net](docs/net.md)                                                                   |
-| `src/drone/`                                      | the wardens: patrol, sight, blue scan, cloak                    | [drone](docs/drone.md)                                                               |
-| `test/`                                           | tests, same folders as `src/`                                   | [tests](docs/tests.md)                                                               |
-| `tools/`                                          | bakes, pictures, films, measurements; nothing of it ships       | [tools](docs/tools.md)                                                               |
-| `public/`                                         | baked files the page loads, written by `tools/`                 | never edit by hand                                                                   |
+| Folder                                            | What                                                                 | Notes                                                                                |
+| ------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `src/main.ts`, `src/parts.ts`, `src/game/`        | the page, the frame loop, one round of the game                      | [game](docs/game.md)                                                                 |
+| `src/opening/`                                    | the first minutes: descent, crash, wreck, the way to pod and crawler | [opening](src/opening/README.md)                                                     |
+| `src/lab.ts`, `src/film/`                         | the animal test page (`lab.html`) and its film                       | [game](docs/game.md), [film](docs/film.md)                                           |
+| `src/animal/`, `src/skin/`                        | from a seed to a body, its walk and its coat, partly in workers      | [animal](docs/animal.md), [skin](docs/skin.md)                                       |
+| `src/world/`, `src/storm/`                        | ground, light, hours of the day, the dust storm                      | [world](docs/world.md), [storm](docs/storm.md)                                       |
+| `src/pod/`, `src/tool/`, `src/ride/`, `src/heat/` | landing pod, scanner, crawler, heat view                             | [pod](docs/pod.md), [tool](docs/tool.md), [ride](docs/ride.md), [heat](docs/heat.md) |
+| `src/people/`, `src/people/walk/`                 | the other explorers and how they walk                                | [people](docs/people.md), [walk](docs/walk.md)                                       |
+| `src/net/`                                        | several people in one valley                                         | [net](docs/net.md)                                                                   |
+| `src/drone/`                                      | the wardens: patrol, sight, blue scan, cloak                         | [drone](docs/drone.md)                                                               |
+| `test/`                                           | tests, same folders as `src/`                                        | [tests](docs/tests.md)                                                               |
+| `tools/`                                          | bakes, pictures, films, measurements; nothing of it ships            | [tools](docs/tools.md)                                                               |
+| `public/`                                         | baked files the page loads, written by `tools/`                      | never edit by hand                                                                   |
 
 ## Commands
 

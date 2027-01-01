@@ -1,6 +1,6 @@
 # Credits
 
-Everything here is CC0, made in code, or from our other projects (MIT). The recorded movement named below is in the published game only.
+Everything here is CC0, public domain, made in code, or from our other projects (MIT), but for the voice and noises of the opening. The recorded movement named below is in the published game only.
 
 | What                                                                                                                                                                                           | Where                                                                            | Source                                                                                                                                                        |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,3 +41,39 @@ Changes: rocks cut to four levels of detail and repacked, textures levelled and 
 photos and drawn as a disc again, the skies turned, balanced and exposed to belong to the same day.
 
 Made in code: the land, its light, the colours of the layers, dust, footprints, the rock arch, the balanced rock, the standing stones and the bones of the wide land, the river, its bed and its water, every plant and crystal.
+
+## The opening
+
+From [Poly Haven](https://polyhaven.com) ([CC0](https://polyhaven.com/license)):
+
+| Asset                                                                              | By                             | Used for                                        |
+| ---------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------- |
+| [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate)                       | Rob Tuytel                     | painted walls of the cabin                      |
+| [Metal Plate 02](https://polyhaven.com/a/metal_plate_02)                           | Rob Tuytel                     | bare metal in the cabin                         |
+| [Metal Plate](https://polyhaven.com/a/metal_plate)                                 | Rob Tuytel                     | tread plate                                     |
+| [Green Metal Rust](https://polyhaven.com/a/green_metal_rust)                       | Rob Tuytel                     | ribs and worn frames, painted hull of the wreck |
+| [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04)                           | Amal Kumar                     | peeling paint of the wreck                      |
+| [Rust Coarse 01](https://polyhaven.com/a/rust_coarse_01)                           | Dimitrios Savva, Rico Cilliers | burnt metal of the wreck                        |
+| [Rubber Tiles](https://polyhaven.com/a/rubber_tiles)                               | Amal Kumar                     | floor and seals                                 |
+| [Leather White](https://polyhaven.com/a/leather_white)                             | Rob Tuytel                     | seat                                            |
+| [Scuba Suede](https://polyhaven.com/a/scuba_suede)                                 | colormass, Rico Cilliers       | padding                                         |
+| [Waffle Pique Cotton](https://polyhaven.com/a/waffle_pique_cotton)                 | colormass, Rico Cilliers       | belts and straps                                |
+| [Industrial Microscope](https://polyhaven.com/a/industrial_microscope)             | Lukas Walzer                   | thing in the cabin                              |
+| [Clipboard](https://polyhaven.com/a/clipboard)                                     | ProgrammerOnCoffee             | thing in the cabin                              |
+| [Signal Flashlight](https://polyhaven.com/a/signal_flashlight)                     | Jiří Ptáček                    | thing in the cabin                              |
+| [Circuit Board](https://polyhaven.com/a/circuit_board)                             | Benny Weimer                   | thing in the cabin                              |
+| [Metal Toolbox](https://polyhaven.com/a/metal_toolbox)                             | Mateusz Sadek                  | thing in the cabin                              |
+| [Medical Box](https://polyhaven.com/a/medical_box)                                 | Ulan Cabanilla                 | thing in the cabin                              |
+| [Vintage Radio Transceiver](https://polyhaven.com/a/vintage_radio_transceiver)     | Mateusz Sadek                  | thing in the cabin                              |
+| [Power Box 01](https://polyhaven.com/a/power_box_01)                               | Rico Cilliers, Yann Kervran    | thing in the cabin                              |
+| [Korean Fire Extinguisher 01](https://polyhaven.com/a/korean_fire_extinguisher_01) | UM JOORIN                      | thing in the cabin                              |
+| [Old Gas Mask](https://polyhaven.com/a/old_gas_mask)                               | Michał Wiśniewski              | thing in the cabin                              |
+
+Changes: surfaces measured out to real size and packed as brightness, roughness and relief; the things cut down, their pictures packed into one sheet.
+
+| What                                                                                           | Where                                                         | Source                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ship inside and out, hatch, seat, instruments, lettering, screens, debris, trench, baked light | `src/opening/cabin/`, `src/opening/wreck/`, `public/opening/` | made in code and baked with Blender Cycles (`tools/opening/`)                                                                                                                                                                                                                                          |
+| The planet from above                                                                          | `public/opening/fall/`                                        | made from pictures of the VIIRS instruments (2021, 2022) and Landsat (WELD, 2000), public domain: we acknowledge the use of imagery from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System. Mirrored, turned, recoloured and mixed: no real place |
+| Glowing air, clouds, flare                                                                     | `src/opening/`                                                | made in code                                                                                                                                                                                                                                                                                           |
+| Voice and noises of the opening                                                                | `public/opening/sound/`                                       | generated with ElevenLabs on a paid plan, for this game only, not covered by the MIT licence of this project. Pad and tones: made in code                                                                                                                                                              |

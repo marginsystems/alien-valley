@@ -62,6 +62,7 @@ export interface GroundInfo {
   starts: Start[];
   river?: RiverRow[];
   pools?: Pool[];
+  bare?: [x: number, z: number, radius: number][];
 }
 
 export interface GroundFile {
@@ -699,7 +700,7 @@ export function openGround({ top, info }: { top: GroundFile; info: GroundInfo })
       return p.x !== x || p.z !== z;
     },
   };
-  const planted = river.length ? plant(api) : null;
+  const planted = river.length ? plant(api, info.bare) : null;
   for (const s of planted?.big ?? []) {
     solids.push(s);
     aside(s);

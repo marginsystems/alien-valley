@@ -48,6 +48,7 @@ export interface Visit {
   black: number;
   faint?: number;
   climb?: unknown;
+  opening?: { readonly flying: boolean; readonly landing: boolean } | null;
   reading?: boolean;
   chase?: boolean;
   lamps?: boolean;

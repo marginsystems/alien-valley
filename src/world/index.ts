@@ -73,6 +73,7 @@ export async function createWorld({
   camera,
   onProgress = () => {},
   onLight = () => {},
+  shape = null,
   assets = `${import.meta.env?.BASE_URL ?? '/'}world/`,
   quality,
 }: WorldOptions): Promise<World> {
@@ -95,9 +96,15 @@ export async function createWorld({
   const environment = createEnvironment(renderer);
   const [sky, ground] = await Promise.all([
     loadSky(assets),
-    Promise.all([bytes(`${assets}top.bin`), json<GroundInfo>(`${assets}top.json`)]).then(([top, info]) =>
-      openGround({ top, info }),
-    ),
+    Promise.all([bytes(`${assets}top.bin`), json<GroundInfo>(`${assets}top.json`)]).then(([top, info]) => {
+      if (shape) {
+        info.solids = [...info.solids, ...shape.solids];
+        info.bare = shape.bare;
+      }
+      const ground = openGround({ top, info });
+      shape?.ground(ground, info);
+      return ground;
+    }),
   ]);
 
   const mark = (part: string) => performance.mark?.(`valley ${part}`);

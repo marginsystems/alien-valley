@@ -132,7 +132,7 @@ function keepOut(ground: Bare) {
   };
 }
 
-export function plant(ground: Bare): Growth {
+export function plant(ground: Bare, bare: [x: number, z: number, radius: number][] = []): Growth {
   const { river, pools } = ground,
     taken = keepOut(ground),
     at: Partial<Stream> = {},
@@ -328,5 +328,8 @@ export function plant(ground: Bare): Growth {
         put('tuft', x, z, 0.22 + hash(i, j, 80 + k) * 0.38, hash(i, j, 90 + k) * 6.28, { lean: 0.5 });
       }
     }
-  return { lists, big, missed };
+  if (!bare.length) return { lists, big, missed };
+  const grows = (x: number, z: number) => bare.every(([a, b, r]) => Math.hypot(x - a, z - b) > r);
+  for (const kind of Object.keys(lists) as Kind[]) lists[kind] = lists[kind].filter(([x, , z]) => grows(x, z));
+  return { lists, big: big.filter(({ x, z }) => grows(x, z)), missed };
 }

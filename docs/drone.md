@@ -18,6 +18,8 @@ Nobody is hurt and nothing can be shot.
   still see you.
 - A lock of 6 seconds takes the newest scan that is not stored. 35 seconds of peace follow, so it cannot happen twice in
   a row.
+- During the opening (`visit.opening.landing`, from the fall to the first drive) the wardens fly their round but neither see
+  nor hear the visitor, and the cloak is not offered yet.
 - Dust: above `BLIND_DUST` a warden sees nothing and holds still against the wind, below it the reach of its light shrinks.
 - Animals: an alarm frightens the ones nearby, except the giants. A herd that flees draws a warden to it.
 - Several people in one valley: the round comes from the shared valley clock, so everybody sees a warden in the same

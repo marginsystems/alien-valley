@@ -1,14 +1,15 @@
-import type { BufferAttribute, Texture, WebGLRenderer } from 'three';
+import type { BufferAttribute, InterleavedBuffer, Texture, WebGLRenderer } from 'three';
 
 type Picture = Texture<{ data: unknown }>;
 
 export const thrift: { on: boolean; renderer: WebGLRenderer | null } = { on: false, renderer: null };
-export const once = <A extends BufferAttribute>(attribute: A): A =>
-  thrift.on
-    ? attribute.onUpload(function (this: { array: unknown }) {
-        this.array = null;
-      })
-    : attribute;
+export const once = <A extends BufferAttribute | InterleavedBuffer>(attribute: A): A => {
+  if (thrift.on)
+    attribute.onUpload(function (this: { array: unknown }) {
+      this.array = null;
+    });
+  return attribute;
+};
 export const sent = <P extends Picture>(picture: P): P => {
   if (thrift.on)
     picture.onUpdate = () => {

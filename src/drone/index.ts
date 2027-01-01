@@ -128,7 +128,7 @@ export class Drones {
     this.explain(visit, prey);
     for (const drone of this.list) drone.show(dt, this.viewer);
     this.showHelmet(dt, visit, prey, ride);
-    const behindWall = Math.max(visit.inside, ride && !visit.chase ? 0.6 : 0);
+    const behindWall = visit.opening?.flying ? 1 : Math.max(visit.inside, ride && !visit.chase ? 0.6 : 0);
     this.voices?.update(this.wardens, visit.player.eye, behindWall);
   }
 
@@ -225,6 +225,7 @@ export class Drones {
     const speed = ride ? Math.abs(ride.speed) : player.speed;
     const parkedInTheDark = !!ride && speed < 0.4 && !visit.lamps;
     const outside = visit.state === 'play' && visit.inside < 0.5 && visit.black < 0.3 && !visit.faint && !visit.climb;
+    const spared = !!visit.opening?.landing;
     const quiet = player.crouch > 0.5;
     const place: Point = ride ? { x: ride.pos.x, y: ride.pos.y + 1.7, z: ride.pos.z } : player.eye;
     return {
@@ -233,18 +234,21 @@ export class Drones {
       z: place.z,
       speed,
       crouch: ride ? 0 : player.crouch,
-      exposed: outside && !parkedInTheDark,
+      exposed: outside && !parkedInTheDark && !spared,
       machine: !!ride,
-      loudness: ride
-        ? DETECTION.hearsMachine * smoothstep(1, 9, speed)
-        : quiet
-          ? 0
-          : DETECTION.hearsRunner * smoothstep(3.1, 4.4, speed),
+      loudness: spared
+        ? 0
+        : ride
+          ? DETECTION.hearsMachine * smoothstep(1, 9, speed)
+          : quiet
+            ? 0
+            : DETECTION.hearsRunner * smoothstep(3.1, 4.4, speed),
     };
   }
 
   private useCloak(dt: number, visit: Visit, ride: Ride | null, wants: Wants | null | undefined): void {
-    const pressed = visit.state === 'play' && !visit.reading && !!wants?.hits?.includes('KeyR');
+    const offered = visit.state === 'play' && !visit.reading && !visit.opening?.landing;
+    const pressed = offered && !!wants?.hits?.includes('KeyR');
     if (pressed && ride) visit.say('The suit hides you, not the machine.', 4);
     else if (pressed && visit.inside < 0.5) this.pressCloak(visit);
     if (ride) this.cloak.drop();
@@ -401,7 +405,7 @@ export class Drones {
       light,
       alarm,
       cloak: { amount, charge, raised },
-      showCloak: visit.state === 'play' && !ride && relevant,
+      showCloak: visit.state === 'play' && !ride && relevant && !visit.opening?.landing,
     });
   }
 

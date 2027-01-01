@@ -249,6 +249,8 @@ The ground as numbers. No page, no renderer, so it runs in Node.
   crystals, the standing stones, the arch and its pools, one tree on the salt, the balanced rock and the fallen cliff, the
   bend of the dry river, the bones.
 - `OPEN`: views in which only what is set by hand grows tall.
+- `bare`: circles (x, z, radius) in which nothing stands at the end. They are taken out after everything is placed, so no
+  other plant moves. The opening hands them in through `shape.bare`: its trench and the places where the crawlers land.
 - `keepOut`: bits: 1 roads, 2 ways of the herds, 4 crossings of the worms and the way out for the two parked crawlers, 8
   open views.
 - Two large plants stand so close that nobody fits between them, or more than .75 m apart. A gap in between would trap a

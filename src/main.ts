@@ -25,6 +25,21 @@ import { Room } from './net/room.ts';
 import { Together } from './net/together.ts';
 import { Profile } from './game/profile.ts';
 import { Explorer } from './game/explorer.ts';
+import {
+  LANDED,
+  WELCOME,
+  createOpening,
+  landedBefore,
+  loadFlight,
+  loadWreck,
+  bareGround,
+  shapeGround,
+  solids,
+  waitInOrbit,
+  type Conductor,
+  type Flight,
+  type Wreck,
+} from './opening/index.ts';
 import type { Body, Coat, Form, Grown, Wish } from './animal/types.ts';
 import type { Sounds } from './game/game.ts';
 import type { Keys, Kind, Make, Valley } from './game/types.ts';
@@ -78,6 +93,8 @@ const marks: string[] = (window.marks = []),
   mark = (name: string) => marks.push(name + ' ' + (performance.now() / 1000).toFixed(1));
 mark('page');
 const HOME = { x: 3, z: 32, heading: 1.15 };
+const landing = ask.has('opening') || (!film && !ask.has('bot') && !ask.has('pod') && !landedBefore());
+if (landing) waitInOrbit();
 if (film) document.body.classList.add('film');
 if (touch) document.body.classList.add('touch');
 const renderer = new T.WebGLRenderer({
@@ -128,6 +145,8 @@ const room = new Room({
 let self: Explorer | null = null;
 if (!film || relay) void net.join(number, { look: profile.look });
 thrift.on = quality === 0;
+let flight: Promise<Flight> | null = thrift.on ? null : loadFlight({ renderer, quality, landing }),
+  wreck: Promise<Wreck> | null = null;
 if (thrift.on) canvas.addEventListener('webglcontextrestored', () => location.reload());
 const nursery = new Nursery(thrift.on ? { many: 1, fresh: true } : {}),
   grow = (seed: number, wish?: Wish) => nursery.grow(seed, wish),
@@ -179,13 +198,17 @@ function lit(part: World) {
   for (const [e, v] of eyes) e.visible = v;
   scene.remove(a.group);
   for (const a of skins) renderer.compile(a.group, camera, scene);
-  if (!thrift.on) building = Promise.resolve(part).then(build);
+  if (!thrift.on) {
+    building = Promise.resolve(part).then(build);
+    wreck = building.then(() => loadWreck({ renderer, scene, world: part, quality }));
+  }
 }
 const world = await createWorld({
   renderer,
   scene,
   camera,
   quality,
+  shape: { ground: shapeGround, solids: solids(), bare: bareGround() },
   onLight: lit,
   onProgress(p) {
     bar.style.transform = `scaleX(${p * 0.8})`;
@@ -224,10 +247,29 @@ function park() {
   if (!rides) return;
   for (const r of [...rides.list]) r.remove();
   rides.clear();
-  for (const p of PARKED) rides.add(p);
+  for (const p of opening?.landing ? LANDED : PARKED) rides.add(p);
   if (audio) for (const r of rides.list) r.sound(audio.c, audio.steps.out);
 }
-let audio: PageSounds | null = null;
+let audio: PageSounds | null = null,
+  opening: Conductor | null = null;
+flight ??= loadFlight({ renderer, quality, landing });
+wreck ??= loadWreck({ renderer, scene, world, quality });
+opening = await createOpening({
+  renderer,
+  quality,
+  scene,
+  world,
+  pod,
+  rides: rides ?? null,
+  hud,
+  touch,
+  flight,
+  wreck,
+  toPod() {
+    park();
+    stepOut();
+  },
+});
 bar.style.transform = 'scaleX(.88)';
 mark('storm, pod, tool');
 
@@ -251,6 +293,8 @@ async function arrive(v: Valley) {
     make,
     hud,
   }));
+  g.welcome = opening!.landing ? WELCOME : null;
+  opening!.enter(g);
   g.wide = wide;
   g.look = profile.look;
   const kinds = g.kindsOf(0),
@@ -283,6 +327,8 @@ async function arrive(v: Valley) {
   mark('shaders');
   await meet(g);
   mark('first looks');
+  await aside(() => opening!.rehearse(breath));
+  mark('opening');
   if (!film || relay) {
     void net.enter(g, { look: profile.look });
     for (let i = 0; i < 40 && room.live && net.others.length; i++) {
@@ -493,11 +539,11 @@ function listen(on = !loud, start = game.state !== 'title') {
     out.gain.value = 0;
     const steps = new Sound(c, out);
     out.connect(c.destination);
-    steps.wind(0, 0.05);
     audio = { c, out, steps, voices: new Voices(c, steps.out) };
     storm.sound(c, steps.out);
     pod.sound(c, steps.out);
     tool.sound(c, steps.out);
+    opening!.listen(c, steps.out, () => steps.wind(0, 0.05));
     heat?.sound(c, steps.out);
     for (const r of rides?.list ?? []) r.sound(c, steps.out);
     drones?.sound(c, steps.out);
@@ -579,13 +625,15 @@ $('#keysline').innerHTML = lines;
 let paused = false;
 const play = () => {
   paused = game.resting = false;
+  void audio?.c.resume();
   hud.pause.set(false);
   input.on = true;
   if (!touch) input.lock();
 };
 const rest = () => {
-  if (game.state !== 'play' || paused || auto) return;
+  if ((game.state !== 'play' && !opening!.flying) || paused || auto) return;
   paused = game.resting = true;
+  if (opening!.flying) void audio?.c.suspend();
   $('#pause h2').textContent = net.crowded ? 'The valley goes on' : 'Paused';
   input.on = false;
   input.drop();
@@ -594,13 +642,13 @@ const rest = () => {
   hud.all.set(false);
   hud.pads.set(false);
 };
-$('#go').onclick = () => {
-  if (game.state === 'title' && game.ready) {
-    game.begin();
-    play();
-    listen(loud, true);
-  }
-};
+function stepOut() {
+  if (game.state !== 'title' || !game.ready || opening!.flying) return;
+  if (!opening!.start()) game.begin();
+  play();
+  listen(loud, true);
+}
+$('#go').onclick = stepOut;
 $('#on').onclick = play;
 $('#sound').onclick = $('#sound2').onclick = () => listen();
 $('#stay').onclick = () => {
@@ -616,6 +664,7 @@ async function elsewhere() {
   bar.style.transform = 'scaleX(.1)';
   $('#veil').classList.remove('gone');
   await new Promise((r) => setTimeout(r, 1250));
+  opening!.finish();
   const old = game;
   if (old.seat) old.getOut(true);
   old.gloves?.dispose();
@@ -744,7 +793,7 @@ self = new Explorer({
 });
 self.who(!relay);
 function step(dt: number, want: Keys | null) {
-  game.advance(dt, want);
+  game.advance(dt, opening!.update(dt, want ?? nothing));
   self!.update(dt);
   game.draw(dt);
 }
@@ -774,6 +823,7 @@ window.parts = {
   room,
   profile,
   self,
+  opening,
 };
 if (film) {
   window.step = step;
@@ -805,8 +855,8 @@ if (film) {
     const dt = clamp(raw, 0, 0.05);
     const own = input.read(),
       want = auto && input.on ? (auto.g === game ? auto : (auto = new Bot(game))).update(dt) : own;
-    const held = paused && !net.crowded;
-    if (!held) game.advance(dt, input.on ? want : nothing);
+    const held = paused && (!net.crowded || opening!.flying);
+    if (!held) game.advance(dt, opening!.update(dt, input.on ? want : nothing));
     else hud.update(dt);
     profile.count(game.stats, dt);
     self!.update(dt);

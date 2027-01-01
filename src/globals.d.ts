@@ -17,6 +17,7 @@ import type { Heat } from './heat/types.ts';
 import type { Room } from './net/room.ts';
 import type { Together } from './net/together.ts';
 import type { Ticket } from './net/types.ts';
+import type { Conductor } from './opening/index.ts';
 import type { People } from './people/types.ts';
 import type { Pod } from './pod/types.ts';
 import type { Rides } from './ride/types.ts';
@@ -50,6 +51,7 @@ export interface Parts {
   room: Room;
   profile: Profile;
   self: Explorer;
+  opening: Conductor;
 }
 
 export interface Arcade {

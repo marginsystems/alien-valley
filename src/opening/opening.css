@@ -1,0 +1,85 @@
+#caption {
+  position: fixed;
+  inset: auto 0 max(76px, calc(env(safe-area-inset-bottom) + 76px));
+  display: grid;
+  justify-items: center;
+  padding: 0 24px;
+  pointer-events: none;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-shadow:
+    0 1px 10px #120c07e6,
+    0 0 3px #120c07cc;
+}
+#caption > * {
+  grid-area: 1 / 1;
+  max-width: 34em;
+  padding: 5px 12px;
+  border-radius: 7px;
+  background: #1c18158f;
+  text-wrap: balance;
+}
+#skip {
+  position: fixed;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  font-size: 13px;
+  background: #1c181566;
+}
+#skip kbd {
+  margin: 0 8px 0 0;
+}
+#pads #padScan {
+  transition:
+    opacity 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+body.unarmed #pads #padScan {
+  opacity: 0.38;
+  background: #1c1815a8;
+  color: #f6f0e6;
+}
+#landed {
+  position: fixed;
+  inset: auto 0 22%;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 2px 30px #120c0799;
+}
+#landed h2 {
+  font-size: clamp(34px, 5.4vw, 64px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+body.film #skip {
+  display: none;
+}
+@media (max-width: 700px) {
+  #caption {
+    font-size: 15px;
+    bottom: max(182px, calc(env(safe-area-inset-bottom) + 182px));
+  }
+}
+@media (max-height: 520px) {
+  #caption {
+    font-size: 14px;
+    bottom: 72px;
+  }
+}
+
+#veil.orbit {
+  place-items: end start;
+  padding: 0 32px 40px;
+  background:
+    linear-gradient(#120c0700 60%, #120c0799 82%, #120c07d9),
+    #0c0b0b url('/opening/orbit.avif') 50% 50% / cover;
+}
+@media (max-width: 900px) {
+  #veil.orbit {
+    padding-inline: 18px;
+  }
+}

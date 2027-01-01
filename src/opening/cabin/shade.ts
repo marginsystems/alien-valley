@@ -1,0 +1,70 @@
+import * as T from 'three';
+
+const TO_TEXTURE = new T.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+
+export class SunShade {
+  ready = false;
+  declare readonly size: number;
+  declare readonly map: T.IUniform<T.Texture>;
+  readonly matrix: T.IUniform<T.Matrix4> = { value: new T.Matrix4() };
+  declare private readonly target: T.WebGLRenderTarget;
+  declare private readonly camera: T.OrthographicCamera;
+  private readonly scene = new T.Scene();
+  private readonly material = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide });
+  declare private readonly reach: number;
+  declare private readonly middle: T.Vector3;
+
+  constructor(size: number, reach: number, middle: T.Vector3) {
+    this.size = size;
+    this.reach = reach;
+    this.middle = middle;
+    const depth = new T.DepthTexture(size, size, T.UnsignedIntType);
+    depth.compareFunction = T.LessEqualCompare;
+    depth.minFilter = T.LinearFilter;
+    depth.magFilter = T.LinearFilter;
+    this.target = new T.WebGLRenderTarget(size, size, { depthTexture: depth });
+    this.map = { value: depth };
+    this.camera = new T.OrthographicCamera(-reach, reach, reach, -reach, 0.5, reach * 4);
+    this.scene.overrideMaterial = this.material;
+    this.scene.matrixWorldAutoUpdate = false;
+  }
+
+  draw(renderer: T.WebGLRenderer, ship: T.Object3D, casters: T.Object3D[], sunWay: T.Vector3): void {
+    const position = this.middle.clone().addScaledVector(sunWay, this.reach * 2);
+    const local = new T.Matrix4()
+      .lookAt(position, this.middle, new T.Vector3(0.13, 1, 0.07).normalize())
+      .setPosition(position);
+    this.camera.matrixAutoUpdate = false;
+    this.camera.matrix.multiplyMatrices(ship.matrixWorld, local);
+    this.camera.matrixWorld.copy(this.camera.matrix);
+    this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
+    this.matrix.value.multiplyMatrices(TO_TEXTURE, this.camera.projectionMatrix).multiply(local.invert());
+
+    this.ready = true;
+    const before = renderer.getRenderTarget();
+    const { autoClear } = renderer;
+    const { autoUpdate } = renderer.shadowMap;
+    const { autoReset } = renderer.info;
+    const parents = casters.map((caster) => caster.parent);
+    renderer.autoClear = true;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.info.autoReset = false;
+    this.scene.children = casters;
+    renderer.setRenderTarget(this.target);
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(before);
+    this.scene.children = [];
+    casters.forEach((caster, i) => {
+      caster.parent = parents[i];
+    });
+    renderer.autoClear = autoClear;
+    renderer.shadowMap.autoUpdate = autoUpdate;
+    renderer.info.autoReset = autoReset;
+  }
+
+  dispose(): void {
+    this.target.depthTexture?.dispose();
+    this.target.dispose();
+    this.material.dispose();
+  }
+}

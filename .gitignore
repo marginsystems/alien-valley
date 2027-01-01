@@ -6,3 +6,4 @@ scans
 measure
 
 private/
+__pycache__/

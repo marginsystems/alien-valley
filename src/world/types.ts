@@ -18,6 +18,7 @@ import type {
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
+import type { GroundInfo } from './ground.ts';
 
 export interface Point {
   x: number;
@@ -239,12 +240,19 @@ export interface World {
   dispose(): void;
 }
 
+export interface LandShape {
+  solids: GroundInfo['solids'];
+  bare: GroundInfo['bare'];
+  ground(ground: Ground, info: GroundInfo): void;
+}
+
 export interface WorldOptions {
   renderer: WebGLRenderer;
   scene: Scene;
   camera: PerspectiveCamera;
   onProgress?: (share: number) => void;
   onLight?: (world: World) => void;
+  shape?: LandShape | null;
   assets?: string;
   quality?: Quality;
 }

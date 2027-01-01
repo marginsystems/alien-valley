@@ -18,6 +18,7 @@ Run it: `npm install`, `npm run dev`, then http://localhost:5311. It is strict T
 | Folder                                              | What                                                                                                             |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `src/game/game.ts`                                  | A round: herds, storms, scans, the pod. Time only comes in through `advance(dt, want)`, so a script can play it. |
+| `src/opening/`                                      | What comes first: the ship falls, the wreck, the way to pod and crawler. Has a README                            |
 | `src/game/herd.ts`, `player.ts`, `scan.ts`          | What an animal decides, how somebody walks, what the scanner can see                                             |
 | `src/game/finds.ts`, `relics.ts`                    | Things in the sand: one from every kind, grown from its body plan, kept under the window                         |
 | `src/game/bot.ts`                                   | Plays a round by itself (`?bot`)                                                                                 |
@@ -32,6 +33,8 @@ Run it: `npm install`, `npm run dev`, then http://localhost:5311. It is strict T
 | Types, lint, format, tests                          | `npm run check`                                                                                    |
 | Tests                                               | `npm test`                                                                                         |
 | A whole round with pictures                         | `node tools/game/play.ts out minutes width every`                                                  |
+| The opening at any second                           | `node tools/opening/film.ts out "0 6 15 28 36 44" width height`                                    |
+| The opening played to its end                       | `node tools/opening/play.ts out`                                                                   |
 | A visitor with keyboard, mouse or fingers           | `node tools/game/real.ts out width height [phone]`                                                 |
 | Frame times on a graphics card                      | `sh tools/nvidia.sh out "FREE=1 node tools/game/speed.ts out 1920 1080 175"`                       |
 | The published game, from its arcade page            | `node tools/game/live.ts https://openwebarcade.com/games/alien-valley out`                         |
@@ -40,7 +43,7 @@ Run it: `npm install`, `npm run dev`, then http://localhost:5311. It is strict T
 | The things in the sand up close                     | `node tools/game/finds.ts out width`                                                               |
 | The film                                            | `FFMPEG=module node tools/game/film.ts out "take take" fps width height`, then `tools/game/cut.ts` |
 
-Address switches: `?valley=7` another valley, `?quality=0..2`, `?mute`, `?bot` plays itself, `?play` waits for a script. On localhost also
+Address switches: `?valley=7` another valley, `?quality=0..2`, `?mute`, `?opening` starts with the landing, `?pod` at the pod, `?bot` plays itself, `?play` waits for a script. On localhost also
 `?relay=ws://localhost:8798&name=Ada`.
 
 ## How an animal comes about

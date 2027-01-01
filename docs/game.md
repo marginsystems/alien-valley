@@ -271,6 +271,7 @@ Pictures
   rumble that has already happened.
 - The bearing points to the ground where the mouth will rise. Once the player faces the breach, the label clears
   just before the sand breaks. While scanning, climbing or reading the guide the label stays hidden.
+- In the opening nothing is felt or heard as long as the ship flies, and no label shows before the pod is reached.
 - The pod pin sits at its centre. The bearing has two lines above its anchor, up to 52 pixels tall. When the two
   overlap, the bearing moves above home or below it if the drive controls are in the way.
 
