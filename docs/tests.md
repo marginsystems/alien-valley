@@ -180,6 +180,12 @@ There are enough places, a vehicle gets to every one, a herd can walk its round,
 are checked every quarter metre. From the first road one gets to all others. The quick answer to "how much room is
 here" has to be the exact one near, far and in the middle of a circle. The middle of the valley has to be as it was.
 
+### units.test.ts
+
+The ground stays within 16 textures, see [Sixteen textures](world.md#sixteen-textures). It reads the finished shaders, adds
+the three textures that Three.js binds by itself, and leaves out what stands behind an `#ifdef USE_...` that the ground does
+not use. And wiping the prints leaves the pieces of the land alone, which lie in the same texture.
+
 ### wide.test.ts
 
 The land around the middle: one surface with the middle, and the same numbers in the script and in the picture.

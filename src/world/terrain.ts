@@ -13,18 +13,16 @@ const LEVELS = 10;
 const PATCH = 2;
 
 export const LAND_MAPS = [
-  'uHeightNear',
-  'uHeightFar',
+  'uLandHeights',
   'uRelief',
-  'uPieces',
   'uLandNear',
   'uLandFar',
-  'uCoverNear',
   'uGroundColour',
   'uGroundRelief',
 ] as const;
 
 export interface Land extends LandMaps {
+  pieces: Float32Array;
   sunNear: Uint8Array<ArrayBuffer>;
   sunFar: Uint8Array<ArrayBuffer>;
 }
@@ -40,11 +38,35 @@ export type Shade = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> & 
   follow: (x: number, z: number, most?: number) => void;
 };
 
+function heights(renderer: THREE.WebGLRenderer, [A, ...wide]: HeightGrid[]): THREE.DataArrayTexture {
+  const n = wide[0].n,
+    all = new THREE.DataArrayTexture(null, n, n, 7),
+    at = new THREE.Vector3(),
+    square = new THREE.Box2();
+  all.format = THREE.RedFormat;
+  all.type = THREE.FloatType;
+  all.minFilter = all.magFilter = THREE.NearestFilter;
+  all.generateMipmaps = false;
+  all.source.dataReady = false;
+  all.needsUpdate = true;
+  const put = (g: HeightGrid, x: number, y: number, layer: number) => {
+    const part = new THREE.DataTexture(g.data, g.n, g.n, THREE.RedFormat, THREE.FloatType);
+    square.min.set(x * n, y * n);
+    square.max.set((x + 1) * n, (y + 1) * n);
+    renderer.copyTextureToTexture(part, all, square, at.set(0, 0, layer));
+    part.dispose();
+  };
+  wide.forEach((g, i) => put(g, 0, 0, i));
+  for (let i = 0; i < 4; i++) put(A, i & 1, i >> 1, 3 + i);
+  return all;
+}
+
 export async function loadLand(
   at: string,
   ground: Ground,
   water: (out: Float32Array, n: number) => void,
   { fine: anisotropy, texture, quality }: Pick<Look, 'fine' | 'texture' | 'quality'>,
+  renderer: THREE.WebGLRenderer,
 ): Promise<Land> {
   const [near, far, coverNear, cover, colour, relief] = (await Promise.all(
     (
@@ -85,7 +107,7 @@ export async function loadLand(
     }
   }
   const nearMap = new Uint8Array(A.n * A.n * 4),
-    farMap = new Uint8Array(B.n * B.n * 4 * 6);
+    farMap = new Uint8Array(B.n * B.n * 4 * 7);
   const sunNear = new Uint8Array(A.n * A.n),
     sunFar = new Uint8Array(B.n * B.n * 3);
   land(A, near, 0, nearMap, 0);
@@ -129,19 +151,10 @@ export async function loadLand(
         }
       }
   farMap.set(new Uint8Array(cover.data.buffer, cover.data.byteOffset, B.n * B.n * 12), B.n * B.n * 12);
+  farMap.set(new Uint8Array(coverNear.data.buffer, coverNear.data.byteOffset, B.n * B.n * 4), B.n * B.n * 24);
   for (let i = 0; i < sunNear.length; i++) sunNear[i] = nearMap[i * 4 + 2];
   for (let i = 0; i < sunFar.length; i++) sunFar[i] = farMap[i * 4 + 2];
 
-  const heightFar = new Float32Array(B.n * B.n * 3);
-  [B, C, D].forEach((g, i) => heightFar.set(g.data, i * B.n * B.n));
-  const height = <T extends THREE.DataTexture | THREE.DataArrayTexture>(t: T): T => {
-    t.format = THREE.RedFormat;
-    t.type = THREE.FloatType;
-    t.minFilter = t.magFilter = THREE.NearestFilter;
-    t.generateMipmaps = false;
-    t.needsUpdate = true;
-    return t;
-  };
   const { shift, relief: fine, step } = ground.pieces,
     skip = quality ? 1 : 2,
     across = A.n / skip,
@@ -162,23 +175,15 @@ export async function loadLand(
       where[o + 1] = shift[k + 1] / 16 + 192;
     }
   water(where, N);
-  const pieces = new THREE.DataTexture(where, N, N, THREE.RGBAFormat, THREE.FloatType);
-  pieces.needsUpdate = true;
   return {
+    pieces: where,
     sunNear,
     sunFar,
     uRelief: { value: gone(laid) },
-    uPieces: { value: pieces },
-    uHeightNear: { value: height(new THREE.DataTexture(A.data, A.n, A.n, THREE.RedFormat, THREE.FloatType)) },
-    uHeightFar: { value: gone(height(new THREE.DataArrayTexture(heightFar, B.n, B.n, 3))) },
+    uLandHeights: { value: heights(renderer, ground.grids) },
     uLandNear: { value: surface(new THREE.DataTexture(nearMap, A.n, A.n), { anisotropy: Math.min(8, anisotropy) }) },
     uLandFar: {
-      value: surface(new THREE.DataArrayTexture(farMap, B.n, B.n, 6), { anisotropy: Math.min(8, anisotropy) }),
-    },
-    uCoverNear: {
-      value: surface(new THREE.DataTexture(coverNear.data, coverNear.width, coverNear.height), {
-        anisotropy: Math.min(4, anisotropy),
-      }),
+      value: surface(new THREE.DataArrayTexture(farMap, B.n, B.n, 7), { anisotropy: Math.min(8, anisotropy) }),
     },
     uGroundColour: { value: colour },
     uGroundRelief: { value: relief },

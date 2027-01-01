@@ -98,11 +98,14 @@ Shader pieces that ground, rocks, dust and sky share.
 - `rimLight`: against the light the edge of a rough thing shines.
 - `WET`: 1 where the water soaks a point, 0 where it is dry. A noisy grain frays the edge.
 - `HEIGHT`: reads the heights exactly like `ground.ts`. Grid borders, blends and curve weights stand in both files:
-  change them together, or feet leave the picture.
+  change them together, or feet leave the picture. All heights are layers of `uLandHeights`, 1024 points across: the
+  grids of .5, 2 and 8 m, then the finest one in four quarters (`middleOf`).
 - `PIECES_AT`: which pieces of the middle's relief lie at a point: at most four, their shares, and what leads from
-  here to there.
+  here to there. They and the water nearby (`waterAt`) lie in `uLandTable`, in the last 16 rows under the prints:
+  `pieceRow` finds point x, y of the 256 x 256 there.
 - `LAND`: baked per point of the land: normal, sun, open sky; and what lies there (cover): sand, bare rock, pale
-  crust. `uCoverNear` is the middle's, `uCover` holds the three wider grids. Outside the middle the finer lean and
+  crust. The first three layers of `uLandFar` are the light of the three wider grids, 3 to 5 their cover, 6 the
+  cover of the middle, a point every 12.5 cm. Outside the middle the finer lean and
   cover come with the relief, and sun and sky come from `uLandFine` once that has loaded.
 - `LAND_ROUGH`: the same for pebbles and dust, in a vertex shader: raw light and cover at a point.
 
@@ -301,7 +304,7 @@ The ground as numbers. No page, no renderer, so it runs in Node.
   water ends in the air, whatever the land does there.
 - `behind` is a length along the eye's ray, in the `PLAIN` water of phones as well. Using the depth there puts foam on
   deep water.
-- `water(out, n)`: heights and distances of the water for the ground, in the last two numbers of `uPieces`.
+- `water(out, n)`: heights and distances of the water for the ground, in the last two numbers of a point of the pieces.
 - `onBeforeRender` leaves when the heat view has dressed the water in another material.
 
 ## rocks.ts
@@ -342,8 +345,29 @@ The ground as numbers. No page, no renderer, so it runs in Node.
 
 - `createStand`: a shadow map of the whole valley for what stands still and tall. It is drawn once for every hour and then
   only read. The light of the land is baked without plants, and the live shadow map reaches only a few steps.
-- With this map the ground's shader uses all 16 textures a fragment shader may have. One more and it does not link: put
-  new numbers into a free channel of `uLandFar` or `uPieces`.
+- The ground is the material with the most textures, 16: its fragment shader reads 14, and two more, `uLandHeights` and
+  `uRelief`, are read by the vertex shader alone. See [Sixteen textures](#sixteen-textures) before you add one.
+
+## Sixteen textures
+
+- A graphics card promises 16 textures for a fragment shader, 16 for a vertex shader and 32 for both together. Above 16
+  in one shader the material does not link.
+- Three.js counts the textures of the linked program (`ACTIVE_UNIFORMS`) and compares them with the limit of the fragment
+  shader alone. One that both shaders read, such as `uLandTable`, is one uniform and counts once. Above 16 it writes
+  `WebGLTextures: Trying to use 17 texture units while this GPU supports only 16` once per texture too many and per draw,
+  and then draws everything correctly all the same.
+- Until Jan 1 2027 the ground had 19 (16, and 3 more in the vertex shader alone), which gave three warnings a picture,
+  about 300 a second. Three maps went into others that were read in the same way: the finest heights into
+  `uLandHeights`, the pieces into `uLandTable`, the cover of the middle into `uLandFar`. Every number in them stayed what
+  it was.
+- The warnings changed no pixel and cost 0.1 ms of a picture that takes 7 ms, measured in Chrome on an NVIDIA L4 under
+  Windows with the developer tools closed. They filled the console, so nothing else in it could be found.
+- At quality 2 the cover of the middle is now read with the 8 steps of `uLandFar` at a flat angle, where it had 4 of its
+  own. In `tools/game/same.ts` that moves up to 0.2 % of the pixels, one of them by 16 of 255. At 0 and 1 the pictures are
+  the same as before, within the one step of 255 by which two runs of one build differ.
+- `tools/game/units.ts` counts the textures of every material while the game is played, `test/world/units.test.ts` those
+  of the ground.
+- A new map for the ground: put its numbers into a free channel or layer of a map that is there, as above.
 
 ## sun.ts
 
@@ -380,7 +404,9 @@ The ground as numbers. No page, no renderer, so it runs in Node.
 - `sunNear`, `sunFar`: the sun alone, kept for the way back from a later hour.
 - `uRelief`: the finer relief laid over the half metre shape outside the middle. A phone draws every second point, so
   it needs no more.
-- `uPieces`: in metres, from a point of the land to its place in the middle.
+- `pieces` in `loadLand`: in metres, from a point of the land to its place in the middle. `prints.lay` puts them under the
+  prints.
+- `heights`: every grid goes to the graphics card straight from the array the feet walk on, so there is no second copy.
 - `strata`: colours of the tilted layers, light and dark by turns: rust, sandstone, umber, ochre, a grey green.
 - `SOIL`: what the ground is made of at a point: albedo, normal, roughness.
 - `index`: cells are split from (1,0) to (0,1), as `ground.ts` reads them.

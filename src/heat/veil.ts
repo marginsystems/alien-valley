@@ -140,7 +140,7 @@ export interface VeilOptions {
 type Drawn = T.Object3D['onBeforeRender'];
 export type VeilUniforms = HeatUniforms &
   Pick<WorldLight, 'sunDirection' | 'sunColor' | 'skyColor' | 'groundColor'> &
-  Pick<WorldUniforms, 'uLandNear' | 'uLandFar' | 'uPieces' | 'uLandFine' | 'uFineIn' | 'uFineAt'> & {
+  Pick<WorldUniforms, 'uLandNear' | 'uLandFar' | 'uLandTable' | 'uLandFine' | 'uFineIn' | 'uFineAt'> & {
     uBehind: IUniform<T.Texture | null>;
     uDots: IUniform<T.Vector2>;
     uTime: IUniform<number>;
@@ -196,7 +196,7 @@ export function createVeil({
     groundColor: light.groundColor,
     uLandNear: U.uLandNear,
     uLandFar: U.uLandFar,
-    uPieces: U.uPieces,
+    uLandTable: U.uLandTable,
     uLandFine: U.uLandFine,
     uFineIn: U.uFineIn,
     uFineAt: U.uFineAt,

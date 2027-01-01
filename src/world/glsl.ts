@@ -52,15 +52,16 @@ vec3 rimLight(vec3 n, vec3 world, vec3 sun) {
 }
 `;
 
-const PIECES_AT = `
+export const PIECES_AT = `
 #ifndef PIECES_AT
 #define PIECES_AT
-uniform highp sampler2D uPieces;                     // for 64 x 64 pieces of 8 m: how many metres from here to its place in the middle; every 2 m: the water nearby
-vec2 pieceAt(ivec2 c) { return texelFetch(uPieces, clamp(c, 0, 63) * 4, 0).rg; }
+uniform highp sampler2D uLandTable;                  // under the prints, for 64 x 64 pieces of 8 m: how many metres from here to its place in the middle; every 2 m: the water nearby
+vec4 pieceRow(ivec2 i) { return texelFetch(uLandTable, ivec2((i.y & 15) * 256 + i.x, 256 + (i.y >> 4)), 0); }
+vec2 pieceAt(ivec2 c) { return pieceRow(clamp(c, 0, 63) * 4).rg; }
 // Height of the nearest water, metres to its edge (negative in it), as src/world/river.ts laid it down.
 vec2 waterAt(vec2 p) {
   vec2 f = p * .5 + 127.5; ivec2 i = clamp(ivec2(floor(f)), 0, 254); vec2 u = clamp(f - vec2(i), 0., 1.);
-  return mix(mix(texelFetch(uPieces, i, 0).ba, texelFetch(uPieces, i + ivec2(1, 0), 0).ba, u.x), mix(texelFetch(uPieces, i + ivec2(0, 1), 0).ba, texelFetch(uPieces, i + ivec2(1, 1), 0).ba, u.x), u.y);
+  return mix(mix(pieceRow(i).ba, pieceRow(i + ivec2(1, 0)).ba, u.x), mix(pieceRow(i + ivec2(0, 1)).ba, pieceRow(i + ivec2(1, 1)).ba, u.x), u.y);
 }
 // own: share of the piece one is in, along x and z; next: the nearer neighbour.
 void piecesAt(vec2 p, out ivec2 here, out ivec2 next, out vec2 own) {
@@ -73,25 +74,25 @@ void piecesAt(vec2 p, out ivec2 here, out ivec2 next, out vec2 own) {
 `;
 export const HEIGHT = `
 ${PIECES_AT}
-uniform highp sampler2D uHeightNear;
-uniform highp sampler2DArray uHeightFar;
+uniform highp sampler2DArray uLandHeights;           // the three wide grids, then the four quarters of the middle
 uniform highp sampler2D uRelief;                     // what the middle has beyond its half metre shape
 uniform float uReliefAt;                             // where the middle of its first point lies, share of its width
+float middleOf(ivec2 i) { return texelFetch(uLandHeights, ivec3(i & 1023, 3 + (i.x >> 10) + (i.y >> 10) * 2), 0).r; }
 float heightNear(vec2 p) {
   vec2 f = clamp(p * 16. + 1024., vec2(0.), vec2(2046.99));
   ivec2 i = ivec2(f); vec2 u = f - vec2(i);
-  return mix(mix(texelFetch(uHeightNear, i, 0).r, texelFetch(uHeightNear, i + ivec2(1, 0), 0).r, u.x),
-             mix(texelFetch(uHeightNear, i + ivec2(0, 1), 0).r, texelFetch(uHeightNear, i + ivec2(1, 1), 0).r, u.x), u.y);
+  return mix(mix(middleOf(i), middleOf(i + ivec2(1, 0)), u.x),
+             mix(middleOf(i + ivec2(0, 1)), middleOf(i + ivec2(1, 1)), u.x), u.y);
 }
 float heightFar(vec2 p, float inv, int l) {
   vec2 f = clamp(p * inv + 512., vec2(0.), vec2(1022.99));
   ivec2 i = ivec2(f); vec2 u = f - vec2(i);
-  return mix(mix(texelFetch(uHeightFar, ivec3(i, l), 0).r, texelFetch(uHeightFar, ivec3(i + ivec2(1, 0), l), 0).r, u.x),
-             mix(texelFetch(uHeightFar, ivec3(i + ivec2(0, 1), l), 0).r, texelFetch(uHeightFar, ivec3(i + ivec2(1, 1), l), 0).r, u.x), u.y);
+  return mix(mix(texelFetch(uLandHeights, ivec3(i, l), 0).r, texelFetch(uLandHeights, ivec3(i + ivec2(1, 0), l), 0).r, u.x),
+             mix(texelFetch(uLandHeights, ivec3(i + ivec2(0, 1), l), 0).r, texelFetch(uLandHeights, ivec3(i + ivec2(1, 1), l), 0).r, u.x), u.y);
 }
 // The half metre shape, curved between its points.
 vec4 curve(float f) { return vec4(f * (-.5 + f * (1. - .5 * f)), 1. + f * f * (1.5 * f - 2.5), f * (.5 + f * (2. - 1.5 * f)), f * f * (.5 * f - .5)); }
-float shapeRow(ivec2 i, vec4 u) { return dot(u, vec4(texelFetch(uHeightFar, ivec3(i + ivec2(-1, 0), 0), 0).r, texelFetch(uHeightFar, ivec3(i, 0), 0).r, texelFetch(uHeightFar, ivec3(i + ivec2(1, 0), 0), 0).r, texelFetch(uHeightFar, ivec3(i + ivec2(2, 0), 0), 0).r)); }
+float shapeRow(ivec2 i, vec4 u) { return dot(u, vec4(texelFetch(uLandHeights, ivec3(i + ivec2(-1, 0), 0), 0).r, texelFetch(uLandHeights, ivec3(i, 0), 0).r, texelFetch(uLandHeights, ivec3(i + ivec2(1, 0), 0), 0).r, texelFetch(uLandHeights, ivec3(i + ivec2(2, 0), 0), 0).r)); }
 float shapeAt(vec2 p) {
   vec2 f = p * 2. + 512.; ivec2 i = ivec2(f); vec2 k = f - vec2(i); vec4 u = curve(k.x);
   return dot(curve(k.y), vec4(shapeRow(i + ivec2(0, -1), u), shapeRow(i, u), shapeRow(i + ivec2(0, 1), u), shapeRow(i + ivec2(0, 2), u)));
@@ -124,7 +125,7 @@ float landHeight(vec2 p) { return landHeightAs(p, 0.); }
 
 export const LAND = `
 ${PIECES_AT}
-uniform sampler2D uLandNear, uCoverNear;
+uniform sampler2D uLandNear;
 uniform highp sampler2DArray uLandFar;
 uniform sampler2D uLandFine;
 uniform float uFineIn;                               // 0..1, how much of it is there
@@ -135,7 +136,7 @@ vec2 leanOf(vec2 raw) { vec2 n = (raw * 255. - 128.) / 127.; return n / sqrt(max
 void bring(ivec2 c, float share, vec2 p, vec2 dx, vec2 dy, inout vec2 lean, inout vec3 cover) {
   vec2 q = p + pieceAt(c);
   lean += share * (leanOf(textureGrad(uLandNear, q / 128. + .5 + .5 / 2048., dx / 128., dy / 128.).rg) - leanOf(textureGrad(uLandFar, vec3(q / 512. + .5 + .5 / 1024., 0.), dx / 512., dy / 512.).rg));
-  cover += share * textureGrad(uCoverNear, q / 128. + .5 + .5 / 1024., dx / 128., dy / 128.).rgb;
+  cover += share * textureGrad(uLandFar, vec3(q / 128. + .5 + .5 / 1024., 6.), dx / 128., dy / 128.).rgb;
 }
 Land landAt(vec2 p, vec2 dx, vec2 dy) {
   float m = max(abs(p.x), abs(p.y));
@@ -143,7 +144,7 @@ Land landAt(vec2 p, vec2 dx, vec2 dy) {
   vec4 v = vec4(0.); vec3 k = vec3(0.); float salt = 0.;
   if (a > 0.) {
     v += a * textureGrad(uLandNear, p / 128. + .5 + .5 / 2048., dx / 128., dy / 128.);
-    k += a * textureGrad(uCoverNear, p / 128. + .5 + .5 / 1024., dx / 128., dy / 128.).rgb;
+    k += a * textureGrad(uLandFar, vec3(p / 128. + .5 + .5 / 1024., 6.), dx / 128., dy / 128.).rgb;
   }
   if (a < 1. && b > 0.) {
     vec3 q = vec3(p / 512. + .5 + .5 / 1024., 0.);
@@ -183,7 +184,7 @@ Land landAt(vec2 p, vec2 dx, vec2 dy) {
 `;
 export const LAND_ROUGH = `
 ${PIECES_AT}
-uniform sampler2D uLandNear, uCoverNear;
+uniform sampler2D uLandNear;
 uniform highp sampler2DArray uLandFar;
 // How much of the middle's own maps a point takes, as in landAt.
 float middleAt(vec2 p) { return 1. - smoothstep(60., 62.5, max(abs(p.x), abs(p.y))); }
@@ -207,7 +208,7 @@ vec4 landRough(vec2 p, float lod) {
   }
   return v;
 }
-vec3 coverNear(vec2 p, float lod) { return textureLod(uCoverNear, p / 128. + .5 + .5 / 1024., lod).rgb; }
+vec3 coverNear(vec2 p, float lod) { return textureLod(uLandFar, vec3(p / 128. + .5 + .5 / 1024., 6.), lod).rgb; }
 vec3 coverRough(vec2 p, float lod) {
   float a = middleAt(p); vec3 v = vec3(0.);
   if (a > 0.) v += a * coverNear(p, lod);

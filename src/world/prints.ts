@@ -1,14 +1,16 @@
 import * as THREE from 'three';
+import { PIECES_AT } from './glsl.ts';
 import type { Footfall, Ground } from './types.ts';
 
 const CELLS = 256,
   SLOTS = 8,
-  WIDE = CELLS * SLOTS * 2;
+  WIDE = CELLS * SLOTS * 2,
+  PIECES = 256,
+  ROWS = (PIECES * PIECES) / WIDE;
 export const LASTS = 90;
 
 export const PRINTS = `
-uniform highp sampler2D uPrints;
-uniform float uNow, uKeep;
+${PIECES_AT}uniform float uNow, uKeep;
 float printShade;                                    // how much sun the walls of the prints take away here
 // How deep a print is at a point, 0 above to -1 on its floor. q: x to the animal's left, y the way the foot points,
 // in radii. side: +1 for a left foot. toes: 5 and more is a pad with nails, 2 to 4 are toes, 1 is a hoof or a point.
@@ -43,11 +45,11 @@ vec4 printsAt(vec2 p, vec3 world, float gives) {
   ivec2 c = (ivec2(floor(p * 2.)) + ${CELLS * 8 + CELLS / 2}) & ${CELLS - 1}, at = ivec2(c.x * ${SLOTS * 2}, c.y);
   float flatSun = length(uSunDirection.xz), rise = uSunDirection.y / flatSun; vec3 eye = cameraPosition - world; float away = length(eye); eye /= away;
   for (int i = 0; i < ${SLOTS}; i++) {
-    vec4 a = texelFetch(uPrints, at + ivec2(i * 2, 0), 0);
+    vec4 a = texelFetch(uLandTable, at + ivec2(i * 2, 0), 0);
     if (a.z <= 0.) break;
     vec2 d = (p - a.xy) / a.z;
     if (dot(d, d) > 36.) continue;
-    vec4 b = texelFetch(uPrints, at + ivec2(i * 2 + 1, 0), 0);
+    vec4 b = texelFetch(uLandTable, at + ivec2(i * 2 + 1, 0), 0);
     // Toes before the point, how far they reach behind it, the side in the sign.
     float toes = floor(abs(b.w)), reach = fract(abs(b.w)) * 8., side = sign(b.w);
     float far = max(1.6, reach + .4);
@@ -88,18 +90,27 @@ export interface Prints {
     now: number,
     foot: Pick<Footfall, 'toes' | 'toe' | 'mass'> & { side: number },
   ): void;
+  lay(pieces: Float32Array): void;
   clear(): void;
   dispose(): void;
 }
 
 export function createPrints(_ground?: Ground): Prints {
-  const data = new Float32Array(WIDE * CELLS * 4),
+  const data = new Float32Array(WIDE * (CELLS + ROWS) * 4),
     next = new Uint8Array(CELLS * CELLS);
-  const texture = new THREE.DataTexture(data, WIDE, CELLS, THREE.RGBAFormat, THREE.FloatType);
+  const texture = new THREE.DataTexture(data, WIDE, CELLS + ROWS, THREE.RGBAFormat, THREE.FloatType);
   texture.needsUpdate = true;
+  const send = (from: number, rows: number) => {
+    for (let j = from; j < from + rows; j++) texture.addUpdateRange(j * WIDE * 4, WIDE * 4);
+    texture.needsUpdate = true;
+  };
   let seed = 0;
   return {
     texture,
+    lay(pieces) {
+      data.set(pieces, WIDE * CELLS * 4);
+      send(CELLS, ROWS);
+    },
     add(x, z, heading, radius, force, now, { toes, toe, side, mass }) {
       toes = Math.min(7, Math.max(1, Math.round(toes ?? (radius < 0.2 ? 3 : 5))));
       const long = toes > 4 || toes < 2 ? 1.1 : Math.min(5.5, Math.max(1.3, (toe ?? radius * 2) / radius));
@@ -136,11 +147,10 @@ export function createPrints(_ground?: Ground): Prints {
       texture.needsUpdate = true;
     },
     clear() {
-      data.fill(0);
+      data.fill(0, 0, WIDE * CELLS * 4);
       next.fill(0);
       texture.clearUpdateRanges();
-      for (let j = 0; j < CELLS; j++) texture.addUpdateRange(j * WIDE * 4, WIDE * 4);
-      texture.needsUpdate = true;
+      send(0, CELLS + ROWS);
     },
     dispose() {
       texture.dispose();

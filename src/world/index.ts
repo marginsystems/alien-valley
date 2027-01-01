@@ -140,7 +140,7 @@ export async function createWorld({
     uSoil: { value: soil },
     uNow: { value: 0 },
     uNoise: { value: noiseMap() },
-    uPrints: { value: prints.texture },
+    uLandTable: { value: prints.texture },
     uBodies: { value: contact.texture },
     uBodiesAt: { value: contact.where },
   } as WorldUniforms;
@@ -191,8 +191,8 @@ export async function createWorld({
   onLight(world);
   renderer.compile(terrain.mesh, camera, scene);
   mark('ground asked for');
-  const [{ sunNear, sunFar, ...open }, rocks, places] = await Promise.all([
-      loadLand(assets, ground, river.water, look),
+  const [{ sunNear, sunFar, pieces, ...open }, rocks, places] = await Promise.all([
+      loadLand(assets, ground, river.water, look, renderer),
       loadRocks(assets, uniforms, look, ground, sun.tight),
       loadPlaces(assets, terrain.make, look),
     ]),
@@ -201,6 +201,7 @@ export async function createWorld({
     (land as Pictures)[k] = uniforms[k];
     (land as Pictures)[k].value = open[k].value;
   }
+  prints.lay(pieces);
   mark('ground and rocks open');
 
   const litter = look.litter ? createLitter(rocks, uniforms, look.litter) : null;

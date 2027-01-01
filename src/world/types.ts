@@ -127,13 +127,10 @@ export interface WorldLight {
 }
 
 export interface LandMaps {
-  uHeightNear: IUniform<DataTexture>;
-  uHeightFar: IUniform<DataArrayTexture>;
+  uLandHeights: IUniform<DataArrayTexture>;
   uRelief: IUniform<DataTexture>;
-  uPieces: IUniform<DataTexture>;
   uLandNear: IUniform<DataTexture>;
   uLandFar: IUniform<DataArrayTexture>;
-  uCoverNear: IUniform<DataTexture>;
   uGroundColour: IUniform<DataArrayTexture>;
   uGroundRelief: IUniform<DataArrayTexture>;
 }
@@ -161,7 +158,7 @@ export interface LightUniforms {
   uSoil: IUniform<Color>;
   uNow: IUniform<number>;
   uNoise: IUniform<DataTexture>;
-  uPrints: IUniform<DataTexture>;
+  uLandTable: IUniform<DataTexture>;
   uBodies: IUniform<Texture>;
   uBodiesAt: IUniform<Vector4>;
   uLandFine: IUniform<DataTexture>;

@@ -53,7 +53,7 @@ async function start({ hour, width }: { hour: number; width: number }) {
   g.advance(dt, idle);
   g.rushIn = 0;
   const u = storm.air.uniforms;
-  for (const name of ['uHeightNear', 'uHeightFar', 'uRelief', 'uReliefAt', 'uPieces']) {
+  for (const name of ['uLandHeights', 'uRelief', 'uReliefAt', 'uLandTable']) {
     if (!world.uniforms[name] || u[name] !== world.uniforms[name]) throw Error('Storm missing ' + name);
   }
   (window as RoverPage).crossing = ({ name, time, yaw, pitch, at, wave }) => {

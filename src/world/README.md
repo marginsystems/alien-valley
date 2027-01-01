@@ -46,7 +46,7 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
   hand for each place. The big ones are in `ground.planted.big` with a radius; the far side (x and z large) stays bare. Three levels each, they change dot by dot.
 - **Air.** `HAZE` and `MIST` in `glsl.ts`: far things fade into the colour of the sky behind them, and the ground mist lies up to about ten metres high. `rimLight` gives edges against the sun.
 - **Prints** (`prints.ts`). `world.step({mass})`: how deep a foot sinks goes with the logarithm of the mass; soft sand gives more than gravel, mud by the water most, crust hardly.
-- The ground's shader uses all 16 textures a fragment shader may have. One more and it does not link: put new numbers into a free channel of `uLandFar` or `uPieces`.
+- The ground reads 16 textures, its two shaders together, and that is where Three.js begins to warn, several times a picture. Put new numbers into a free channel or layer of a map it has ([Sixteen textures](../../docs/world.md#sixteen-textures)).
 - `weather.fill(seed, x, z)` and `weather.drift(share)` lay fresh sand, on the lee side of stones and in tongues along the wind. `clear()` takes it away.
 - **The wide land.** People and vehicles may go anywhere within `ground.half` (224 m) of the middle, in x and in z. It ends by itself: a dry gully
   or a step of rock, 4 to 5 m high, wanders along 200 to 221 m out. Down into the gully it goes gently, so a crawler that runs in lands on its wheels and

@@ -440,11 +440,10 @@ export type AirUniforms = {
   uLitNow: THREE.IUniform<THREE.Color>;
   uDisc: THREE.IUniform<number>;
   uGone: THREE.IUniform<THREE.Vector3>;
-  uHeightNear: THREE.IUniform<THREE.DataTexture>;
-  uHeightFar: THREE.IUniform<THREE.DataArrayTexture>;
+  uLandHeights: THREE.IUniform<THREE.DataArrayTexture>;
   uRelief: THREE.IUniform<THREE.DataTexture>;
   uReliefAt: THREE.IUniform<number>;
-  uPieces: THREE.IUniform<THREE.DataTexture>;
+  uLandTable: THREE.IUniform<THREE.DataTexture>;
 };
 
 export interface Air extends StormAir {
@@ -601,11 +600,10 @@ export function createAir({ renderer, scene, world, quality }: AirOptions): Air 
     uLitNow: { value: new THREE.Color() },
     uDisc: { value: 10 },
     uGone: { value: new THREE.Vector3() },
-    uHeightNear: world.uniforms.uHeightNear,
-    uHeightFar: world.uniforms.uHeightFar,
+    uLandHeights: world.uniforms.uLandHeights,
     uRelief: world.uniforms.uRelief,
     uReliefAt: world.uniforms.uReliefAt,
-    uPieces: world.uniforms.uPieces,
+    uLandTable: world.uniforms.uLandTable,
   };
   const make = (
     name: string,

@@ -54,8 +54,9 @@ Nobody is hurt and nothing can be shot.
   white.
 - Light that is only added to sunlit sand ends up white, whatever its colour. Cone and patch therefore also cover what is
   behind them (premultiplied alpha), that is what keeps them blue at noon.
-- There is no Three.js light in it. The ground already uses all 16 texture units, one more shadow map or light would not
-  fit. The cone is marched in its own shader and finds the ground through a height map.
+- There is no Three.js light in it. The ground already reads 16 textures ([Sixteen textures](world.md#sixteen-textures)),
+  one more shadow map would bring the warnings of Three.js back. The cone is marched in its own shader and finds the
+  ground through a height map.
 - `src/drone/height-window.ts` samples 192 x 192 heights of 0.28 m around the two nearest beams, a few hundred per frame.
   A beam stays dark until its window is full, about 50 drawn frames on a computer and 90 on a phone. A script that
   advances the clock without drawing never sees a beam.

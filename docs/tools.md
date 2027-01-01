@@ -461,6 +461,25 @@ Shaders that are only built while somebody plays. Each of them is a hitch. `QUAL
 node tools/game/shaders.ts [seconds=420] [valley=1] [query]
 ```
 
+### units.ts
+
+How many textures every material binds while the bot plays, then in the heat view and in a storm. Names the textures of
+those above 16 and ends with exit code 1 if there is one, see [Sixteen textures](world.md#sixteen-textures).
+
+```sh
+node tools/game/units.ts [seconds=45] [quality=1] [query]
+```
+
+### same.ts
+
+Do two builds draw the same? Eleven places in three lights, with prints, the heat view and a storm, drawn by both with the
+same steps. Every picture is compared pixel by pixel. The first build runs twice, which shows what differs by itself. It
+also times 120 pictures of every place. `rounds` above 1 times both builds again, by turns.
+
+```sh
+node tools/game/same.ts [out=shots/same] [before=dist-before] [after=dist] [quality=1] [width=1280] [rounds=1]
+```
+
 ### film.ts
 
 Films takes of the real game, with its words and its sound.
