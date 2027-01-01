@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { JOINTS } from './glsl.ts';
 
 const TO_TEXTURE = new T.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
@@ -10,11 +11,24 @@ export class SunShade {
   declare private readonly target: T.WebGLRenderTarget;
   declare private readonly camera: T.OrthographicCamera;
   private readonly scene = new T.Scene();
-  private readonly material = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide });
+  declare private readonly material: T.ShaderMaterial;
   declare private readonly reach: number;
   declare private readonly middle: T.Vector3;
 
-  constructor(size: number, reach: number, middle: T.Vector3) {
+  constructor(size: number, reach: number, middle: T.Vector3, joints: T.Matrix4[]) {
+    this.material = new T.ShaderMaterial({
+      side: T.DoubleSide,
+      colorWrite: false,
+      uniforms: { uJoints: { value: joints } },
+      defines: { JOINT_COUNT: joints.length },
+      vertexShader: `
+        attribute vec4 tag;
+        ${JOINTS}
+        void main() {
+          gl_Position = projectionMatrix * modelViewMatrix * (joint(tag.w) * vec4(position, 1.));
+        }`,
+      fragmentShader: 'void main() { gl_FragColor = vec4(0.); }',
+    });
     this.size = size;
     this.reach = reach;
     this.middle = middle;

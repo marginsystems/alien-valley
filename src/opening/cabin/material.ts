@@ -8,6 +8,7 @@ export type LitBy = 'map' | 'points' | 'probes';
 export interface SharedUniforms {
   [name: string]: T.IUniform;
   uEye: T.IUniform<T.Vector3>;
+  uArc: T.IUniform<T.Vector4>;
   uSun: T.IUniform<T.Color>;
   uSunWay: T.IUniform<T.Vector3>;
   uAir: T.IUniform<number>;
@@ -44,6 +45,7 @@ export function sharedUniforms(
 ): SharedUniforms {
   return {
     uEye: { value: new T.Vector3() },
+    uArc: { value: new T.Vector4(0, 0, 0, 0) },
     uWeight: { value: light.weights },
     uLamp: { value: light.lamps },
     uProbe: { value: light.volumes },

@@ -68,11 +68,12 @@ def box(w, h, d, b=.004, seg=2, r=0, rim=.014, back=False, n=4):
     return prism(rounded(w, h, r, n), d, min(b, w * .3, h * .3, d * .9), seg, rim if min(w, h) > rim * 5 else 0, back)
 
 def ring(w, h, r, wide, d, b=.004, n=6, seg=2, out=0):        # a frame round an opening of w x h, wide out from it, d high
+    b = min(b, .43 * wide)
     inner, outer = rounded(w, h, r, n), rounded(w + 2 * wide, h + 2 * wide, r + wide, n)
     prof = [(0, 0)] + [(b - b * math.cos(t), d - b + b * math.sin(t)) for t in np.linspace(0, math.pi / 2, seg + 1)] + [(1 - 0, 0)]
     # across: 0 at the opening, 1 at the outside
     pts = [(0., 0., 1), (0., d - b, 1)] + [((b - b * math.cos(t)) / wide, d - b + b * math.sin(t), 1) for t in np.linspace(0, math.pi / 2, seg + 1)[1:]]
-    m = min(.4, .012 / wide); pts += [((b / wide) + m, d, 0), (1 - (b / wide) - m, d, 0)] + [(1 - (b - b * math.sin(t)) / wide, d - b + b * math.cos(t), 1) for t in np.linspace(0, math.pi / 2, seg + 1)] + [(1., -out, 0)]
+    m = min(.4, .012 / wide, .48 - b / wide); pts += [((b / wide) + m, d, 0), (1 - (b / wide) - m, d, 0)] + [(1 - (b - b * math.sin(t)) / wide, d - b + b * math.cos(t), 1) for t in np.linspace(0, math.pi / 2, seg + 1)] + [(1., -out, 0)]
     k = len(inner); v, wear, f = [], [], []
     for a, z, q in pts:
         for i in range(k): v.append((inner[i][0] * (1 - a) + outer[i][0] * a, inner[i][1] * (1 - a) + outer[i][1] * a, z)); wear.append(q)

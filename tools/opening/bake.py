@@ -45,7 +45,7 @@ elif job == 'uv':
 else:
     bpy.ops.wm.open_mainfile(filepath=FILE); obs = {o.name: o for o in bpy.data.objects if o.type == 'MESH' and not o.hide_render}; name = a[1]; lamps, sky, open_, shut, sun = GROUPS[name]; S = light.cycles(64, 8); [setattr(x, 'default_value', BOOST.get(k, 1.) if k in lamps else 0) for k, v in light.wire().items() for x in v]; light.world().default_value = sky; light.hatch(obs, open_); light.outside(); shut and light.shutters()
     if sun: light.sun(math.pi)
-    for k in ('charm', 'pen'): obs[k].hide_render = True
+    for k in ('charm', 'pen', *json.loads(S['joints'])): obs[k].hide_render = True
     if job == 'light':
         size, samples = int(a[2]) if len(a) > 2 else 1024, int(a[3]) if len(a) > 3 else 64; S.cycles.samples = samples; S.cycles.use_denoising = False; b = S.render.bake; b.use_pass_direct = not sun; b.use_pass_indirect = True; b.use_pass_color = False; b.margin = 6; b.margin_type = 'EXTEND'; t = time.time()
         im = bpy.data.images.new('light', size, size, float_buffer=True, alpha=False); im.colorspace_settings.name = 'Non-Color'; big = [obs[k] for k in BIG]

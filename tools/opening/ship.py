@@ -62,7 +62,10 @@ def button(f, w=.018, h=.014, lamp='', tint=GREY, group='cabin'):
 def led(f, lamp='led green', r=.0032, group='cabin'):
     c = {'led green': (.30, .62, .34), 'led amber': (.85, .42, .10), 'led red': (.80, .08, .04)}[lamp]; add(lathe([(r * 1.5, 0), (r * 1.5, .0012), (r * 1.1, .002)], 10), f, 'metal', STEEL, .7, True, group=group); add(lathe([(r, .001), (r * .9, r * .8), (r * .5, r * 1.25), (.0001, r * 1.4)], 10), f, 'lamp', c, 1, True, lamp=lamp, group=group)
 def gauge(f, i=0, r=.040, turn=-2.0, group='cabin'):
-    add(lathe([(r * 1.16, 0), (r * 1.16, .008), (r * 1.10, .012), (r * 1.0, .0125), (r * .97, .006)], 32), f, 'metal', DARK, 1, True, group=group); label(f, 'gauge %d' % i, r * 1.98, lift=.0058, group=group); add(box(r * .035, r * .78, .0008, .0003, 1), f.on(0, 0, .0075, turn).on(0, r * .28), 'plastic', (.55, .07, .03) if i < 2 else (.75, .70, .6), 1, True, group=group); add(lathe([(r * .10, .006), (r * .10, .0095), (.0001, .0098)], 12), f, 'plastic', BLACK, 1, True, group=group)
+    from controls import dial_face
+    add(lathe([(r * 1.16, 0), (r * 1.16, .008), (r * 1.10, .012), (r * 1.0, .0125), (r * .97, .006)], 32), f, 'metal', DARK, 1, True, group=group)
+    dial_face(f.on(0, 0, .00595), 'gauge %d' % i, r, group)
+    add(box(r * .035, r * .78, .0008, .0003, 1), f.on(0, 0, .0075, turn).on(0, r * .28), 'plastic', (.55, .07, .03) if i < 2 else (.75, .70, .6), 1, True, group=group); add(lathe([(r * .10, .006), (r * .10, .0095), (.0001, .0098)], 12), f, 'plastic', BLACK, 1, True, group=group)
 def screen(f, w, h, at, group='cabin', bezel=.014, d=.012):   # at: its rectangle in the picture that the game draws (x, y, w, h of 1)
     add(ring(w, h, .010, bezel, d, .003, 5), f, 'plastic', DARK, 1, group=group); q = quad(w + .004, h + .004, 8, 6); x, y = q.v[:, 0] / w, q.v[:, 1] / h; q.v[:, 2] = .0028 * (1 - (2 * x) ** 2) * (1 - (2 * y) ** 2) + .0016
     q.uv = [np.stack([at[0] + (q.v[list(t)][:, 0] / w + .5) * at[2], at[1] + (q.v[list(t)][:, 1] / h + .5) * at[3]], -1) for t in q.f]; add(q, f, 'screen', (1, 1, 1), 1, group=group, lamp='screens')
@@ -326,9 +329,6 @@ def nose():
         patch([(s * .74, 1.88, 2.0), (s * 1.26, 1.88, 1.46), (s * .98, 2.07, 1.46)]); [patch(t) for t in ([(s * 1.23, 1.91, 1.52), (s * 1.575, .84, 1.88), (s * 1.575, .84, 1.44)], [(s * 1.23, 1.91, 1.52), (s * 1.575, .84, 1.44), (s * 1.575, 1.46, 1.44)], [(s * 1.23, 1.91, 1.52), (s * 1.575, 1.46, 1.44), (s * 1.14, 1.92, 1.44)])]; patch([(s * .72, 1.92, 2.02), (s * .84, 1.92, 1.94), (s * .97, .84, 2.70), (s * .80, .84, 2.78)], DARK); patch([(s * 1.62, .90, 1.80), (s * .86, .90, 2.74), (s * .86, -.02, 2.74), (s * 1.62, -.02, 1.80)], DARK, 'metal'); patch([(s * 1.60, .92, 1.44), (s * 1.60, .92, 1.92), (s * 1.60, -.02, 1.92), (s * 1.16, -.02, 1.44)], DARK, 'metal')
     patch([(.95, .90, 2.74), (-.95, .90, 2.74), (-.95, -.02, 2.74), (.95, -.02, 2.74)], DARK, 'metal')
     # lamps and cover over the head, with the switches that lie overhead
-    q = Frame((0, 2.02, 1.02), (-1, 0, 0), (0, .10, .99)); q = Frame((0, 2.085, .93), (-1, 0, 0), (0, -.13, .99)); add(box(.34, .92, .055, .010, 3, .03), Frame(q.at + V(0, .035, 0), q.u, q.v) if q.n[1] < 0 else Frame(q.at, -q.u, q.v), 'paint', DARK, 1); q = q if q.n[1] < 0 else Frame(q.at, -q.u, q.v); q = q.on(0, 0, .021)
-    for r in range(5): [toggle(q.on(-.13 + i * .037, -.36 + r * .115), (i * 3 + r) % 4 != 0, r == 4 and i > 4) for i in range(8)]; label(q, 'row %d' % (r % 4), .0100, 0, -.36 + r * .115 + .030)
-    [knob(q.on(-.11 + i * .073, .205), .014, i * .9) for i in range(4)]; [button(q.on(-.13 + i * .037, .29), lamp=['led amber', '', '', 'led green'][i % 4], tint=[(.85, .42, .10), GREY, GREY, (.30, .62, .34)][i % 4]) for i in range(8)]; [led(q.on(-.13 + i * .037, .335), 'led green' if i % 5 else 'led amber') for i in range(8)]; label(q, 'stripes2', .012, 0, -.435)
     beacon(Frame((0, 1.985, 1.60), (1, 0, 0), (0, -.32, .95)) if Frame((0, 1.985, 1.60), (1, 0, 0), (0, -.32, .95)).n[1] < 0 else Frame((0, 1.985, 1.60), (-1, 0, 0), (0, -.32, .95)), 'alarm front')
     top = Frame((0, 1.975, 1.745), (-1, 0, 0), (0, -.316, .949)); top = top if top.n[1] < 0 else Frame(top.at, -top.u, top.v)
     for e in (-1, 1): add(box(.46, .17, .016, .005, 2, .03), top.on(e * .50, .165, .012, lean=.10), 'leather', DARK, 1); [add(lathe([(.009, 0), (.009, .030), (.0001, .031)], 12), top.on(e * .50 + k * .17, .075, 0), 'metal', STEEL, .8, True) for k in (-1, 1)]; louvres(top.on(e * .60, -.12, 0), .22, .085, .012); label(top, 'notice' if False else 'placard', .040, e * .285, -.155, lift=.001)
@@ -344,7 +344,8 @@ def console():
     knee = face(side[0], (1.292, .650)); add(box(W, .64, .012, .004, 2, .01), knee, 'paint', GREY, 1)
     body = [(1.44, .02), (1.312, .655), (1.722, .733), (1.908, .915), (1.96, .930), (2.74, .840), (2.74, .02)]; pts = [(-z, y) for z, y in body]; pts = pts if face_normal(np.array([(*p, 0) for p in pts]))[2] > 0 else pts[::-1]; add(prism(pts, 1.24, 0, 1, 0, True), Frame((-.62, 0, 0), (0, 0, -1), (0, 1, 0)), 'plastic', BLACK, 1, up=False)
     G = Frame((0, 0, 0), (1, 0, 0), (0, 0, -1))
-    def solid(foot, lo, hi, kind, tint, b=.006): pts = [(x, -z) for x, z in foot]; pts = pts if face_normal(np.array([(*p, 0) for p in pts]))[2] > 0 else pts[::-1]; add(prism(pts, hi - lo, b, 2, .014), G.on(0, 0, lo), kind, tint, 1); bolts(knee.on(0, 0, .012), around(W, .56, .02, .2), .005); louvres(knee.on(-.34, .02, .012), .34, .20, .016); louvres(knee.on(.34, .02, .012), .34, .20, .016); label(knee, 'ship small', .055, 0, .15, lift=.013); add(tube([(-.62, .640, 1.285), (.62, .640, 1.285)], .020, 16), None, 'leather', BLACK, 1, up=False)
+    def solid(foot, lo, hi, kind, tint, b=.006): pts = [(x, -z) for x, z in foot]; pts = pts if face_normal(np.array([(*p, 0) for p in pts]))[2] > 0 else pts[::-1]; add(prism(pts, hi - lo, b, 2, .014), G.on(0, 0, lo), kind, tint, 1)
+    bolts(knee.on(0, 0, .012), around(W, .56, .02, .2), .005); louvres(knee.on(-.34, .02, .012), .34, .20, .016); louvres(knee.on(.34, .02, .012), .34, .20, .016); label(knee, 'ship small', .055, 0, .15, lift=.013); add(tube([(-.62, .640, 1.285), (.62, .640, 1.285)], .020, 16), None, 'leather', BLACK, 1, up=False)
     deck = face(side[3], side[4]); L = math.dist(side[3], side[4]); add(box(W, L + .01, .014, .004, 2, .008), deck.on(0, 0, -.014), 'paint', DARK, 1)
     pan = face(side[4], side[5]); M = math.dist(side[4], side[5]); add(box(W, M + .015, .014, .004, 2, .008), pan.on(0, 0, -.014), 'paint', DARK, 1)
     # screens: wide one ahead, two beside it
@@ -394,12 +395,6 @@ def seat():
         webbing([S(s * .285, .43, .10), S(s * .24, .515, .16), S(s * .13, .505, .24), S(s * .06, .498, .30)], .046)
         # arms
         a = S(s * .335, .70, .20); add(box(.075, .40, .035, .010, 3, .025), Frame(a + V(0, -.035, 0), (0, 0, 1), (1, 0, 0)).on(0, 0, 0, math.pi / 2), 'paint', GREY, 1); add(cushion(.070, .36, .030, .028, .006, seed=17 + s), Frame(a, (1, 0, 0), (0, 0, -1)), 'leather', DARK, 1); add(box(.030, .06, .30, .006, 2, .01), Frame(S(s * .335, .37, .02), (0, 0, 1), (1, 0, 0)).on(0, 0, 0, math.pi / 2), 'metal', DARK, 1)
-    # stick on the left, throttle on the right
-    q = Frame(S(.335, .735, .40), (0, 0, 1), (1, 0, 0)); add(box(.085, .085, .030, .006, 2, .02), q.on(0, 0, -.04), 'plastic', DARK, 1, True); add(hose(np.array([q.to((0, 0, z))[0] for z in np.linspace(-.012, .030, 12)]), .026, 16, .010, .10), None, 'rubber', BLACK, 1, True, up=False); g = curve([q.to((0, 0, .02))[0], q.to((.004, 0, .06))[0], q.to((-.004, 0, .10))[0], q.to((.010, 0, .135))[0]], .008); add(sweep(g, [(.017 * math.cos(a), .014 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 17)[:-1]], sharp=70, scale=lambda t: .82 + .34 * math.sin(t * 2.6)), None, 'plastic', BLACK, 1, True, up=False); add(lathe([(.012, 0), (.0135, .006), (.010, .011), (.0001, .012)], 16), q.on(.010, 0, .136), 'plastic', RED, 1, True)
-    q = Frame(S(-.335, .735, .38), (0, 0, 1), (1, 0, 0)); add(box(.16, .085, .036, .008, 2, .02), q.on(0, 0, -.04), 'plastic', DARK, 1, True); add(box(.11, .008, .001, 0, 1), q.on(0, 0, -.0035), 'plastic', BLACK, 1, True); add(tube([q.to((-.02, 0, -.01))[0], q.to((.005, 0, .075))[0]], .006, 10), None, 'metal', STEEL, .7, True, up=False); add(box(.030, .080, .036, .010, 3, .012, back=True), q.on(.008, 0, .068, tip=.25), 'plastic', BLACK, 1, True); label(q, 'arrow', .012, .0, .030, lift=-.0035)
-    # pedals under the dash
-    for s in (1, -1): f = Frame((s * .14, .10, 1.24), (-1, 0, 0), (0, .85, .52)); f = f if f.n[2] < 0 else Frame(f.at, -f.u, f.v); add(box(.095, .17, .014, .004, 2, .015), f, 'tread', STEEL, 1, True); add(tube([(s * .14, .10, 1.25), (s * .14, .14, 1.40)], .010, 10), None, 'metal', DARK, 1, True, up=False)
-
 def small_things():
     n0 = len(parts); _small(); K = 1.7
     for p in parts[n0:]:
@@ -413,8 +408,11 @@ def _small():                                           # what moves by itself; 
     p = lathe([(.0004, -.070), (.0012, -.066), (.0036, -.054), (.0044, -.050), (.0044, .040), (.0040, .041), (.0044, .042), (.0044, .066), (.0030, .069), (.0024, .069), (.0022, .076), (.0001, .0765)], 14); add(p, Frame((0, 0, 0), (1, 0, 0), (0, 0, -1)), 'plastic', ORANGE, .6, True, up=False, group='pen'); add(box(.0028, .036, .0012, .0004, 1, back=True), Frame((0, .046, .0056), (1, 0, 0), (0, 1, 0)), 'metal', STEEL, .6, True, group='pen')
 
 def build():
+    from fieldwork import fieldwork
+    from controls import controls
+    from cockpit import overhead, keepsakes, services, trunk, stowage
     hinge = None
-    for part in (shell, ceiling, hatch_bay, ramp, bench, loose_panel, left_mid, right_mid, rack, pipes, lockers, berth, bulkhead, nose, console, seat, small_things):
+    for part in (shell, ceiling, hatch_bay, ramp, bench, loose_panel, left_mid, right_mid, rack, pipes, lockers, berth, bulkhead, nose, console, seat, small_things, controls, fieldwork, overhead, keepsakes, services, trunk, stowage):
         n = len(parts); got = part(); hinge = got if part is loose_panel else hinge; print('@  %-14s' % part.__name__, *('%s %d' % (k, sum(len(t) - 2 for p in parts[n:] if p['fine'] == b for t in p['f'])) for k, b in (('big', False), ('fine', True))))
     kinds = {}
     for p in parts: kinds[KINDS[p['kind']]] = kinds.get(KINDS[p['kind']], 0) + sum(len(t) - 2 for t in p['f'])
@@ -476,6 +474,12 @@ def scene():                                                  # everything in Bl
     for k, o in out.items(): print('@', k, len(o.data.vertices), 'points', sum(len(p.vertices) - 2 for p in o.data.polygons), 'triangles')
     return out, hinge
 def opened(fresh=None):                                       # the scene from disk if nothing has changed since, otherwise made anew
-    here = os.path.dirname(os.path.abspath(__file__)); file = WORK + '/ship.blend'; new = max(os.path.getmtime(f'{here}/{n}') for n in ('ship.py', 'shapes.py')); new = max(new, os.path.getmtime(WORK + '/decals.png'))
+    here = os.path.dirname(os.path.abspath(__file__)); file = WORK + '/ship.blend'; new = max(os.path.getmtime(f'{here}/{n}') for n in ('ship.py', 'shapes.py', 'cockpit.py', 'fieldwork.py', 'controls.py', 'linkage.py')); new = max(new, os.path.getmtime(WORK + '/decals.png'))
     if os.path.exists(file) and os.path.getmtime(file) > new and not fresh: bpy.ops.wm.open_mainfile(filepath=file); return {o.name: o for o in bpy.data.objects if o.type == 'MESH' and not o.hide_render}
-    out, hinge = scene(); bpy.context.scene['hinge'] = [*hinge.at, *hinge.u, *hinge.v]; bpy.context.scene['props'] = ' '.join(PROPS); bpy.ops.wm.save_as_mainfile(filepath=file, compress=False); return out
+    from linkage import pivots
+    out, hinge = scene()
+    bpy.context.scene['joints'] = json.dumps(pivots())
+    bpy.context.scene['hinge'] = [*hinge.at, *hinge.u, *hinge.v]
+    bpy.context.scene['props'] = ' '.join(PROPS)
+    bpy.ops.wm.save_as_mainfile(filepath=file, compress=False)
+    return out

@@ -1,9 +1,13 @@
 # Draws the labels of the ship into one picture and says where each lies: uv run --with pillow tools/opening/decals.py <out folder>
-import json, math, random, sys
+import json, math, os, random, sys
+from keepsakes import keepsakes
+from legends import control_labels
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 out = sys.argv[1]; S = 2048; sheet = Image.new('RGBA', (S, S), (255, 255, 255, 0)); place = {}; pen_x = pen_y = 8; row = 0; luck = random.Random(3)
 BOLD, FLAT, MONO = '/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf', '/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf', '/System/Library/Fonts/Menlo.ttc'
-font = lambda f, s: ImageFont.truetype(f, s)
+if not os.path.isfile(BOLD):
+    BOLD, FLAT, MONO = '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf', '/usr/share/fonts/truetype/freefont/FreeSans.ttf', '/usr/share/fonts/truetype/freefont/FreeMono.ttf'
+font = lambda f, s: ImageFont.truetype(f if os.path.isfile(f) else (FLAT if f.startswith('/') else f), s)
 def keep(name, im, px):                                       # px: how many of its pixels are one centimetre
     global pen_x, pen_y, row
     if pen_x + im.width + 8 > S: pen_x, pen_y, row = 8, pen_y + row + 8, 0
@@ -61,4 +65,13 @@ d.ellipse((188, 72, 222, 106), fill=(255, 236, 196))
 for j, (c, base, a) in enumerate([((132, 134, 128), 128, 14), ((98, 110, 92), 150, 18), ((58, 76, 52), 176, 12)]): d.polygon([(0, 220)] + [(x, base + a * math.sin(x * .021 * (1 + .4 * j) + j * 2) + a * .4 * math.sin(x * .07 + j)) for x in range(0, 301, 4)] + [(300, 220)], fill=c)
 d.rectangle((92, 158, 116, 176), fill=(150, 96, 70)); d.polygon([(88, 158), (104, 144), (120, 158)], fill=(92, 52, 42)); im = im.filter(ImageFilter.GaussianBlur(.9)); card = Image.new('RGBA', (330, 262), (232, 226, 210, 255)); card.paste(im, (15, 15)); ImageDraw.Draw(card).text((100, 238), 'home, spring', fill=(60, 60, 90), font=font('/System/Library/Fonts/Supplemental/Bradley Hand Bold.ttf', 20)); keep('photo', card, 27)
 im = Image.new('RGBA', (170, 170), (214, 186, 92, 255)); d = ImageDraw.Draw(im); f = font('/System/Library/Fonts/Supplemental/Bradley Hand Bold.ttf', 27); [d.text((14, 16 + i * 32), l, fill=(48, 44, 60), font=f) for i, l in enumerate(['feed no one!', 'log first', 'sample 12?', 'call Ada'])]; keep('note', im, 23)
+if len(sys.argv) > 2:
+    old = sys.argv[2]
+    sheet = Image.open(old + '/decals.png').convert('RGBA')
+    place = json.load(open(old + '/decals.json'))['at']
+pen_x, pen_y, row = 8, max(y + h for x, y, w, h, *_ in place.values()) + 8, 0
+control_labels(keep, text, rubbed, dial, BOLD, MONO)
+for i, word in enumerate(('ESSENTIAL', 'UTILITY', 'CABIN AIR', 'BATTERIES', 'BUS TIE', 'PULL TO ISOLATE', 'AUX POWER', 'COOLANT')):
+    keep('bus %d' % i, rubbed(text([word], 25, BOLD, PALE), .2, 150 + i), 26)
+keepsakes(keep)
 sheet.save(out + '/decals.png'); json.dump({'size': S, 'at': place}, open(out + '/decals.json', 'w')); print(len(place), 'labels, down to', pen_y + row)

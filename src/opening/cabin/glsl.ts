@@ -2,7 +2,17 @@ import { KINDS, kindIndex, type Kind } from './names.ts';
 
 const is = (...kinds: Kind[]): string => kinds.map((kind) => `kind == ${kindIndex(kind)}`).join(' || ');
 
+export const JOINTS = `
+  uniform mat4 uJoints[JOINT_COUNT];
+  mat4 joint(float id) {
+    if (id < 1.5) return mat4(1.);
+    return uJoints[int(id) - 2];
+  }`;
+
 export const VERTEX = `
+  #ifdef JOINT_COUNT
+    ${JOINTS}
+  #endif
   const vec3 SKIN = vec3(.697, .447, .5595);
   const float SKIN_AT = 2.5;
   attribute vec4 tint;
@@ -28,8 +38,15 @@ export const VERTEX = `
   flat varying ivec2 vTag;
   varying float vWear;
   void main() {
-    vPos = (uPlace * vec4(position, 1.)).xyz;
-    vNor = mat3(uPlace) * normal.xyz;
+    vec4 local = vec4(position, 1.);
+    vec3 norm = normal.xyz;
+    #ifdef JOINT_COUNT
+      mat4 part = joint(tag.w);
+      local = part * local;
+      norm = mat3(part) * norm;
+    #endif
+    vPos = (uPlace * local).xyz;
+    vNor = mat3(uPlace) * norm;
     vScan = uv;
     vTint = tint;
     vTag = ivec2(tag.xy + .5);
@@ -42,8 +59,8 @@ export const VERTEX = `
       vLit1 = lit1.rgb;
       vLit2 = lit2.rgb;
     #endif
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-    if (tag.w > .5 && dot(uEye, SKIN) > SKIN_AT) gl_Position = vec4(0., 0., 2., 1.);
+    gl_Position = projectionMatrix * modelViewMatrix * local;
+    if (tag.w == 1. && dot(uEye, SKIN) > SKIN_AT) gl_Position = vec4(0., 0., 2., 1.);
   }`;
 
 const HEAD = `
@@ -52,6 +69,7 @@ const HEAD = `
   precision highp sampler2DShadow;
   uniform vec3 uEye;
   uniform vec3 uWeight[9];
+  uniform vec4 uArc;
   uniform float uHome;
   uniform sampler3D uProbe[3];
   uniform vec3 uProbeAt;
@@ -122,6 +140,10 @@ const LIGHT = `
   }
 
   float shade(vec3 p, float spread) {
+    if (uSunWay.y > 0. && vPos.y > 2.01 && vPos.y < 2.065) {
+      vec2 roof = vPos.xz + uSunWay.xz * (max(0., 2.055 - vPos.y) / uSunWay.y);
+      if (all(lessThanEqual(abs(roof - vec2(1.27, .81)), vec2(.32, .65)))) return 0.;
+    }
     vec4 at = uShadeMatrix * vec4(p, 1.);
     if (any(lessThan(at.xyz, vec3(0.))) || any(greaterThan(at.xyz, vec3(1.)))) return 1.;
     float turn = grain() * 6.2831853, lit = 0.;
@@ -213,6 +235,9 @@ const SURFACE = `
   uniform sampler2DArray uPropColour;
   uniform sampler2DArray uPropRelief;
   uniform sampler2D uScreen;
+  #ifdef LIGHT_MAP
+    uniform sampler2D uLabel;
+  #endif
   uniform vec3 uLamp[11];
   #ifdef LIGHT_MAP
     uniform sampler2DArray uLight;
@@ -322,6 +347,13 @@ const MAIN = `
       albedo = pow(c, vec3(2.2));
       rough = relief.b;
       n = bumped(flatNor, relief.rg * 2. - 1., dx, dy, px, py);
+    #ifdef LIGHT_MAP
+    } else if (${is('decal')}) {
+      vec4 ink = textureGrad(uLabel, vec2(vScan.x, 1. - vScan.y), dx * vec2(1., -1.), dy * vec2(1., -1.));
+      if (ink.a < .2) discard;
+      albedo *= pow(ink.rgb, vec3(2.2));
+      rough = .51;
+    #endif
     } else if (${is('lamp')}) {
       rough = .30;
       float ahead = max(dot(n, v), 0.);
@@ -365,6 +397,15 @@ const MAIN = `
         float lit = shade(vPos + flatNor * (.004 + .008 * (1. - max(side, 0.))) + uSunWay * .003, 2.6);
         colour += uSun * lit * (matte * ndl + (f0 + (1. - f0) * .02) * shine(n, v, uSunWay, max(rough, .12)) * PI_);
       }
+    }
+    if (uArc.w > 0.) {
+      vec3 delta = uArc.xyz - vPos;
+      float r2 = max(dot(delta, delta), .0001);
+      vec3 toward = delta * inversesqrt(r2);
+      float direct = max(0., dot(n, toward));
+      float spill = .16 * (1. - smoothstep(.04, .46, r2));
+      vec3 intensity = vec3(1., .58, .24) * uArc.w * uArc.w / (.024 + r2);
+      colour += intensity * (matte * (direct + spill) + f0 * shine(n, v, toward, max(rough, .23)) * direct);
     }
     colour += glow;
     colour += beams(vPos);

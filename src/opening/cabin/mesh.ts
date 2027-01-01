@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Pivots } from './controls.ts';
 import { GROUPS, kindIndex } from './names.ts';
 
 type Span = [start: number, bytes: number];
@@ -16,6 +17,7 @@ interface MeshEntry {
 }
 
 interface Header {
+  joints: Pivots;
   meshes: Record<string, MeshEntry>;
   top: number[];
   unit: number;
@@ -33,6 +35,7 @@ export interface ProbeGrid {
 }
 
 export interface CabinData {
+  joints: Pivots;
   geometry: Map<string, T.BufferGeometry>;
   top: number[];
   hinge: { at: T.Vector3; along: T.Vector3; up: T.Vector3 };
@@ -187,6 +190,7 @@ export function readCabin(buffer: ArrayBuffer): CabinData {
   }
   const [x, y, z, ax, ay, az, ux, uy, uz] = header.hinge;
   return {
+    joints: header.joints,
     geometry,
     top: header.top,
     hinge: { at: new T.Vector3(x, y, z), along: new T.Vector3(ax, ay, az), up: new T.Vector3(ux, uy, uz) },

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { DOOR } from '../plan.ts';
+import { Controls, shoulder } from './controls.ts';
 import { glassMaterial, labelMaterial, sharedUniforms, surfaceMaterial, type SharedUniforms } from './material.ts';
 import { readCabin, unzip, type CabinData } from './mesh.ts';
 import { LightMix } from './mix.ts';
@@ -99,7 +100,7 @@ export async function createCabin(options: CabinOptions): Promise<Cabin> {
   const fetchFile: Fetch = (name) => fetch(base + name);
   let steps = 0;
   const step = (): void => onProgress?.(Math.min(1, ++steps / STEPS));
-  const most = Math.min(small ? 4 : 12, renderer.capabilities.getMaxAnisotropy());
+  const most = Math.min(small ? 4 : 16, renderer.capabilities.getMaxAnisotropy());
   const fits = (size: number): number => Math.min(small ? size / 4 : size, renderer.capabilities.maxTextureSize);
   const folder = small ? 'small/' : '';
   const named = (name: string, list: number[]): string[] => list.map((i) => `${folder}${name}${i}`);
@@ -121,7 +122,8 @@ export async function createCabin(options: CabinOptions): Promise<Cabin> {
 
   const screens = new Screens(most);
   const mix = new LightMix(data.probes, data.top);
-  const shade = new SunShade(small ? 1024 : 2048, 3.8, new T.Vector3(0.6, 0.9, 0));
+  const controls = new Controls(data.joints);
+  const shade = new SunShade(small ? 1024 : 2048, 3.8, new T.Vector3(0.6, 0.9, 0), controls.matrices);
   const textures = {
     scan: scan.texture,
     cloth: cloth.texture,
@@ -134,9 +136,9 @@ export async function createCabin(options: CabinOptions): Promise<Cabin> {
   };
   const shared = sharedUniforms(textures, mix, data.probes, shade);
   shared.uShines.value = options.shines ? 1 : 0;
-  const room = new Room(data, shared, small ? 6 : 12);
+  const room = new Room(data, shared, small ? 6 : 12, controls.matrices);
   const targets = [scan, cloth, propColour, propRelief, light];
-  return assemble(room, { renderer, reflections, screens, mix, shade, shared, targets, label });
+  return assemble(room, { renderer, reflections, screens, mix, shade, shared, targets, label, controls });
 }
 
 async function loadLabel(fetchFile: Fetch, anisotropy: number): Promise<T.Texture> {
@@ -180,7 +182,7 @@ class Room {
   private readonly parts: Part[] = [];
   private readonly darkness = darkness();
 
-  constructor(data: CabinData, shared: SharedUniforms, airSteps: number) {
+  constructor(data: CabinData, shared: SharedUniforms, airSteps: number, joints: T.Matrix4[]) {
     const geometry = (name: string): T.BufferGeometry => {
       const found = data.geometry.get(name);
       if (!found) throw new Error(`The cabin has no part called ${name}`);
@@ -189,6 +191,9 @@ class Room {
     const mapped = surfaceMaterial(shared, 'map', airSteps);
     const byPoint = surfaceMaterial(shared, 'points', airSteps);
     const alone = surfaceMaterial(shared, 'probes', airSteps);
+    const moving = surfaceMaterial(shared, 'probes', airSteps);
+    moving.defines.JOINT_COUNT = joints.length;
+    moving.uniforms.uJoints = { value: joints };
     const glass = glassMaterial(shared);
     this.hinge = data.hinge;
     this.group.name = 'cabin';
@@ -202,7 +207,9 @@ class Room {
     this.part(geometry('glass'), glass, 5);
     this.part(geometry('glass small'), glass, 5);
     this.ramp = [ramp, this.part(geometry('ramp glass'), glassMaterial(shared), 5)];
-    this.casters.push(cabin, ramp, this.panel);
+    const controls = this.part(geometry('linkage'), moving);
+    controls.frustumCulled = false;
+    this.casters.push(cabin, ramp, this.panel, controls);
     this.group.add(...this.darkness);
   }
 
@@ -242,6 +249,7 @@ class Room {
 }
 
 interface Works {
+  controls: Controls;
   renderer: T.WebGLRenderer;
   reflections: Reflections;
   screens: Screens;
@@ -299,7 +307,8 @@ function assemble(room: Room, works: Works): Cabin {
   const one = new T.Vector3(1, 1, 1);
   const pivot = new T.Vector3(DOOR.hinge.x, -0.02, DOOR.z);
   const forward = new T.Vector3(0, 0, 1);
-  const sparkFrom = hinge.at.clone().addScaledVector(hinge.up, -0.12).addScaledVector(out, 0.02);
+  const sight = new T.Vector3();
+  const { controls } = works;
   room.group.add(motes.points, sparks.lines);
 
   const around = (centre: T.Vector3, rotation: T.Quaternion): T.Matrix4 =>
@@ -308,6 +317,9 @@ function assemble(room: Room, works: Works): Cabin {
   const move = (dt: number, mood: CabinMood): CabinKnocks => {
     const knocks = { panel: flap.update(dt, mood.weight), pen: pen.update(dt, mood.weight) };
     charm.update(dt, mood.weight);
+    controls.update(dt, mood.screen, mood.weight);
+    const { spark } = controls;
+    shared.uArc.value.set(spark.x, spark.y, spark.z, Math.max(0, shared.uArc.value.w - dt * 2.8));
     turn.setFromAxisAngle(forward, -RAMP_SWING * mood.open);
     for (const part of room.ramp) room.place(part, around(pivot, turn), 1 - Math.min(1, mood.open * 1.6));
     turn.setFromAxisAngle(hinge.along, -flap.angle);
@@ -324,8 +336,16 @@ function assemble(room: Room, works: Works): Cabin {
       const knocks = move(dt, mood);
       room.group.updateWorldMatrix(true, true);
       inverse.copy(room.group.matrixWorld).invert();
-      shared.uEye.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse);
-      room.seenFrom(shared.uEye.value);
+      const eye = shared.uEye.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse);
+      camera.getWorldDirection(sight).transformDirection(inverse);
+      const x = shoulder(eye, sight, mood.screen);
+      if (x !== eye.x) {
+        eye.x = x;
+        camera.position.copy(eye).applyMatrix4(room.group.matrixWorld);
+        camera.parent?.worldToLocal(camera.position);
+        camera.updateMatrixWorld();
+      }
+      room.seenFrom(eye);
       shared.uSun.value.copy(mood.sun);
       shared.uSunWay.value.copy(mood.sunWay);
       shared.uOutside.value.copy(mood.sky);
@@ -345,7 +365,9 @@ function assemble(room: Room, works: Works): Cabin {
       flap.free = true;
     },
     spark(count) {
-      sparks.burst(sparkFrom, out, count);
+      controls.trip();
+      shared.uArc.value.w = count > 40 ? 0.56 : 0.43;
+      sparks.burst(controls.spark, out, count);
     },
     dispose() {
       room.dispose();

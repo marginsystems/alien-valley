@@ -40,6 +40,10 @@ def through(d):                                               # a cheek and a co
 if 'mesh' in want:
     blob = b''; head = {'meshes': {}, 'groups': GROUPS, 'unit': 1 / 9000, 'uv': 1 / 4000, 'grid': dict(at=(-1.5, .15, -2.6), step=(.5, .475, .5), n=(7, 5, 11))}; tops = {}
     names = ['cabin', 'ramp', 'panel', 'fine', 'decals', 'charm', 'pen', 'glass', 'glass small', 'ramp glass']; data = {k: np.load(f'{WORK}/out/{k}.npz') for k in names}; data['cabin'] = through(data['cabin'])
+    from linkage import linked
+    head['joints'] = json.load(open(WORK + '/joints.json'))
+    data['linkage'] = linked(WORK, head['joints'])
+    names.append('linkage')
     lit = [data[k]['lit'] for k in names if 'lit' in data[k]]; top = np.percentile(np.concatenate(lit), 99.7, axis=0) if lit else np.ones(9); maps = [f'{WORK}/bake/{g}-calm.npy' for g in GROUPS]
     top = np.array([max(t, np.percentile(np.load(m)[::4, ::4], 99.8)) if os.path.exists(m) else t for t, m in zip(top, maps)]); head['top'] = [float(x) for x in top]
     def put(b): global blob; at = len(blob); blob += b; return [at, len(b)]

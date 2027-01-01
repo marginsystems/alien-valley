@@ -17,3 +17,5 @@ for o in [o for o in bpy.data.objects if o.type == 'MESH' and not o.hide_render]
     if lit is not None: s, c = np.zeros((len(first), 9), np.float64), np.zeros(len(first)); np.add.at(s, back, lit); np.add.at(c, back, 1); data['lit'] = (s / c[:, None])[seen[np.argsort(at)]].astype(np.float32)
     np.savez(f'{WORK}/out/{o.name}.npz', **data); print('@', o.name, len(pick), 'points', len(tri), 'triangles', 'lit' if lit is not None else '')
 import json; names = bpy.context.scene['props'].split(); json.dump(names, open(WORK + '/props.json', 'w')); print('@ props', names)
+with open(WORK + '/joints.json', 'w') as file:
+    file.write(bpy.context.scene['joints'])

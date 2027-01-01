@@ -19,8 +19,10 @@ export interface Ramp {
   ground(x: number, z: number): number;
 }
 
-const ROOM = { right: -1.03, left: 1.47, back: -2.62, front: 1.2 };
-const SEAT = { from: -0.16, to: 0.32, r: 0.33 };
+const ROOM = { right: -1.03, left: 1.47, back: -2.46, front: 1.2 };
+const SEAT = { back: -0.29, half: 0.38 };
+const CONSOLES = { back: 0.31, front: 0.61, half: 0.485 };
+const COLUMN = 0.23;
 const SHUT = 1.82;
 const LEVEL = Math.PI / 2;
 const WIDE = DOOR.wide / 2;
@@ -61,17 +63,39 @@ export class CabinWalk implements Walker {
     }
     at.x = Math.min(at.x, ROOM.left - r);
     at.z = clamp(at.z, ROOM.back + r, ROOM.front - r);
-    const nearest = clamp(at.z, SEAT.from, SEAT.to);
-    const dz = at.z - nearest;
-    const far = Math.hypot(at.x, dz);
-    const least = SEAT.r + r;
-    if (far >= least) return;
-    if (far < 1e-5) at.x = least;
-    else {
-      at.x *= least / far;
-      at.z = nearest + (dz * least) / far;
+    if (at.z < SEAT.back - r) return;
+    const side = at.x < 0 ? -1 : 1;
+    if (at.z < SEAT.back) {
+      const x = Math.max(0, Math.abs(at.x) - SEAT.half);
+      const z = at.z - SEAT.back;
+      const distance = Math.hypot(x, z);
+      if (distance < r) {
+        at.x += side * x * (r / distance - 1);
+        at.z = SEAT.back + z * (r / distance);
+      }
+      return;
     }
-    at.x = Math.max(at.x, ROOM.right + r);
+    const edge = at.z < CONSOLES.back ? SEAT.half : COLUMN;
+    at.x = side * Math.max(Math.abs(at.x), edge + r);
+    if (side < 0 && -ROOM.right - CONSOLES.half < 2 * r) {
+      const x = Math.max(0, -at.x - CONSOLES.half);
+      at.z = Math.min(at.z, CONSOLES.back - Math.sqrt(Math.max(0, r * r - x * x)));
+      at.x = Math.min(at.x, -SEAT.half - r);
+      return;
+    }
+    const x = Math.max(0, Math.abs(at.x) - CONSOLES.half);
+    const z = at.z - clamp(at.z, CONSOLES.back, CONSOLES.front);
+    const distance = Math.hypot(x, z);
+    if (distance >= r) return;
+    if (distance === 0) at.x = side * (CONSOLES.half + r);
+    else {
+      at.x += side * x * (r / distance - 1);
+      at.z += z * (r / distance - 1);
+      if (at.z > ROOM.front - r) {
+        at.z = ROOM.front - r;
+        at.x = side * (CONSOLES.half + Math.sqrt(r * r - (at.z - CONSOLES.front) ** 2));
+      }
+    }
   }
 
   private keepInGate(at: FloorSpot, r: number): void {

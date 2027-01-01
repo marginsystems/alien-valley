@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from 'three';
-import { worldOf } from '../../src/opening/frame.ts';
+import { floorSpot, worldOf } from '../../src/opening/frame.ts';
 import { DOOR } from '../../src/opening/plan.ts';
 import { CabinWalk, restingAngle } from '../../src/opening/walk.ts';
 import { Player } from '../../src/game/player.ts';
@@ -11,6 +11,44 @@ const ground = valley();
 const height = (x: number, z: number): number => ground.height(x, z);
 const angle = restingAngle(height);
 const still = { x: 0, z: 0 };
+
+test('the post, pedals, consoles and rear storage leave the aisle to the hatch clear', () => {
+  const walk = new CabinWalk({ angle: () => angle, ground: height });
+  const place = (x: number, z: number): { x: number; z: number } => {
+    const spot = worldOf(x, 0, z, new T.Vector3());
+    walk.walk(spot);
+    return floorSpot(spot.x, spot.z, { x: 0, z: 0 });
+  };
+  assert.ok(place(0.1, 0.9).x >= 0.529);
+  assert.ok(place(0.48, 0.42).x >= 0.784);
+  assert.ok(place(-0.71, 0.23).z < 0.14);
+  assert.ok(place(-0.65, -2.38).z >= -2.161);
+  for (const z of [0.309, 0.311]) {
+    const p = place(-0.71, z);
+    assert.ok(p.x < -0.679 && p.z < 0.14);
+  }
+  for (const [x, z] of [
+    [0.68, -0.29],
+    [-0.68, -0.29],
+    [0.485 + Math.sqrt(0.3 ** 2 - 0.29 ** 2), 0.9],
+    [0.45, -2.16],
+  ]) {
+    for (const dx of [-0.001, 0.001]) {
+      for (const dz of [-0.001, 0.001]) {
+        const p = place(x + dx, z + dz);
+        assert.ok(Math.hypot(p.x - x, p.z - z) < 0.003);
+        const again = place(p.x, p.z);
+        assert.ok(Math.hypot(again.x - p.x, again.z - p.z) < 1e-6);
+      }
+    }
+  }
+  for (let i = 0; i <= 120; i++) {
+    const x = 0.86 + ((DOOR.inner - 0.86) * i) / 120;
+    const z = 0.62 + ((DOOR.z - 0.62) * i) / 120;
+    const p = place(x, z);
+    assert.ok(Math.hypot(p.x - x, p.z - z) < 1e-6);
+  }
+});
 
 function somebody(x: number, z: number, heading: number, open = angle) {
   const walk = new CabinWalk({ angle: () => open, ground: height });
