@@ -73,6 +73,7 @@ Blender 4.4, without a window. All of it writes into a work folder outside of th
 4. `look.py` renders the same views with Cycles, to hold the game against. `tools/opening/cabin/` shows the cabin alone in the browser, `tools/opening/film.ts` the whole sequence at any second.
 5. After a build, `node tools/opening/cabin/flight.ts shots/flight` captures seven points in the muted game and five extra directions in orbit, at the alarm and after waking. On an exclusive NVIDIA machine, `FREE=1 node tools/opening/cabin/flight.ts shots/timing time` holds the view at eight seconds and measures 480 frame intervals after warmup. The second measurement reads one pixel after each batch of 30 frames to include queued GPU work.
 6. `node tools/opening/cabin/travel.ts` checks the packed parts, hinge motion and room limits. `node tools/opening/cabin/flight.ts shots/lead motion` follows the cable and breakers through the first bang.
+7. `node tools/opening/trace.ts` plays the landing in real time and lists every long frame with what Chrome's graphics process did in it. Run it on a Windows machine that has never run the game: a second run finds the driver's cache filled and shows less.
 
 ## Code
 

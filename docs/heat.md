@@ -168,4 +168,6 @@ side, as through a body of clear jelly.
 - `shade`: nothing of the animal darkens the ground in the picture from below (`src/world/contact.ts`), so its draw
   range is 0 there.
 - `spare`: the materials of the first animal that leaves stay, and with them the shader.
+- `Game.born` keeps such an animal out of sight until its shader is ready. Without that the first one stops the picture for
+  0.3 s, in the opening right when the clouds part.
 - `dispose`: back to the animal as it was, with its own materials, shadows and callbacks, and without a veil.

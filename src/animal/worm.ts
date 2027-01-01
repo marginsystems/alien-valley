@@ -159,7 +159,19 @@ export async function createWorms({ seed, scene, world, renderer, camera, signal
     skins.push(base);
     base.ready(shared.geometry);
     scene.add(dust);
-    if (renderer && camera) renderer.compileAsync(dust, camera, scene).catch(() => {});
+    if (renderer && camera) {
+      const hidden: T.Object3D[] = [];
+      dust.traverse((o) => {
+        if (!o.visible) {
+          hidden.push(o);
+          o.visible = true;
+        }
+      });
+      const compiled = renderer.compileAsync(dust, camera, scene);
+      for (const o of hidden) o.visible = false;
+      dust.visible = false;
+      void compiled.catch(() => {}).then(() => (dust.visible = true));
+    }
     plans.forEach((plan, i) => {
       const skin = i ? createSkin({ plan, renderer, light: world.light, twin: base }) : base;
       if (i) skins.push(skin);

@@ -516,4 +516,5 @@ Separate banks and spray let a regular breach finish even when a storm crossing 
 - `dispose`: unwinds whatever was built, so a failed build leaves nothing in the scene. `bodies.push(mesh)` comes before
   `scene.add(mesh)`, because an `added` listener can throw after Three.js has already parented the mesh.
 - `compileAsync`: after the door opens, the quiet seconds before the first eruption compile the two sand shaders. It
-  must never hold up the entry or a late join, so nothing waits for it and errors are ignored.
+  must never hold up the entry or a late join, so the worm does not wait for it and errors are ignored. Only the sand
+  stays out of sight until then: drawn too early it stops the picture for 0.3 s, measured on an NVIDIA card.
