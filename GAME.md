@@ -6,7 +6,8 @@ through, and the herds know it first: when they stop, lift their heads and run, 
 
 First person, on foot. The look is the one we have: a nature film in low sun. No neon, no purple, no
 glowing holograms, no low poly, no cartoon. Things people made look used: painted metal, scuffed edges,
-rubber, dust in the corners.
+rubber, dust in the corners. One exception, by decision of the owner: the wardens scan in electric blue, like classic
+science fiction (`docs/drone.md`).
 
 One round takes 8 to 12 minutes.
 

@@ -400,6 +400,7 @@ export class Together {
       g.struck(m ?? { w: { yaw: e.y! }, kind: null });
     }
     if (typeof e.d === 'boolean') g.doorFrom(e.d, o);
+    if (Array.isArray(e.r)) g.drones?.told(e.r, o, g);
     if (Array.isArray(e.p) && e.p.length === 3 && e.p.every((v) => Math.abs(v) < 40000))
       this.marks = [
         ...this.marks.filter((m) => m.o !== o),
@@ -411,6 +412,9 @@ export class Together {
   }
   hit(o: Other, m: Mind): void {
     this.room.tell({ h: o.id, y: Math.round(m.w.yaw * 1000) / 1000, i: m.id });
+  }
+  warden(id: number, found: boolean): void {
+    if (this.crowded) this.room.tell({ r: [id, found ? 1 : 0] });
   }
   door(open: boolean): void {
     if (this.crowded) this.room.tell({ d: open });

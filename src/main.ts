@@ -9,6 +9,7 @@ import {
   createRides,
   createHeat,
   createPeople,
+  createDrones,
 } from './parts.ts';
 import { valley } from './game/valley.ts';
 import { Game } from './game/game.ts';
@@ -27,6 +28,7 @@ import { Explorer } from './game/explorer.ts';
 import type { Body, Coat, Form, Grown, Wish } from './animal/types.ts';
 import type { Sounds } from './game/game.ts';
 import type { Keys, Kind, Make, Valley } from './game/types.ts';
+import type { Drones } from './drone/index.ts';
 import type { Heat } from './heat/types.ts';
 import type { People } from './people/types.ts';
 import type { Pod } from './pod/types.ts';
@@ -42,6 +44,7 @@ type Built = [
   Promise<Heat | undefined>,
   Promise<Rides | undefined>,
   Promise<People | undefined>,
+  Promise<Drones | undefined>,
 ];
 type Kept = Record<string, number>;
 interface PageSounds extends Sounds {
@@ -52,6 +55,7 @@ interface Rehearsal {
   skins?: Creature[];
   stones?: boolean;
   storm?: boolean;
+  drones?: boolean;
 }
 interface Busy {
   busy?: boolean;
@@ -159,6 +163,7 @@ const soon = <P>(part: P) =>
         createHeat?.({ renderer, scene, camera, world, quality }),
         createRides?.({ renderer, scene, world, quality }),
         createPeople?.({ renderer, scene, camera, world, quality }),
+        ask.has('alone') ? null : createDrones?.({ renderer, scene, world, quality }),
       ].map(soon) as Built,
     );
 function lit(part: World) {
@@ -187,7 +192,7 @@ const world = await createWorld({
   },
 });
 mark('world');
-const [storm, pod, tool, heat, rides, people] = await (building ?? build(world));
+const [storm, pod, tool, heat, rides, people, drones] = await (building ?? build(world));
 net.people = people;
 if (heat) {
   const tread = world.step;
@@ -240,6 +245,7 @@ async function arrive(v: Valley) {
     rides,
     heat,
     people,
+    drones,
     valley: v,
     place: HOME,
     make,
@@ -440,6 +446,10 @@ const rehearse: Rehearsal = (g) =>
       rides.list[0].leave();
       await breath();
     }
+    if (drones && !rehearse.drones) {
+      rehearse.drones = true;
+      await drones.rehearse(camera, () => renderer.render(scene, camera), breath);
+    }
     if (!rehearse.storm) {
       rehearse.storm = true;
       storm.start({ from: 4.75, warn: 2, hold: 6 });
@@ -490,6 +500,7 @@ function listen(on = !loud, start = game.state !== 'title') {
     tool.sound(c, steps.out);
     heat?.sound(c, steps.out);
     for (const r of rides?.list ?? []) r.sound(c, steps.out);
+    drones?.sound(c, steps.out);
   }
   loud = on;
   if (audio) {
@@ -551,6 +562,7 @@ const lines = touch
       ['C', 'crouch'],
       ['E', 'door, crawler'],
       ['Q', 'heat view'],
+      ...(drones ? [['R', 'cloak']] : []),
       ['Tab', 'guide'],
       ['', 'left button scans'],
     ]
@@ -696,6 +708,7 @@ for (const [id, key] of [
   ['#padLamp', 'KeyL'],
 ])
   pad(id, () => input.hits.push(key));
+if (drones) pad('#padCloak', () => input.hits.push('KeyR'));
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) listen();
   if (e.code === 'Enter' && game.state === 'title' && document.activeElement === document.body) $('#go').click();
@@ -756,6 +769,7 @@ window.parts = {
   rides,
   heat,
   people,
+  drones,
   net,
   room,
   profile,

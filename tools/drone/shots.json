@@ -1,0 +1,280 @@
+{
+  "stills": {
+    "near-front": {
+      "height": 4,
+      "yaw": 0.6,
+      "look": [0.15, -0.25],
+      "beam": 0.05,
+      "fov": 50,
+      "around": {
+        "angle": 0.35,
+        "distance": 1.15,
+        "height": -0.05
+      }
+    },
+    "near-side": {
+      "height": 4,
+      "yaw": 0.6,
+      "look": [0.5, -0.1],
+      "fov": 50,
+      "around": {
+        "angle": 1.3,
+        "distance": 1.25,
+        "height": 0.3
+      }
+    },
+    "near-back": {
+      "height": 4,
+      "yaw": 0.6,
+      "look": [-0.3, 0.1],
+      "fov": 50,
+      "around": {
+        "angle": 3.6,
+        "distance": 1.2,
+        "height": 0.25
+      }
+    },
+    "near-under": {
+      "height": 4,
+      "yaw": 0.6,
+      "look": [0.2, -0.7],
+      "fov": 50,
+      "around": {
+        "angle": 0.7,
+        "distance": 1.0,
+        "height": -0.75
+      }
+    },
+    "near-eye": {
+      "height": 4,
+      "yaw": 0.6,
+      "look": [0, 0],
+      "beam": 0.3,
+      "fov": 45,
+      "around": {
+        "angle": 0.12,
+        "distance": 0.55,
+        "height": 0.03
+      }
+    },
+    "near-red": {
+      "height": 4,
+      "yaw": 0.6,
+      "look": [0, -0.2],
+      "beam": 0.6,
+      "alarm": 1,
+      "fov": 50,
+      "around": {
+        "angle": 0.5,
+        "distance": 1.1,
+        "height": -0.1
+      }
+    },
+    "beam-side": {
+      "height": 5,
+      "yaw": 0.6,
+      "look": [0, -0.5],
+      "beam": 1,
+      "person": [1.2, 9.5],
+      "standing": {
+        "at": [11, 5],
+        "facing": "spot",
+        "raise": 2.2
+      }
+    },
+    "beam-front": {
+      "height": 5,
+      "yaw": 0.6,
+      "look": [0.1, -0.42],
+      "beam": 1,
+      "sheet": 0.45,
+      "standing": {
+        "at": [5, 15],
+        "facing": "drone",
+        "raise": -1.5
+      }
+    },
+    "beam-back": {
+      "at": [14, -10],
+      "height": 5.5,
+      "yaw": 2.4,
+      "look": [0, -0.38],
+      "beam": 1,
+      "sheet": 0.55,
+      "standing": {
+        "at": [3, -9],
+        "facing": "spot",
+        "raise": 1
+      }
+    },
+    "beam-in": {
+      "height": 5,
+      "yaw": 0.6,
+      "look": [0, -0.33],
+      "beam": 1,
+      "sheet": 0.4,
+      "standing": {
+        "at": [0.2, 9.5],
+        "facing": "drone",
+        "raise": -1
+      }
+    },
+    "beam-red": {
+      "height": 4.2,
+      "yaw": 0.6,
+      "look": [0, -0.4],
+      "beam": 1,
+      "alarm": 1,
+      "person": [0, 8],
+      "standing": {
+        "at": [9, 6],
+        "facing": "spot",
+        "raise": 1.8
+      }
+    },
+    "beam-far": {
+      "height": 6,
+      "yaw": 0.6,
+      "look": [0, -0.35],
+      "beam": 1,
+      "standing": {
+        "at": [38, 12],
+        "facing": "spot",
+        "raise": 3
+      }
+    },
+    "beam-dust": {
+      "height": 5,
+      "yaw": 0.6,
+      "look": [0, -0.5],
+      "beam": 1,
+      "dust": 0.5,
+      "reach": 16,
+      "standing": {
+        "at": [9, 5],
+        "facing": "spot",
+        "raise": 2
+      }
+    },
+    "near-tail": {
+      "height": 4,
+      "yaw": 0.6,
+      "look": [0, 0],
+      "fov": 45,
+      "around": {
+        "angle": 3.0,
+        "distance": 0.9,
+        "height": 0.12
+      }
+    },
+    "near-top": {
+      "height": 4,
+      "yaw": 0.6,
+      "look": [0.2, -0.3],
+      "fov": 45,
+      "around": {
+        "angle": 0.9,
+        "distance": 0.8,
+        "height": 0.55
+      }
+    },
+    "beam-river": {
+      "at": [-26.1, 24.6],
+      "height": 4.5,
+      "yaw": 1.3,
+      "look": [0, -0.45],
+      "beam": 1,
+      "standing": {
+        "at": [9, 1],
+        "facing": "spot",
+        "raise": 1.6
+      }
+    }
+  },
+  "films": {
+    "film-walk": {
+      "drone": 0,
+      "stop": 1,
+      "from": [-7, 9],
+      "to": [9, 11],
+      "pace": 1.7,
+      "startAfter": 1,
+      "seconds": 16,
+      "picturesPerSecond": 1.5,
+      "camera": [13, 3]
+    },
+    "film-own": {
+      "drone": 0,
+      "stop": 1,
+      "from": [-7, 9],
+      "to": [9, 11],
+      "pace": 1.7,
+      "startAfter": 1,
+      "seconds": 16,
+      "picturesPerSecond": 1.5,
+      "camera": "own"
+    },
+    "film-run": {
+      "drone": 0,
+      "stop": 1,
+      "from": [-7, 9],
+      "to": [9, 11],
+      "pace": 4.4,
+      "startAfter": 1,
+      "seconds": 12,
+      "picturesPerSecond": 1.5,
+      "camera": "own",
+      "cloakAfter": 6
+    },
+    "film-storm": {
+      "drone": 0,
+      "stop": 1,
+      "from": [-7, 9],
+      "to": [9, 11],
+      "pace": 1.7,
+      "startAfter": 1,
+      "seconds": 10,
+      "picturesPerSecond": 1.5,
+      "camera": [13, 3],
+      "dust": 0.95
+    },
+    "film-turns": {
+      "drone": 0,
+      "stop": 1,
+      "from": [40, 40],
+      "to": [41, 40],
+      "pace": 0,
+      "seconds": 9,
+      "picturesPerSecond": 24,
+      "camera": "close",
+      "startAfter": 0,
+      "skip": 2.5,
+      "distance": 1.75,
+      "side": 0.75
+    },
+    "film-darts": {
+      "drone": 0,
+      "stop": 1,
+      "from": [40, 40],
+      "to": [41, 40],
+      "pace": 0,
+      "seconds": 9,
+      "picturesPerSecond": 24,
+      "camera": "close",
+      "skip": 15.2,
+      "distance": 2.7,
+      "side": 1.5
+    },
+    "film-hunt": {
+      "drone": 0,
+      "stop": 1,
+      "from": [-3, 9],
+      "to": [12, 13],
+      "pace": 4.4,
+      "startAfter": 1.2,
+      "seconds": 8,
+      "picturesPerSecond": 24,
+      "camera": "own"
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import type * as Three from 'three';
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { Creature } from './animal/creature.ts';
+import type { Drones } from './drone/index.ts';
 import type { Film, Live } from './film/types.ts';
 import type { Bot } from './game/bot.ts';
 import type { Explorer } from './game/explorer.ts';
@@ -44,6 +45,7 @@ export interface Parts {
   rides: Rides | undefined;
   heat: Heat | undefined;
   people: People | undefined;
+  drones: Drones | undefined;
   net: Together;
   room: Room;
   profile: Profile;

@@ -17,6 +17,7 @@ import { heard } from '../sound.ts';
 import { DOOR, HULL, PANE } from '../pod/plan.ts';
 import type { Form, Random, StepEvent } from '../animal/types.ts';
 import type { Walker } from '../animal/walker.ts';
+import type { Drones } from '../drone/index.ts';
 import type { Heat, HeatView } from '../heat/types.ts';
 import type { Together } from '../net/together.ts';
 import type { BodyState, Course, Goal, Other, SeatAt, Sky } from '../net/types.ts';
@@ -80,6 +81,7 @@ export interface GameOptions {
   rides?: { list: Ride[] } | null;
   heat?: Heat | null;
   people?: People | null;
+  drones?: Drones | null;
   seed?: number;
 }
 type Gloves = ReturnType<typeof makeGloves>;
@@ -106,6 +108,7 @@ export class Game {
   declare hud?: Hud;
   declare heat: Heat | null;
   declare people: People | null;
+  declare drones: Drones | null;
   declare home: Home;
   declare solid: Ground;
   declare ground: Ground;
@@ -232,6 +235,7 @@ export class Game {
     rides = null,
     heat = null,
     people = null,
+    drones = null,
     seed = 5,
   }: GameOptions) {
     Object.assign(this, {
@@ -304,6 +308,8 @@ export class Game {
     pod.door(false);
     this.finds = new Finds(this);
     this.far = new Far({ ground: g, home: place, seed: valley.number * 977 + 3 });
+    this.drones = drones;
+    drones?.settle(this);
   }
 
   kindsOf(wave: number): Kind[] {
@@ -761,6 +767,7 @@ export class Game {
         if (h === 'Escape' && this.reading) this.reading = false;
       }
 
+    this.drones?.update(dt, this, want);
     if (this.heat?.on && want?.zoom) this.heat.zoom = clamp(this.heat.zoom * Math.exp(want.zoom), 1, 6);
 
     const lead = !this.net || this.net.leads;
@@ -1763,6 +1770,7 @@ export class Game {
     if (this.net) for (const n of this.net.out) if (n.one?.group) o.people.push(n.one.group);
     if (this.self) o.people.push(this.self.group);
     for (const r of this.rides) o.warm.push(...r.warm);
+    if (this.drones) o.warm.push(...this.drones.warm);
     o.storm = this.storm.at(this.player.pos.x, this.player.pos.z);
     o.eye = this.player.eye;
     return o;
@@ -1876,6 +1884,7 @@ export class Game {
       a.shade.visible = a.focus.distanceTo(f) < reach * 1.5 + a.size * 2;
     }
     world.update(dt, camera, f, reach, this.seat ? 6 : undefined);
+    this.drones?.draw(dt, camera, this);
     if (heat) heat.render(dt, this.warmth());
     else this.renderer!.render(this.scene, camera);
   }

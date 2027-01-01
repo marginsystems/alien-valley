@@ -106,6 +106,7 @@ export interface GameEvent {
   i?: number;
   d?: boolean;
   p?: number[];
+  r?: number[];
 }
 
 export type RelayMessage =

@@ -20,6 +20,7 @@ folder read its file in `docs/`: it holds the measured numbers, the traps and th
 | `src/pod/`, `src/tool/`, `src/ride/`, `src/heat/` | landing pod, scanner, crawler, heat view                        | [pod](docs/pod.md), [tool](docs/tool.md), [ride](docs/ride.md), [heat](docs/heat.md) |
 | `src/people/`, `src/people/walk/`                 | the other explorers and how they walk                           | [people](docs/people.md), [walk](docs/walk.md)                                       |
 | `src/net/`                                        | several people in one valley                                    | [net](docs/net.md)                                                                   |
+| `src/drone/`                                      | the wardens: patrol, sight, blue scan, cloak                    | [drone](docs/drone.md)                                                               |
 | `test/`                                           | tests, same folders as `src/`                                   | [tests](docs/tests.md)                                                               |
 | `tools/`                                          | bakes, pictures, films, measurements; nothing of it ships       | [tools](docs/tools.md)                                                               |
 | `public/`                                         | baked files the page loads, written by `tools/`                 | never edit by hand                                                                   |

@@ -1,5 +1,6 @@
 import * as plain from './animal/standin.ts';
 import * as bare from './game/standin.ts';
+import type { createDrones as MakeDrones } from './drone/index.ts';
 import type { createHeat as MakeHeat } from './heat/index.ts';
 import type { createPeople as MakePeople } from './people/index.ts';
 import type { createPod as MakePod } from './pod/index.ts';
@@ -18,6 +19,7 @@ const all = import.meta.glob<Record<string, unknown>>([
     './ride/index.ts',
     './heat/index.ts',
     './people/index.ts',
+    './drone/index.ts',
   ]),
   ask = new URLSearchParams(globalThis.location?.search);
 const from = async <F>(folder: string, name: string, other: unknown): Promise<F> =>
@@ -32,3 +34,4 @@ export const createTool = await from<typeof MakeTool>('tool', 'createTool', bare
 export const createRides = await from<typeof MakeRides | null>('ride', 'createRides', null);
 export const createHeat = await from<typeof MakeHeat | null>('heat', 'createHeat', null);
 export const createPeople = await from<typeof MakePeople | null>('people', 'createPeople', null);
+export const createDrones = await from<typeof MakeDrones | null>('drone', 'createDrones', null);
