@@ -188,6 +188,9 @@ reason in a real animal. Free random numbers grow toys.
 - `COATS`: eight families: fox and copper, turquoise, yellow ochre, leaf and olive, carmine, kingfisher, ivory and bone,
   soot with the warning colours of a salamander. Six sRGB colours each: flank, back, belly, markings, horn, and the
   display colour of throat and crest.
+- Coats are as muted as real hides, about two thirds of a pure pigment. The low sun and the film curve make any colour
+  stronger: a pure green turns to neon at the water. The display colours and the light organs stay strong, so they are what
+  catches the eye. `test/animal/identity.test.ts` keeps the families apart.
 - A valley deals out families without replacement (`wish.coat`). The seed only chooses the variation within the family,
   so near neighbours never differ by a tint alone.
 - `own`: a single draw. Its fraction picks the variation, independent of the family. A second draw would shift all later

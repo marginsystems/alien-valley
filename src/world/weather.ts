@@ -18,6 +18,37 @@ vec3 sunUnder(vec2 p, vec3 here) { return uFront.w > 0. ? uFullSun * leftAt(p).r
 float skyUnder(vec2 p) { return uFront.w > 0. ? leftAt(p).a : 1.; }
 `;
 
+export const CLOUD = `
+uniform vec4 uCloud;                                 // the wall: height, depth, how thick its dust is, how low the sun stands
+uniform vec3 uCloudSky, uCloudGlow;
+float lobe(float c, float g) { return (1. - g * g) * .0795775 / pow(max(1. + g * g - 2. * g * c, 1e-4), 1.5); }
+float heaps(vec2 p) { p = p * mat2(.8, .6, -.6, .8); return abs(noise1(p / 96.) * 2. - 1.) * .52 + abs(noise1(p.yx / 41. + 7.3) * 2. - 1.) * .30 + abs(noise1(p / 17. + 3.1) * 2. - 1.) * .18; }
+// The light of the dust along a ray, and in w how much of what lies behind is left. end: metres to that.
+vec4 stormOver(vec3 p, vec3 d, float end) {
+  if (uCloud.z <= 0.) return vec4(0., 0., 0., 1.);
+  const vec3 REDDEN = vec3(1., 1.26, 1.70), TINT = vec3(.47, .305, .183), POWDER = vec3(.76, .555, .355);
+  float toward = dot(d.xz, uFront.xy), s = dot(p.xz, uFront.xy) - uFront.z, sunny = dot(d, uSunDirection), inner = smoothstep(-80., 90., s);
+  vec3 sky = mix(uCloudSky, vec3(dot(uCloudSky, vec3(.3, .5, .2))) * vec3(1.16, 1., .78), .65);
+  // Fine dust runs ahead of the wall.
+  float fine = exp(-.0017 * uCloud.z * exp(min(s, 0.) / 320.) * min(min(900., end), 1. / max(d.y / 150. - toward / 320., 1e-3)));
+  vec4 c = vec4((uFullSun * (.55 * lobe(sunny, .62) + .035) * POWDER + sky * TINT * 1.1) * (1. - fine), fine);
+  // Where the ray comes closest to the middle of the wall, in parts of its depth and height, and where it goes in.
+  vec2 a = vec2(max(uCloud.y - s, 0.) / uCloud.y, 0.), b = vec2(-toward / uCloud.y, d.y / uCloud.x);
+  float bb = max(dot(b, b), 1e-9), t = max(-dot(a, b) / bb, 0.); vec2 q = a + b * t; float l = dot(q, q);
+  float enter = clamp(t - sqrt(max(1. - l, 0.) / bb), 0., 4000.); if (enter > end) return c; vec3 face = p + d * enter;
+  float h = clamp(face.y - p.y, 0., uCloud.x), heap = heaps(vec2(dot(face.xz, vec2(uFront.y, -uFront.x)), h * 1.2 - uNow * 4.));
+  float cover = smoothstep(-6., 34., (1. - sqrt(l)) * uCloud.y * .95 + 92. * (heap - .36)) * (1. - exp(-7. * uCloud.z));
+  if (cover <= 0.) return c;
+  float rest = clamp((uCloud.y - 16. - dot(face.xz, uFront.xy) + uFront.z) / uCloud.y, 0., 1.), over = max(uCloud.x * sqrt(1. - rest * rest) - h, 0.), dust = .062 * uCloud.z, up = over * dust;
+  float along = dot(uSunDirection.xz, uFront.xy), sunk = over / max(uSunDirection.y, .08); if (along < 0.) sunk = min(sunk, 16. / max(-along, .05)); sunk *= dust;
+  float fold = mix(.62, 1.22, smoothstep(.12, .58, heap)) * mix(.62, 1., smoothstep(0., 70., h)), deep = max(up, sunk * .30 * uCloud.w);
+  vec3 lit = uFullSun * (.52 * (lobe(sunny, .70) * .62 + lobe(sunny, -.22) * .38) * POWDER * exp(-sunk * REDDEN) + .16 * TINT * exp(-sunk * uCloud.w * REDDEN * .36) * fold)
+    + sky * TINT * (.58 * exp(-up * .34) + .20) * fold
+    + uCloudGlow * TINT * (1. - exp(-.55 * up)) / (1. + .11 * deep) * exp(-vec3(.06, .086, .124) * deep) * mix(.34 * fold, 1., inner);
+  return mix(c, vec4(lit * 2.1, 0.), cover);             // flat heaps hide more of the sun than round ones
+}
+`;
+
 interface MixUniforms {
   uFrom: THREE.IUniform<THREE.Texture>;
   uLevel: THREE.IUniform<number>;
@@ -59,6 +90,9 @@ export function createWeather({
   Object.assign(uniforms, {
     uFront: { value: new THREE.Vector4(0, 0, 0, 0) },
     uFullSun: { value: full.sun.clone() },
+    uCloud: { value: new THREE.Vector4(1, 1, 0, 0) },
+    uCloudSky: { value: full.sky.clone() },
+    uCloudGlow: { value: new THREE.Color() },
     uUnder: { value: Array.from({ length: PLACES }, () => new THREE.Vector2(0, 1)) },
     uAir: { value: new THREE.Color(1, 1, 1) },
     uWind: { value: breeze.clone() },
@@ -163,6 +197,8 @@ export function createWeather({
       uniforms.uWind.value.copy(wind).multiplyScalar(0.16);
       uniforms.uKeep.value = keep;
       uniforms.uFront.value.set(front.x, front.z, front.distance, 1);
+      uniforms.uCloud.value.set(front.high, front.deep, front.thick, front.lean);
+      uniforms.uCloudGlow.value.copy(front.glow);
       for (let i = 0; i < PLACES; i++) under(i, uniforms.uUnder.value[i]);
 
       const level = Math.max(0.02, open, glow.r, glow.g, glow.b);
@@ -190,6 +226,7 @@ export function createWeather({
       uniforms.uWind.value.copy(breeze);
       uniforms.uKeep.value = 1;
       uniforms.uFront.value.set(0, 0, 0, 0);
+      uniforms.uCloud.value.z = 0;
       scene.environmentIntensity = 1;
       uSky.value.setRGB(1, 1, 1);
       uGlow.value.setRGB(0, 0, 0);
@@ -202,6 +239,7 @@ export function createWeather({
       full.strength = hour.strength;
       full.hour++;
       uniforms.uFullSun.value.copy(full.sun);
+      uniforms.uCloudSky.value.copy(full.sky);
       material.uniforms.uFrom.value = hour.target.texture;
       if (calm) clean();
       for (let l = 0; l < levels; l++) draw(l);

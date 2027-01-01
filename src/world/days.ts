@@ -294,8 +294,7 @@ export function createDays({
       const near = land.uLandNear.value,
         far = land.uLandFar.value;
       for (const p of pieces(near.image.width, near.image.height)) work.push(() => shade(near, hour.near, p));
-      for (const p of pieces(far.image.width, far.image.height, far.image.depth))
-        work.push(() => shade(far, hour.far, p));
+      for (const p of pieces(far.image.width, far.image.height, 3)) work.push(() => shade(far, hour.far, p));
       for (const p of pieces(skyDetail.image.width, skyDetail.image.height)) work.push(() => send(skyDetail, p));
       if (atOnce) while (work.length) work.shift()!();
       if (was && was !== step) {

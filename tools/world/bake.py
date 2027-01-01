@@ -12,7 +12,7 @@ from scipy.ndimage import gaussian_filter, maximum_filter
 from scipy.spatial import cKDTree
 here = Path(__file__).parent
 sys.path.insert(0, str(here))
-import land
+import land, stream
 from land import GRIDS, DIP, smooth, fbm, _hash
 
 out = here / '../../public/world'
@@ -24,7 +24,7 @@ def towards(az, el): return np.array([math.cos(el) * math.cos(az), math.sin(el),
 SUN = towards(az, el)
 LATER = {int(f.stem[3:]): towards(*[json.load(open(f))['sun'][k] for k in ('azimuth', 'elevation')]) for f in sorted(out.glob('day?.json'))}
 
-key = hashlib.sha1((here / 'land.py').read_bytes()).hexdigest()[:12]
+key = hashlib.sha1((here / 'land.py').read_bytes() + (here / 'stream.py').read_bytes()).hexdigest()[:12]
 kept = here / f'cache/land-{key}.npz'
 if kept.exists():
     H = dict(np.load(kept))
@@ -132,7 +132,8 @@ a4 = H['A'][::4, ::4]
 x, z, w = weights(a4, .25)
 mask = H['mask'][::4, ::4]
 inside = np.maximum(np.abs(x), np.abs(z)) < 63.3
-free = (1 - smooth(.02, .3, mask)) * inside
+wet = H['wet'][::4, ::4]
+free = (1 - smooth(.02, .3, mask)) * inside * (1 - .93 * wet)
 family = []
 for px, pz in zip(*scatter(x, z, w ** 1.5, 26, free * (np.hypot(x, z) > 9))):
     tall = rng.uniform(.55, 1.35)
@@ -140,10 +141,17 @@ for px, pz in zip(*scatter(x, z, w ** 1.5, 26, free * (np.hypot(x, z) > 9))):
 for px, pz in zip(*scatter(x, z, w ** 1.3, 230, free)):
     tall = .2 + .32 * rng.random() ** 1.6
     family.append((px, pz, put('block', px, pz, tall, rng.uniform(.2, .45)), tall))
-for px, pz in zip(*scatter(x, z, w, 1100, (1 - smooth(.04, .5, mask)) * inside)):
+for px, pz in zip(*scatter(x, z, w, 1100, (1 - smooth(.04, .5, mask)) * inside * (1 - .55 * wet))):
     put('stone', px, pz, .07 + .15 * rng.random() ** 2, rng.uniform(.18, .45))
-for px, pz in zip(*scatter(x, z, w, 3000, (1 - .55 * mask) * inside)):
+for px, pz in zip(*scatter(x, z, w, 3000, (1 - .55 * mask) * inside * (1 + 1.2 * wet))):
     put('pebble', px, pz, .03 + .05 * rng.random() ** 2, rng.uniform(.15, .45))
+rd, ri, _ = stream.near(x, z); ru = rd / stream.L['half'][ri]; clear = (1 - stream.L['ford'][ri]) ** 2 * inside * (np.hypot(x + 9, z - 7) > 7)
+for px, pz in zip(*scatter(x, z, w ** .5, 15, (ru < .86) * clear)):
+    tall = rng.uniform(.45, 1.15); family.append((px, pz, put('boulder', px, pz, tall + .35, rng.uniform(.25, .4)), tall))
+for px, pz in zip(*scatter(x, z, w ** .5, 34, np.exp(-((ru - 1.08) / .13) ** 2) * clear)):
+    tall = rng.uniform(.35, 1.3); family.append((px, pz, put('boulder', px, pz, tall, rng.uniform(.25, .42)), tall))
+for px, pz in zip(*scatter(x, z, w ** .5, 170, (ru < 1.35) * (ru > .35) * clear)):
+    tall = rng.uniform(.14, .45); family.append((px, pz, put('block', px, pz, tall, rng.uniform(.2, .45)), tall))
 for px, pz, r, tall in family:
     for _ in range(rng.poisson(5 if tall > .5 else 3)):
         a, d = rng.uniform(0, 6.283), r * (.8 + rng.exponential(.7))
@@ -199,7 +207,7 @@ for name, lo, hi in (('A', 0, near), ('B', near, len(placed))):
         if r > cell * 1.2: drift(add, cell, row[0], row[2], r, min(tall, .9), WIND[0], WIND[1])
     x, z = land.coords(name)
     m = np.maximum(np.abs(x), np.abs(z))
-    keep = (1 - smooth(61, 62.8, m)) * (1 - .8 * H['mask']) if name == 'A' else smooth(64.5, 67, m) * (1 - smooth(225, 240, m))
+    keep = (1 - smooth(61, 62.8, m)) * (1 - .8 * H['mask']) * (1 - H['wet']) if name == 'A' else smooth(64.5, 67, m) * (1 - smooth(225, 240, m))
     H[name] = (H[name] + np.clip(add, -.06, .22) * keep).astype(np.float32)
 
 
@@ -357,6 +365,7 @@ for a, b in land.LANES:
         starts.append({'x': round(float(s[0]), 2), 'z': round(float(s[1]), 2), 'heading': round(math.atan2(d[0], d[1]), 4), 'run': round(float(l - 8), 1)})
 info['starts'] = starts
 info['sun'] = SUN.round(6).tolist()
+info['river'], info['pools'] = stream.told([None if np.isnan(v) else float(v) for v in H['pools']])
 (out / 'top.bin').write_bytes(blob)
 json.dump(info, open(out / 'top.json', 'w'))
 log('top.bin', len(blob), [g['bytes'] for g in info['grids']], 'rock blocks', order.size, info['rocks']['bytes'])
@@ -471,6 +480,7 @@ def cover(k):
     if k == 'A':
         bare = np.maximum(bare * .8, H['block'][::2, ::2])
         sand = np.maximum(sand, .6 * H['mask'][::2, ::2] * smooth(-.3, .4, patch))
+        sand = np.maximum(sand, H['wet'][::2, ::2] * smooth(-.30, .10, patch) * .85); crust = crust * (1 - H['wet'][::2, ::2])
     return np.stack([gray(gaussian_filter(v, .7)) for v in (sand, bare, crust)], -1)
 
 

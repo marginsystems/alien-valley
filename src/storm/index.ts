@@ -89,7 +89,7 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
     toSun = light.sunDirection.value.clone(),
     falling: Rgb = [0, 0, 0],
     next = [0, 0, 0];
-  const height = light.sunDirection.value.y,
+  const height = 0.3275,
     first = [0, 0, 0],
     given: Rgb = [0, 0, 0];
   let hour = -1,
@@ -289,7 +289,16 @@ export async function createStorm({ renderer, scene, camera, world, quality = 1 
         air: haze,
         wind: blow,
         keep,
-        front: { x: now.x, z: now.z, distance: state.front },
+        front: {
+          x: now.x,
+          z: now.z,
+          distance: state.front,
+          high: state.high,
+          deep: state.deep,
+          thick: state.thick,
+          lean,
+          glow: air.uniforms.uGlow.value,
+        },
         under(i, out) {
           columns(state!, i * 100 - 1150, 2, up, pair);
           const p = pair[0] * state!.thick,

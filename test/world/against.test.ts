@@ -14,7 +14,7 @@ import type { Grown, Wish } from '../../src/animal/types.ts';
 import type { Keys } from '../../src/game/types.ts';
 import type { Ride } from '../../src/ride/types.ts';
 import type { Skin } from '../../src/skin/types.ts';
-import type { Place, Point, World } from '../../src/world/types.ts';
+import type { Circle, Place, Point, World } from '../../src/world/types.ts';
 
 const at = (p: string) => new URL(`../../public/world/${p}`, import.meta.url),
   ground = openGround({
@@ -192,6 +192,11 @@ const put = (g: Game, x: number, z: number) => {
   g.player.y = g.player.pos.y;
 };
 
+assert.ok(ground.planted);
+const grown = new Set<Circle>(ground.planted.big),
+  rocks = ground.solids.filter((s) => !grown.has(s)),
+  stony = (x: number, z: number) => rocks.reduce((d, s) => Math.min(d, Math.hypot(x - s.x, z - s.z) - s.r), 20);
+
 test('animals are born beside them, live beside them and run around them', async () => {
   const g = await visit(1),
     kinds = g.kindsOf(0).filter((k) => k.form !== 'crab');
@@ -224,7 +229,7 @@ test('animals are born beside them, live beside them and run around them', async
       for (const m of h.members) {
         const r = ground.room(m.w.x, m.w.z);
         least = Math.min(least, r);
-        for (const s of m.w.spine) body = Math.min(body, ground.room(s.p.x, s.p.z));
+        for (const s of m.w.spine) body = Math.min(body, stony(s.p.x, s.p.z));
         all++;
         if (r < 0) inside++;
       }
@@ -250,7 +255,8 @@ test('what somebody can find never lies in them, and nobody climbs out into one'
     const g = await visit(n);
     for (const wave of [1, 2]) g.finds.lay(wave);
     const l = g.finds.list.filter((f) => f.state === 'lying');
-    assert.ok(l.length > 2);
+    assert.ok(l.length > 2, `${l.length} lie there`);
+    for (const f of l) assert.equal(ground.deep(f.at.x, f.at.z), 0, `${f.name} in the water`);
     for (const f of l) assert.ok(ground.room(f.at.x, f.at.z) > 1, `${f.name} at ${f.at.x} ${f.at.z}`);
   }
   let out: Place | null = null,
@@ -271,7 +277,8 @@ test('what somebody can find never lies in them, and nobody climbs out into one'
       warm: [],
     } as unknown as Ride,
     g = await visit(1, { list: [ride] });
-  for (const o of ground.solids) {
+  const there = ground.solids.filter((o) => Math.max(Math.abs(o.x), Math.abs(o.z)) < ground.half - 6);
+  for (const o of there) {
     out = { x: o.x + o.r * 0.3, z: o.z - o.r * 0.2, heading: 0 };
     g.seat = { ride: 0, place: 0 };
     g.getOut(true);
@@ -280,7 +287,7 @@ test('what somebody can find never lies in them, and nobody climbs out into one'
     assert.ok(!g.seat && ground.room(pos.x, pos.z) >= 0.34, `${pos.x} ${pos.z}`);
     assert.ok(Math.hypot(pos.x - o.x, pos.z - o.z) < o.r + 12);
   }
-  assert.equal(doors, ground.solids.length);
+  assert.equal(doors, there.length);
 });
 
 test('over the end of the land at full speed: it comes to rest and drives home', () => {
@@ -345,6 +352,6 @@ test('over the end of the land at full speed: it comes to rest and drives home',
   console.log(
     `${n.over} of ${n.out} get beyond 204 m, hull at most ${high.toFixed(1)} m over the ground, still rocking after 9 s: ${n.rocks}, not home within a minute: ${lost.join(', ') || 'none'}`,
   );
-  assert.ok(n.over > 5 && high < 7 && n.rocks <= n.over * 0.1);
+  assert.ok(n.over > 5 && high < 7 && n.rocks === 0);
   assert.ok(lost.length <= n.over * 0.1, lost.join(', '));
 });

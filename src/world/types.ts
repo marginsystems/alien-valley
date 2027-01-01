@@ -1,10 +1,13 @@
+import type { Shape } from './flora.ts';
 import type {
+  BufferGeometry,
   Camera,
   Color,
   DataArrayTexture,
   DataTexture,
   IUniform,
   Light,
+  Mesh,
   ShaderMaterial,
   PerspectiveCamera,
   Scene,
@@ -97,6 +100,13 @@ export interface Ground {
   free(p: Point, radius?: number): boolean;
   end(x: number, z: number, margin?: number): number;
   hold(p: Point, margin?: number): boolean;
+  river: RiverRow[];
+  pools: Pool[];
+  planted: Growth | null;
+  wet: Uint8Array;
+  within(pool: number, x: number, z: number, more?: number): boolean;
+  stream(x: number, z: number, out?: Partial<Stream>): Stream | null;
+  deep(x: number, z: number, soil?: number): number;
 }
 
 export interface Sun {
@@ -123,7 +133,6 @@ export interface LandMaps {
   uLandNear: IUniform<DataTexture>;
   uLandFar: IUniform<DataArrayTexture>;
   uCoverNear: IUniform<DataTexture>;
-  uCover: IUniform<DataArrayTexture>;
   uGroundColour: IUniform<DataArrayTexture>;
   uGroundRelief: IUniform<DataArrayTexture>;
 }
@@ -131,6 +140,9 @@ export interface LandMaps {
 export interface WeatherUniforms {
   uFront: IUniform<Vector4>;
   uFullSun: IUniform<Color>;
+  uCloud: IUniform<Vector4>;
+  uCloudSky: IUniform<Color>;
+  uCloudGlow: IUniform<Color>;
   uUnder: IUniform<Vector2[]>;
   uAir: IUniform<Color>;
   uWind: IUniform<Vector3>;
@@ -179,7 +191,7 @@ export interface WeatherView {
   air: Color;
   wind: Vector3;
   keep: number;
-  front: Point & { distance: number };
+  front: Point & { distance: number; high: number; deep: number; thick: number; lean: number; glow: Color };
   under(i: number, out: Vector2): void;
 }
 
@@ -207,6 +219,7 @@ export interface Footfall {
   side?: number;
   toes?: number;
   toe?: number;
+  mass?: number;
 }
 
 export interface World {
@@ -249,4 +262,62 @@ export interface Look {
   fine: number;
   quality: Quality;
   defines: Record<string, number | string>;
+}
+
+export type RiverRow = [x: number, z: number, level: number, half: number, ford: number];
+export type Pool = [x: number, z: number, level: number, radius: number];
+export type Kind = 'tree' | 'fan' | 'pipes' | 'reeds' | 'cushion' | 'tuft' | 'crystals';
+export type Plant = [
+  x: number,
+  y: number,
+  z: number,
+  size: number,
+  cos: number,
+  sin: number,
+  seed: number,
+  glow: number,
+  leanX: number,
+  leanZ: number,
+];
+
+export interface Solid extends Circle {
+  kind: Kind;
+}
+
+export interface Stream {
+  level: number;
+  away: number;
+  half: number;
+  ford: number;
+  k: number;
+  dx: number;
+  dz: number;
+  rough: number;
+  still: number;
+  speed: number;
+}
+
+export interface Growth {
+  lists: Record<Kind, Plant[]>;
+  big: Solid[];
+  missed: string[];
+}
+
+export interface PlantKind {
+  make: (seed: number, level: number) => ReturnType<Shape['done']>;
+  shapes: number;
+  near: number;
+  far: number;
+}
+
+export interface Stand {
+  draw(meshes: Mesh<BufferGeometry>[], sun: Vector3): void;
+  dispose(): void;
+}
+
+export interface StandOptions {
+  renderer: WebGLRenderer;
+  uniforms: Uniforms;
+  quality: Quality;
+  half?: number;
 }

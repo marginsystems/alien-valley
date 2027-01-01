@@ -155,6 +155,22 @@ test('the scanner sees through the window and the open door, over the roof, and 
   assert.equal(g.wall(at(9, 0, 1.7), at(-9, 0, 7)), false, 'over the roof');
   assert.equal(g.wall(at(9, 4, 1.7), at(-9, 4, 1.5)), false, 'past it');
 });
+test('the first find stays near the pod, also when the ground before its door is under water', async () => {
+  const g = await visit(1),
+    { finds: f, home, solid } = g,
+    dry = solid.deep,
+    away = (x: number, z: number) => Math.hypot(x - home.x, z - home.z);
+  for (const o of f.list) o.state = 'none';
+  solid.deep = (x, z) => (away(x, z) < 16 ? 1 : dry(x, z));
+  try {
+    assert.ok(f.lay(0) > 0);
+  } finally {
+    solid.deep = dry;
+  }
+  const first = f.list.find((o) => o.state === 'lying')!,
+    d = away(first.at.x, first.at.z);
+  assert.ok(d >= 16 && d < 30, `it lies ${d.toFixed(1)} m away`);
+});
 test('things lie in the sand, can be picked up, kept and lost, and help the scanner', async () => {
   for (const number of [1, 2, 3]) {
     const g = await visit(number),
@@ -170,6 +186,8 @@ test('things lie in the sand, can be picked up, kept and lost, and help the scan
       const s = G.boundingBox!.getSize(new T.Vector3());
       assert.ok(Math.max(s.x, s.y, s.z) < 0.46 && Math.max(s.x, s.y, s.z) > 0.1, o.name + ' has a size for a hand');
     }
+    for (const o of f.list.filter((o) => o.state === 'lying'))
+      assert.ok(!((g.solid.deep?.(o.at.x, o.at.z) ?? 0) > 0), `${o.name} lies in the water of valley ${number}`);
     console.log(`valley ${number}:`, f.list.map((o) => `${o.kind.form} ${o.name}`).join(', '));
     const o = f.list.find((o) => o.state === 'lying')!;
     assert.ok(Math.hypot(o.at.x - g.home.x, o.at.z - g.home.z) > 6);

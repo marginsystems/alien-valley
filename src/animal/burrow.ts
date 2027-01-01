@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { clamp, seeded, smooth } from './random.ts';
+import { CROSSINGS } from '../world/crossings.ts';
 import type { Land } from './types.ts';
 
 type Crossing = [number, number, number, number];
@@ -27,14 +28,7 @@ export interface SandPaths {
   events: Dive[];
 }
 
-const crossings: Crossing[] = [
-  [102, 13, 77, 83],
-  [-69, 153, -114, 86],
-  [9, -100, 77, -118],
-  [-143, -46, -85, -36],
-  [140, 95, 95, 155],
-  [113, -81, 75, -26],
-];
+const crossings: readonly Crossing[] = CROSSINGS;
 
 function passage(ground: Land, [ax, az, bx, bz]: Crossing, lift: number, lean: number): Passage {
   const at = (x: number, z: number) => new Vector3(x, ground.height(x, z), z);

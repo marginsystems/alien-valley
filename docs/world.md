@@ -4,7 +4,8 @@
 interface is in [CONTRACT.md](../CONTRACT.md), how to use it in [src/world/README.md](../src/world/README.md).
 Hard-coded limits of the land are collected in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
-Draw order (`renderOrder`): rocks and places -1, ground 0, sky 900, dust 950, storm grains 960.
+Draw order (`renderOrder`): water -10 (among the see-through things, so after everything solid), rocks, places and plants
+-1, ground 0, sky 900, dust 950, storm grains and motes 960.
 
 ## contact.ts
 
@@ -15,6 +16,12 @@ Draw order (`renderOrder`): rocks and places -1, ground 0, sky 900, dust 950, st
   `MinEquation` gives both the lowest and the highest point. Heights count from `focus.y`.
 - `contactDefines(quality)`: how many ways to look (`CONTACT_WAYS`) and in how many steps (`CONTACT_STEPS`).
 - `draw(renderer, scene, focus, radius, own)`: `own` are the valley's meshes, which are not to be drawn here.
+
+## crossings.ts
+
+- `CROSSINGS`: where the great worms come out of the sand and go back in, both ends on open sand. Within 8 m of an end
+  the ground may not rise or fall a metre and no stone may lie there, `test/animal/worm.test.ts` checks it.
+- `SPARE`: two more that stay free for a visitor that comes with the storm. Nothing tall grows on any of these ways.
 
 ## days.ts
 
@@ -47,6 +54,7 @@ Draw order (`renderOrder`): rocks and places -1, ground 0, sky 900, dust 950, st
 - `MOST`: 2400 specks, enough for four animals running at once. The oldest are overwritten.
 - `add(x, y, z, heading, radius, force, loose, now)`: `radius` of the foot in metres, `force` 0..1, `loose` 0..1: how
   much there is to throw up.
+- `splash(x, y, z, heading, radius, force, now)`: a foot in the water throws drops instead of dust.
 - `amount`: a run or a great weight raises dust. A small animal that walks raises next to none.
 - `thrown`: small, quick, gone within a second or so. `hanging`: wide and thin, strewn along the way, so the steps
   join up to one haze.
@@ -68,12 +76,27 @@ Draw order (`renderOrder`): rocks and places -1, ground 0, sky 900, dust 950, st
 - `texture.source.dataReady = false`: makes room on the graphics card without data. The squares fill it.
 - A file that failed is asked for again, 5 s later.
 
+## flora.ts
+
+- `KINDS`: shapes one unit high, made from a seed: umbrella trees, sea fans, vases, reeds, cushions, dry tufts and
+  crystals. `shapes`: how many different ones. `near`, `far`: metres at which the fine shape changes into the rough one,
+  and at which a plant is no longer drawn.
+- `Shape.point`: every point says what it is made of: colour, `thin` (light it lets through), `sway`, `glow`, `rough`,
+  `open` (share of the sky it sees).
+- `tube`: `lumps(t, a)` varies the radius along (`t`) and around (`a`). `blade`: a strip that narrows and bends down.
+- `smooth(from)`: normals from the faces, for every point from `from` on, so ribs and folds catch the light.
+- Crystal faces have points of their own and stay flat.
+- `cupped` in `fan`: the lattice is hollow like a hand and turns on its way up. Flat, it looks like a pole from the side.
+
 ## glsl.ts
 
 Shader pieces that ground, rocks, dust and sky share.
 
 - `SKY`: the sky photo is smooth light times fine detail. Direction: x is cos, z is sin of the azimuth.
-- `HAZE`: air between the eye and a point, denser near the ground.
+- `HAZE`: air between the eye and a point, denser near the ground. Far things fade into the colour of the sky behind
+  them. Ground mist lies over it up to about ten metres high, none within the first steps.
+- `rimLight`: against the light the edge of a rough thing shines.
+- `WET`: 1 where the water soaks a point, 0 where it is dry. A noisy grain frays the edge.
 - `HEIGHT`: reads the heights exactly like `ground.ts`. Grid borders, blends and curve weights stand in both files:
   change them together, or feet leave the picture.
 - `PIECES_AT`: which pieces of the middle's relief lie at a point: at most four, their shares, and what leads from
@@ -119,6 +142,10 @@ The ground as numbers. No page, no renderer, so it runs in Node.
   none is touched, 12 rounds at most.
 - `free(p, radius)`: searches in rings of 25 cm out to 60 m. It returns false both when `p` was fine and when nothing
   was found.
+- `stream(x, z, out)`: the nearest water of the river: level, metres to its edge (`away`, negative in it), which way and
+  how fast it runs, how rough and how still it is. `null` further than about 16 m away. `deep(x, z)`: metres of water
+  over the soil, pools included.
+- `planted`: what grows, from `planting.ts`. Its large ones join `solids`, so feet, wheels and herds keep clear of them.
 - `openStones`: each stone outside the middle is one of the scans in one of four ways to lie, turned by one of 64
   angles. A table for every scan and way to lie holds its top. Squares of 2 m know which stones reach into them.
 - A stone takes 6 bytes, three uint16. First: x in its 8 m cell (10 bits), angle (6). Second: z (10), way to lie (2),
@@ -155,6 +182,18 @@ The ground as numbers. No page, no renderer, so it runs in Node.
   not before, because it takes 60 MB.
 - `clear(keepHour)`: with `keepHour`, or while a storm is here, the hour stays.
 
+## life.ts
+
+- `createLife`: draws everything that grows in a few instanced calls. Every frame the plants in sight are copied into the
+  buffer of the fine or the rough shape, and the two mix pixel by pixel on the way.
+- `WIDE`: 11 numbers per plant: place and size, way it faces, its number, glow, lean and level. `CELL`: 16 m squares that
+  are left out as a whole.
+- A plant takes the sunlight of the ground that its ray would reach behind it.
+- Light of its own is seen best where the sun does not reach. It is written into the alpha for `picture.ts`.
+- Crystals cast with their back faces only, otherwise their flat sides get stripes.
+- `casts`: all trees, fans, vases and crystals, wherever the eye is, for `stand.ts`.
+- Motes: seeds and dust around the eye, bright against the sun. A few shine by themselves over the water. None on phones.
+
 ## litter.ts
 
 - `createLitter`: pebbles close to the eye, most of them one to four centimetres, a few as large as an egg or more.
@@ -175,6 +214,18 @@ The ground as numbers. No page, no renderer, so it runs in Node.
 - `layers`: square layers stacked in one picture become the layers of a texture array.
 - `noiseMap`: 256 x 256 random values to read smooth noise from.
 
+## picture.ts
+
+- `createPicture`: the scene is drawn into a buffer of our own instead of the page, in the very colours the page would
+  have, so no shader is made twice. `isXRRenderTarget` and `RGBA8` are what makes Three.js do that.
+- Alpha says what glows: 1 is an ordinary surface, 0 sheds all its colour as light. Nothing else blooms, however bright,
+  so the sky and pale rock stay clear.
+- `grab()`: colour and depth drawn so far, for the water. It runs in the middle of a picture, so it goes past Three.js and
+  copies the multisampled buffer itself. `uScreenSize.z` is 1 while the copy belongs to this picture.
+- `hook()`: has to come after every other hook of the scene. During a storm `src/storm/air.ts` draws into a picture of
+  its own, and only the glow is laid over it.
+- Phones draw straight to the page: no glow, and water without what stands behind or beside it.
+
 ## places.ts
 
 - `loadPlaces`: what stands in the wide land and is no scanned stone. Shapes made in code (`tools/world/places.py`),
@@ -188,6 +239,23 @@ The ground as numbers. No page, no renderer, so it runs in Node.
   way as well.
 - `px`: what a metre of error is on screen, in allowed errors.
 
+## planting.ts
+
+- `plant(ground)`: what grows where, worked out from the land by every computer alike. Nothing about it is stored or sent,
+  so a changed order of random calls moves plants for everybody. The loose `r()` before each reed is a number that lost
+  its use; it stays so that every plant stays where it was looked at.
+- `HEROES`: one picture for each place, set by hand and always with the low sun behind it: kind, x, z, height, and how far
+  around it may look for room. They are placed first. In order: the pod's window, its door, the crater with a heart of
+  crystals, the standing stones, the arch and its pools, one tree on the salt, the balanced rock and the fallen cliff, the
+  bend of the dry river, the bones.
+- `OPEN`: views in which only what is set by hand grows tall.
+- `keepOut`: bits: 1 roads, 2 ways of the herds, 4 crossings of the worms and the way out for the two parked crawlers, 8
+  open views.
+- Two large plants stand so close that nobody fits between them, or more than .75 m apart. A gap in between would trap a
+  visitor (`push` in `ground.ts`).
+- `dry(x, z)`: the far side stays bare, only the wind lives there.
+- `missed`: what found no room. The test allows two.
+
 ## prints.ts
 
 - `PRINTS`: every half metre of ground remembers its last eight prints (`SLOTS`). The ground reads them while it is
@@ -196,11 +264,43 @@ The ground as numbers. No page, no renderer, so it runs in Node.
 - `LASTS`: seconds until wind has filled a print. It starts to fade after 36.
 - `add`: without a word about the foot, one with a `radius` under 20 cm gets three toes, each two radii long. A larger
   one gets a pad.
-- `deep`: in radii. Small feet are light and still leave a clear mark in dust, giants press deep.
+- `deep`: in radii, by the logarithm of the mass: ten kilograms barely mark the dust, twenty tonnes sink in by more than a
+  third of their foot. Soft sand gives more than gravel, mud by the water most, crust hardly. The shader decides that.
+- Within 26 m one looks into a print: its floor lies deeper than the ground, so the near wall hides a part of it.
 - `clear()` lists every row as an update range. Without that, a print added before the next picture would shrink the
   upload to its own cells, and the old prints would stay on the graphics card. `clear` in `dust.ts` does the same.
 - Two texels per print: x, z, radius, heading; then time, depth, seed, and toes with the side in the sign. The
   fraction of the last is the length of the toes over 8, in radii.
+
+## river.ts
+
+- `createRiver`: the surface of the river, the pools and the lake in the gully. Course and heights come with the land
+  (`tools/world/stream.py`): `ground.river` has a row of `[x, z, level, half width, ford]` every two metres.
+- Under it is the picture drawn so far (`picture.ts`), bent by the waves and swallowed by the depth. What it mirrors is
+  looked for in the same picture along the reflected ray, and is the sky where nothing stands in the way.
+- `uSwallow`, `uBody`: what a metre of water takes from the light and what it gives back: dark jade.
+- `carried`: waves move with the current as two copies that take turns, so nobody sees one start again.
+- Nothing in the shader may use speed times time: the speed differs from corner to corner, so a pattern moved that way is
+  torn more with every minute played. `carried` starts over instead. `lace` is the foam made of it.
+- `pour` fills a pool from its lowest point and lowers the level until nothing runs out. Drawn as a circle it floated in
+  the air where its rim falls away towards the river. `ground.within(pool, x, z, more)`: whether a point is in it, `more`
+  rings of 20 cm wider; the drawing takes two of them, so the shore is always where the ground cuts the water.
+- `CLOUD`, `stormOver` in `weather.ts`: the wall of a storm in the mirror of the water. The storm lies over the finished
+  picture, so the water cannot find it there. The ray meets the same quarter of an ellipse as `inside` in
+  `src/storm/front.ts`, lit by the same formulas as in `air.ts`, with three sizes of flat heaps instead of a walk
+  through the cloud. Change the light of the wall in both. `w` is the share of what lies behind that is left. `uCloud.z` is 0 while there is no storm and the water skips it.
+- Far cliffs in the mirror (`river.ts`): the walk along the ray ends after 90 m. Beyond, the picture is read where the
+  ray points at endless distance, then once more with the distance found there. Two looks, and the whole ridge lies in
+  the water.
+- `ground.wet`: squares of a metre with water over them, 1 the river, 2 the lake. The river soaks outwards from its middle
+  as far as the land is lower than its level, 14 m at most (`SPREAD`), and the lake goes on from there. The picture and
+  `deep` read the same map, so nobody wades through dry air or walks on water.
+- `ashore`, `ends`: a corner at the end of the water, over ground that is lower still, is pulled under the ground. So no
+  water ends in the air, whatever the land does there.
+- `behind` is a length along the eye's ray, in the `PLAIN` water of phones as well. Using the depth there puts foam on
+  deep water.
+- `water(out, n)`: heights and distances of the water for the ground, in the last two numbers of `uPieces`.
+- `onBeforeRender` leaves when the heat view has dressed the water in another material.
 
 ## rocks.ts
 
@@ -236,6 +336,13 @@ The ground as numbers. No page, no renderer, so it runs in Node.
   for the hours that follow. It is made once for nothing with a blank sky, so every shader for it is there when the
   sky arrives.
 
+## stand.ts
+
+- `createStand`: a shadow map of the whole valley for what stands still and tall. It is drawn once for every hour and then
+  only read. The light of the land is baked without plants, and the live shadow map reaches only a few steps.
+- With this map the ground's shader uses all 16 textures a fragment shader may have. One more and it does not link: put
+  new numbers into a free channel of `uLandFar` or `uPieces`.
+
 ## sun.ts
 
 - `createSun`: two windows on the ground look along the sun's rays into one shadow map: a tight one where the eye
@@ -266,6 +373,8 @@ The ground as numbers. No page, no renderer, so it runs in Node.
   not from the mesh, so they do not change with distance either.
 - `PATCH`: metres along the smallest patch.
 - `land` in `loadLand`: normal x and z, sun, open sky. The normal gets a little noise so eight bits do not band.
+- `shades`: the shade under plants, drawn into the maps A, B and C. D is first seen 880 m out, and the outermost plant
+  stands at 254 m.
 - `sunNear`, `sunFar`: the sun alone, kept for the way back from a later hour.
 - `uRelief`: the finer relief laid over the half metre shape outside the middle. A phone draws every second point, so
   it needs no more.

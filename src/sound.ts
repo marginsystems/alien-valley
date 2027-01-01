@@ -11,6 +11,7 @@ export interface StepSound {
   pan?: number;
   tip?: boolean;
   quiet?: number;
+  wet?: number;
 }
 export type Timed<S> = S & { t: number };
 
@@ -150,7 +151,10 @@ export class Sound<C extends BaseAudioContext = BaseAudioContext> {
     t.start(when);
     o.start(when);
   }
-  step({ mass, force = 0.5, far = 5, pan = 0, tip = false, quiet = 1 }: StepSound, when = this.ctx.currentTime): void {
+  step(
+    { mass, force = 0.5, far = 5, pan = 0, tip = false, quiet = 1, wet = 0 }: StepSound,
+    when = this.ctx.currentTime,
+  ): void {
     this.many = this.many * Math.exp(-Math.max(0, when - this.last) / 0.3) + 1;
     this.last = Math.max(this.last, when);
     if (this.many > 9) {
@@ -205,6 +209,41 @@ export class Sound<C extends BaseAudioContext = BaseAudioContext> {
       s.start(t, (this.n * 0.37 + late * 7) % 1.2);
       s.stop(t + attack + fall + 0.02);
     };
+    if (wet > 0) {
+      const deep = clamp(wet / 0.5, 0, 1);
+      hit(
+        this.hiss,
+        'bandpass',
+        lerp(1900, 700, big) * v,
+        0.7,
+        loud * lerp(0.55, 0.9, deep),
+        0.006,
+        lerp(0.1, 0.34, big),
+      );
+      hit(
+        this.hiss,
+        'lowpass',
+        lerp(620, 240, big) * v,
+        1.4,
+        loud * deep,
+        0.03,
+        lerp(0.14, 0.42, big),
+        lerp(0.03, 0.09, big),
+      );
+      for (let i = 0; i < 4; i++)
+        hit(
+          this.hiss,
+          'bandpass',
+          lerp(3300, 1700, big) * (1 + 0.35 * Math.sin(this.n * 5.1 + i * 2)),
+          6,
+          loud * 0.12,
+          0.003,
+          0.05,
+          lerp(0.09, 0.24, big) + i * 0.055 * v,
+        );
+      if (big > 0.75) hit(this.brown, 'lowpass', 85, 0.7, loud * 1.1, 0.05, 0.9);
+      return;
+    }
     if (tip) {
       hit(this.hiss, 'bandpass', 2600 * v, 3, loud * 0.5, 0.001, 0.035);
       hit(this.hiss, 'bandpass', 900 * v, 2, loud * 0.5, 0.002, 0.05);
@@ -253,7 +292,7 @@ export function heard(
   e: StepEvent,
   camera: Camera,
   eye: Point3,
-): Required<Omit<StepSound, 'quiet'>> {
+): Required<Omit<StepSound, 'quiet' | 'wet'>> {
   const p = a.plan,
     far = Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z),
     m = camera.matrixWorldInverse.elements,

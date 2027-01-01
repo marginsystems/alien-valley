@@ -231,11 +231,14 @@ test('nobody walks on over flat sand at the end of the land', () => {
       side = Math.floor(random() * 4),
       go = (d: number): [number, number] =>
         side === 0 ? [d, s] : side === 1 ? [-d, s] : side === 2 ? [s, d] : [s, -d];
-    let most = 0;
-    for (let d = 196; d < 236; d += 0.25)
+    let most = 0,
+      water = 0;
+    for (let d = 196; d < 236; d += 0.25) {
       most = Math.max(most, Math.abs(ground.base(...go(d + 1.5)) - ground.base(...go(d))));
+      water = Math.max(water, ground.deep(...go(d)));
+    }
     n++;
-    if (most < 1.2) open++;
+    if (most < 1.2 && water < 0.3) open++;
   }
   console.log(`${open} of ${n} ways out are open`);
   assert.ok(open / n < 0.06);

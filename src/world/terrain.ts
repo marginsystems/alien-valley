@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { gone } from '../animal/thrift.ts';
-import { HAZE, HEIGHT, LAND, NOISE, SKY } from './glsl.ts';
+import { HAZE, HEIGHT, LAND, NOISE, SKY, WET } from './glsl.ts';
 import { layers, pixels, surface, type Pixels, type SurfaceOptions } from './load.ts';
 import { PRINTS } from './prints.ts';
 import { CONTACT } from './contact.ts';
 import { withSun } from './sun.ts';
 import { UNDER } from './weather.ts';
-import type { Ground, HeightGrid, LandMaps, Look, Point, Uniforms, WorldUniforms } from './types.ts';
+import { STAND } from './stand.ts';
+import type { Ground, HeightGrid, Kind, LandMaps, Look, Point, Rgb, Uniforms, WorldUniforms } from './types.ts';
 
 const LEVELS = 10;
 const PATCH = 2;
@@ -19,7 +20,6 @@ export const LAND_MAPS = [
   'uLandNear',
   'uLandFar',
   'uCoverNear',
-  'uCover',
   'uGroundColour',
   'uGroundRelief',
 ] as const;
@@ -43,6 +43,7 @@ export type Shade = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> & 
 export async function loadLand(
   at: string,
   ground: Ground,
+  water: (out: Float32Array, n: number) => void,
   { fine: anisotropy, texture, quality }: Pick<Look, 'fine' | 'texture' | 'quality'>,
 ): Promise<Land> {
   const [near, far, coverNear, cover, colour, relief] = (await Promise.all(
@@ -51,12 +52,12 @@ export async function loadLand(
         ['light_near.webp'],
         ['light_far.webp'],
         ['cover_near.webp'],
-        ['cover_far.webp', { anisotropy: 4 }],
+        ['cover_far.webp'],
         ['ground_colour.avif', { srgb: true, repeat: true, anisotropy }],
         ['ground_relief.avif', { repeat: true, anisotropy }],
       ] as [string, SurfaceOptions?][]
     ).map(([n, as]) => pixels(at + n, n.startsWith('ground') ? texture : 0).then((p) => (as ? layers(p, as) : p))),
-  )) as [Pixels, Pixels, Pixels, THREE.DataArrayTexture, THREE.DataArrayTexture, THREE.DataArrayTexture];
+  )) as [Pixels, Pixels, Pixels, Pixels, THREE.DataArrayTexture, THREE.DataArrayTexture];
   const [A, B, C, D] = ground.grids;
 
   function land(g: HeightGrid, light: Pixels, row: number, out: Uint8Array, o: number) {
@@ -84,11 +85,50 @@ export async function loadLand(
     }
   }
   const nearMap = new Uint8Array(A.n * A.n * 4),
-    farMap = new Uint8Array(B.n * B.n * 4 * 3);
+    farMap = new Uint8Array(B.n * B.n * 4 * 6);
   const sunNear = new Uint8Array(A.n * A.n),
     sunFar = new Uint8Array(B.n * B.n * 3);
   land(A, near, 0, nearMap, 0);
   [B, C, D].forEach((g, i) => land(g, far, i * 2, farMap, i * B.n * B.n * 4));
+  const shades: [Kind, Rgb[]][] = [
+    [
+      'tree',
+      [
+        [0.09, 0.3, 0.62],
+        [0.4, 0.2, 0.3],
+      ],
+    ],
+    ['fan', [[0.13, 0.12, 0.55]]],
+    ['pipes', [[0.32, 0.1, 0.72]]],
+    ['reeds', [[0.2, 0.1, 0.36]]],
+    ['cushion', [[0.62, 0.02, 0.62]]],
+    ['crystals', [[0.6, 0.05, 0.68]]],
+  ];
+  const maps: [HeightGrid, Uint8Array][] = [
+    [A, nearMap],
+    [B, farMap],
+    [C, farMap.subarray(B.n * B.n * 4)],
+  ];
+  for (const [kind, spots] of shades)
+    for (const p of ground.planted?.lists[kind] ?? [])
+      for (const [wide, more, k] of spots) {
+        const r = wide * p[3] + more;
+        for (const [g, map] of maps) {
+          if (r < g.cell * 0.8) continue;
+          const cx = p[0] / g.cell + g.n / 2,
+            cz = p[2] / g.cell + g.n / 2,
+            d = r / g.cell;
+          for (let j = Math.max(0, Math.ceil(cz - d)); j <= Math.min(g.n - 1, cz + d); j++)
+            for (let i = Math.max(0, Math.ceil(cx - d)); i <= Math.min(g.n - 1, cx + d); i++) {
+              const q = 1 - ((i - cx) ** 2 + (j - cz) ** 2) / (d * d);
+              if (q > 0) {
+                const o = (j * g.n + i) * 4 + 3;
+                map[o] *= 1 - k * q * q;
+              }
+            }
+        }
+      }
+  farMap.set(new Uint8Array(cover.data.buffer, cover.data.byteOffset, B.n * B.n * 12), B.n * B.n * 12);
   for (let i = 0; i < sunNear.length; i++) sunNear[i] = nearMap[i * 4 + 2];
   for (let i = 0; i < sunFar.length; i++) sunFar[i] = farMap[i * 4 + 2];
 
@@ -112,12 +152,17 @@ export async function loadLand(
   laid.minFilter = laid.magFilter = THREE.LinearFilter;
   laid.needsUpdate = true;
   const S = Math.sqrt(shift.length / 2),
-    where = new Float32Array(S * S * 4);
-  for (let i = 0; i < S * S; i++) {
-    where[i * 4] = shift[i * 2] / 16 + 192;
-    where[i * 4 + 1] = shift[i * 2 + 1] / 16 + 192;
-  }
-  const pieces = new THREE.DataTexture(where, S, S, THREE.RGBAFormat, THREE.FloatType);
+    N = S * 4,
+    where = new Float32Array(N * N * 4);
+  for (let j = 0; j < S; j++)
+    for (let i = 0; i < S; i++) {
+      const o = (j * 4 * N + i * 4) * 4,
+        k = (j * S + i) * 2;
+      where[o] = shift[k] / 16 + 192;
+      where[o + 1] = shift[k + 1] / 16 + 192;
+    }
+  water(where, N);
+  const pieces = new THREE.DataTexture(where, N, N, THREE.RGBAFormat, THREE.FloatType);
   pieces.needsUpdate = true;
   return {
     sunNear,
@@ -128,14 +173,13 @@ export async function loadLand(
     uHeightFar: { value: gone(height(new THREE.DataArrayTexture(heightFar, B.n, B.n, 3))) },
     uLandNear: { value: surface(new THREE.DataTexture(nearMap, A.n, A.n), { anisotropy: Math.min(8, anisotropy) }) },
     uLandFar: {
-      value: surface(new THREE.DataArrayTexture(farMap, B.n, B.n, 3), { anisotropy: Math.min(8, anisotropy) }),
+      value: surface(new THREE.DataArrayTexture(farMap, B.n, B.n, 6), { anisotropy: Math.min(8, anisotropy) }),
     },
     uCoverNear: {
       value: surface(new THREE.DataTexture(coverNear.data, coverNear.width, coverNear.height), {
         anisotropy: Math.min(4, anisotropy),
       }),
     },
-    uCover: { value: cover },
     uGroundColour: { value: colour },
     uGroundRelief: { value: relief },
   };
@@ -332,7 +376,7 @@ export function createTerrain(
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nvarying vec3 vWorld;\n${NOISE}${SKY}${HAZE}${LAND}${SOIL}${PRINTS}${CONTACT}${UNDER}\nfloat landSun; float landOpen;${shape ? 'varying vec3 vLean; varying vec2 vLit; varying float vPart;' : ''}`,
+          `#include <common>\nvarying vec3 vWorld;\n${NOISE}${SKY}${HAZE}${LAND}${SOIL}${PRINTS}${CONTACT}${UNDER}${WET}${STAND}\nfloat landSun; float landOpen; float landWet = 0.;${shape ? 'varying vec3 vLean; varying vec2 vLit; varying float vPart;' : ''}`,
         )
         .replace(
           '#include <map_fragment>',
@@ -441,11 +485,11 @@ export function createTerrain(
           soil.high = mix(soil.high, .55 + .3 * ridge, much);
         }
 
-        vec4 print = ${shape ? 'vec4(0.)' : 'printsAt(p, vWorld)'};
+        vec4 print = ${shape ? 'vec4(0.)' : 'printsAt(p, vWorld, mix(.72, 1.35, sandy) * (1. - .45 * smoothstep(.2, .7, crust)) * (1. + .8 * soaked(vWorld, .8)))'};
         float keep = 1. - bare * .8;
         n = normalize(n + offset + vec3(print.x, 0., print.y) * keep);
         soil.colour *= 1. + print.z * keep;
-        landSun = land.sun * (1. - .92 * printShade * keep);
+        landSun = land.sun * standing(vWorld) * (1. - .92 * printShade * keep);
         landOpen = land.open * (.66 + .34 * smoothstep(.1, .6, soil.high)) * (1. - print.w * keep);
         float under = 1. - hidden(vWorld);
         landOpen *= under;
@@ -456,8 +500,16 @@ export function createTerrain(
           vec3 toEye = normalize(cameraPosition - vWorld); float here = max(dot(land.normal, uSunDirection), 0.), seen = max(dot(land.normal, toEye), 0.);
           landSun *= 1. + uGrains * 3. * (1. - exp(-max(dot(toEye, uSunDirection) - here * seen, 0.) / max(max(here, seen), .04) / 3.));
         }
+        // Where the water reaches: dark, and smooth where a film of it stands between the grains.
+        landWet = soaked(vWorld, noise1(p * 2.3) * .6 + (soil.high - .5) * .8 + .2);
+        if (landWet > 0.) {
+          float even = landWet * (1. - .55 * smoothstep(.35, .75, soil.high)); n = normalize(mix(n, land.normal, even * .75));
+          soil.colour *= mix(vec3(1.), mix(vec3(.50, .46, .44), vec3(.58, .56, .54), bare), landWet); landWet = max(even, landWet * bare * .8);
+          soil.colour *= mix(vec3(1.), vec3(.42, .50, .46), smoothstep(.02, .45, waterAt(p).x - vWorld.y));   // its bed is dark with silt
+        }
         diffuseColor.rgb = soil.colour;`,
         )
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(1., .36, landWet);')
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
         .replace(
           '#include <lights_fragment_begin>',
@@ -469,11 +521,11 @@ export function createTerrain(
         landOpen *= skyUnder(vWorld.xz);
         reflectedLight.indirectDiffuse *= landOpen;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - land.open) * .8 * mix(.5, 1., land.sun) * under;
-        reflectedLight.indirectSpecular *= landOpen * landOpen * .6;`,
+        reflectedLight.indirectSpecular *= landOpen * landOpen * .6; reflectedLight.directSpecular *= 1. - .72 * landWet;`,
         )
         .replace(
           '#include <opaque_fragment>',
-          'outgoingLight = inHaze(outgoingLight, vWorld);\n#include <opaque_fragment>',
+          'outgoingLight = inHaze(outgoingLight + (.3 + diffuseColor.rgb) * rimLight(n, vWorld, directLight.color), vWorld);\n#include <opaque_fragment>',
         )
         .replace('uniform vec3 diffuse;', 'uniform vec3 diffuse;\nuniform vec3 uBounce; uniform float uGrains;');
     };

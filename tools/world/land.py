@@ -312,7 +312,7 @@ def loop(k):
     return np.stack([r * np.cos(a), r * np.sin(a)], -1)
 
 
-LANES = [((-44, -8), (30, -36)), ((-34, 22), (44, 6)), ((-6, 52), (14, -50))]
+LANES = [((14, -16), (44, -30)), ((4, 14), (46, 3)), ((-6, 52), (24, 40))]
 
 
 def easy(x, z):
@@ -428,7 +428,19 @@ def grow(log=print):
     outer = sample(H['B'], .5, x, z)
     edge = smooth(59.6, 62.9, np.maximum(np.abs(x), np.abs(z)))
     H['A'] = (h * (1 - edge) + outer * edge).astype(np.float32)
-    H['mask'] = mask; H['block'] = block
+    import stream
+    found = None
+    for k in 'BA':
+        x, z = coords(k)
+        H[k], wet = stream.carve(x, z, H[k], k == 'A')
+        if k == 'A': H['wet'] = wet.astype(np.float32); block = block * (1 - wet)
+        H[k] = H[k].astype(np.float32)
+    found = stream.pools(*coords('B'), H['B'])[1]
+    H['A'], inner = stream.pools(*coords('A'), H['A'])
+    found = [b if max(abs(p[0]), abs(p[1])) < 60 else a for p, a, b in zip(stream.POOLS, found, inner)]
+    H['A'] = H['A'].astype(np.float32); H['B'] = stream.pools(*coords('B'), H['B'], found)[0].astype(np.float32)
+    H['pools'] = np.array([np.nan if v is None else v for v in found])
+    H['mask'] = mask; H['block'] = block.astype(np.float32)
     log('A', H['A'].min(), H['A'].max())
     H['B'][512 - 127:512 + 128, 512 - 127:512 + 128] = H['A'][8:-1:8, 8:-1:8][:255, :255]
     H['C'][512 - 127:512 + 128, 512 - 127:512 + 128] = H['B'][4::4, 4::4][:255, :255]

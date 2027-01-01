@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { CONTACT } from './contact.ts';
-import { HAZE, NOISE, SKY } from './glsl.ts';
+import { HAZE, NOISE, SKY, WET } from './glsl.ts';
 import { bytes, json, layers, pixels } from './load.ts';
 import { withSun, type SunWindows } from './sun.ts';
 import type { Ground, Look, Point, Rgb, Uniforms, WorldUniforms } from './types.ts';
 import { UNDER } from './weather.ts';
+import { STAND } from './stand.ts';
 
 export interface RockLevel {
   vertices: number;
@@ -200,10 +201,10 @@ export async function loadRocks(
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\n${NOISE}${SKY}${HAZE}${CONTACT}${UNDER}
+          `#include <common>\n${NOISE}${SKY}${HAZE}${CONTACT}${UNDER}${WET}${STAND}
         uniform highp sampler2DArray uRockColour, uRockRelief; uniform vec3 uBounce, uSoil;
         varying vec2 vAt; varying vec3 vWorld; varying vec4 vStone; varying float vUp; varying vec3 vFace; varying float vTint; varying float vPart;
-        float landSun; float landOpen;`,
+        float landSun; float landOpen; float landWet;`,
         )
         .replace(
           '#include <map_fragment>',
@@ -240,12 +241,17 @@ export async function loadRocks(
         }
         stone = mix(stone, soil * (.75 + .5 * grit), clamp(dusty, 0., .8 + .16 * uDrift.x));
         stone = mix(stone, soil * (.6 + .9 * fract(vTint * 5.1)) * mix(vec3(1.), vec3(1.25, .92, .8), fract(vTint * 9.7)), ${soiled});
-        landSun = mix(vStone.y, vStone.z, smoothstep(.1, .6, vUp));
+        landSun = mix(vStone.y, vStone.z, smoothstep(.1, .6, vUp)) * standing(vWorld);
         landOpen = vStone.w * mix(.42, 1., smoothstep(.02, .5, vUp)) * mix(.6, 1., n.y * .5 + .5);
         landOpen *= 1. - hidden(vWorld);
+        // Wet up to where the water splashes: dark and shining.
+        landWet = soaked(vWorld, grit); stone *= mix(1., .46, landWet);
         diffuseColor.rgb = stone;`,
         )
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(relief.b * 1.05, .45, 1.);')
+        .replace(
+          '#include <roughnessmap_fragment>',
+          'float roughnessFactor = mix(clamp(relief.b * 1.05, .45, 1.), .27, landWet);',
+        )
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(n, 0.)).xyz);')
         .replace(
           '#include <lights_fragment_begin>',
@@ -257,11 +263,11 @@ export async function loadRocks(
         landOpen *= skyUnder(vWorld.xz);
         reflectedLight.indirectDiffuse *= landOpen;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (1. - landOpen) * .35 * mix(.45, 1., landSun);
-        reflectedLight.indirectSpecular *= landOpen;`,
+        reflectedLight.indirectSpecular *= landOpen; reflectedLight.directSpecular *= 1. - .5 * landWet;`,
         )
         .replace(
           '#include <opaque_fragment>',
-          'outgoingLight = inHaze(outgoingLight, vWorld);\n#include <opaque_fragment>',
+          'outgoingLight = inHaze(outgoingLight + (.3 + diffuseColor.rgb) * rimLight(n, vWorld, directLight.color), vWorld);\n#include <opaque_fragment>',
         );
     };
     material.customProgramCacheKey = () => code + place;
@@ -333,7 +339,9 @@ export async function loadRocks(
   const frustum = new THREE.Frustum(),
     matrix = new THREE.Matrix4(),
     size = new THREE.Vector2(),
-    eye = new THREE.Vector3();
+    eye = new THREE.Vector3(),
+    sides = new Float64Array(24),
+    errors = meta.rocks.map((rock) => rock.lods.map((lod) => lod.error));
   const flush = (list: RockList) => {
     list.id.clearUpdateRanges();
     if (list.count) {
@@ -365,8 +373,8 @@ export async function loadRocks(
         camera.coordinateSystem,
         camera.reversedDepth,
       );
-      const planes = frustum.planes,
-        scale = size.y * 0.5 * camera.projectionMatrix.elements[5];
+      frustum.planes.forEach(({ normal, constant }, p) => sides.set([normal.x, normal.y, normal.z, constant], p * 4));
+      const scale = size.y * 0.5 * camera.projectionMatrix.elements[5];
       for (const l of lists) l.count = 0;
       for (const l of casts) l.count = 0;
       const reach = radius + 1,
@@ -376,17 +384,17 @@ export async function loadRocks(
         const gx = Math.max(lo[0] - eye.x, 0, eye.x - hi[0]),
           gy = Math.max(lo[1] - eye.y, 0, eye.y - hi[1]),
           gz = Math.max(lo[2] - eye.z, 0, eye.z - hi[2]);
-        let some = most * scale > SMALL * Math.sqrt(gx * gx + gy * gy + gz * gz);
-        for (let p = 0; some && p < 6; p++) {
-          const { normal: q, constant } = planes[p];
-          if (
-            q.x * (q.x > 0 ? hi[0] : lo[0]) +
-              q.y * (q.y > 0 ? hi[1] : lo[1]) +
-              q.z * (q.z > 0 ? hi[2] : lo[2]) +
-              constant <
-            0
-          )
+        let some = most * scale > SMALL * Math.sqrt(gx * gx + gy * gy + gz * gz),
+          whole = true;
+        for (let p = 0; some && p < 24; p += 4) {
+          const a = sides[p],
+            b = sides[p + 1],
+            c = sides[p + 2],
+            w = sides[p + 3];
+          if (a * (a > 0 ? hi[0] : lo[0]) + b * (b > 0 ? hi[1] : lo[1]) + c * (c > 0 ? hi[2] : lo[2]) + w < 0)
             some = false;
+          if (a * (a > 0 ? lo[0] : hi[0]) + b * (b > 0 ? lo[1] : hi[1]) + c * (c > 0 ? lo[2] : hi[2]) + w < 0)
+            whole = false;
         }
         const bx = Math.max(lo[0] - focus.x, 0, focus.x - hi[0]),
           bz = Math.max(lo[2] - focus.z, 0, focus.z - hi[2]),
@@ -398,21 +406,22 @@ export async function loadRocks(
               y = Y[i],
               z = Z[i],
               r = R[i],
-              k = K[i],
-              lods = meta.rocks[k].lods;
-            const d = Math.max(0.05, Math.hypot(x - eye.x, y - eye.y, z - eye.z) - r),
+              ex = x - eye.x,
+              ey = y - eye.y,
+              ez = z - eye.z,
+              d = Math.max(0.05, Math.sqrt(ex * ex + ey * ey + ez * ez) - r),
               px = scale / d;
             let seen = some && r * px > SMALL;
-            for (let p = 0; seen && p < 6; p++) {
-              const q = planes[p];
-              if (q.normal.x * x + q.normal.y * y + q.normal.z * z + q.constant < -r) seen = false;
-            }
+            for (let p = 0; seen && !whole && p < 24; p += 4)
+              if (sides[p] * x + sides[p + 1] * y + sides[p + 2] * z + sides[p + 3] < -r) seen = false;
+            if (!seen && !casting) continue;
+            const k = K[i],
+              lods = errors[k];
             if (seen) {
               const e = S[i] * px;
-              const level =
-                  lods[3].error * e < wrong ? 3 : lods[2].error * e < wrong ? 2 : lods[1].error * e < wrong ? 1 : 0,
+              const level = lods[3] * e < wrong ? 3 : lods[2] * e < wrong ? 2 : lods[1] * e < wrong ? 1 : 0,
                 l = lists[k * 4 + level];
-              const t = level ? ((lods[level].error * e) / wrong - FADE) / (1 - FADE) : 0;
+              const t = level ? ((lods[level] * e) / wrong - FADE) / (1 - FADE) : 0;
               const s = (SMALL * 1.5 - r * px) / (SMALL * 0.5);
               if (s > 0) {
                 l.id.array[l.count++] = i + 0.51 + 0.48 * s;
@@ -427,22 +436,19 @@ export async function loadRocks(
               az = z - focus.z,
               along = ax * sun.x + az * sun.z;
             if (along > -reach - r && along < far + r && Math.abs(ax * sun.z - az * sun.x) < reach + r) {
-              const fine = lods[1].error * S[i] * px < wrong * 1.7 ? 1 : 0,
+              const fine = lods[1] * S[i] * px < wrong * 1.7 ? 1 : 0,
                 small = apart ? (wrong * 0.8) / px / S[i] : 0;
               if (
                 !apart ||
                 (Math.abs(x * right.x + z * right.z - close.a) < close.half + r &&
                   Math.abs(x * up.x + y * up.y + z * up.z - close.b) < close.half + r)
               ) {
-                const l = casts[k * 8 + (lods[3].error < small ? 3 : lods[2].error < small ? 2 : fine)];
+                const l = casts[k * 8 + (lods[3] < small ? 3 : lods[2] < small ? 2 : fine)];
                 l.id.array[l.count++] = i;
               }
               if (r > grain * 1.2) {
                 const off = Math.max((grain * 0.6) / S[i], small),
-                  l =
-                    casts[
-                      k * 8 + 4 + (lods[3].error < off ? 3 : lods[2].error < off ? 2 : lods[1].error < off ? 1 : fine)
-                    ];
+                  l = casts[k * 8 + 4 + (lods[3] < off ? 3 : lods[2] < off ? 2 : lods[1] < off ? 1 : fine)];
                 l.id.array[l.count++] = i;
               }
             }

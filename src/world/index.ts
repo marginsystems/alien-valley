@@ -13,6 +13,10 @@ import { loadPlaces } from './places.ts';
 import { contactDefines, createContact } from './contact.ts';
 import { createSun } from './sun.ts';
 import { createWeather } from './weather.ts';
+import { createPicture } from './picture.ts';
+import { createRiver } from './river.ts';
+import { createStand } from './stand.ts';
+import { createLife } from './life.ts';
 import { thrift } from '../animal/thrift.ts';
 import type { GroundInfo } from './ground.ts';
 import type { LandMaps, Look, Rgb, Uniforms, World, WorldOptions, WorldUniforms } from './types.ts';
@@ -21,7 +25,7 @@ export { openGround };
 
 type Pictures = Record<string, THREE.IUniform<THREE.Texture>>;
 
-const HAZE_DENSITY = 0.00042;
+const HAZE_DENSITY = 0.0006;
 const SOIL: Rgb = [0.3, 0.172, 0.092];
 
 const QUALITY: Omit<Look, 'quality' | 'defines'>[] = [
@@ -143,8 +147,20 @@ export async function createWorld({
   const weather = createWeather({ renderer, scene, light, lamp, target, soil, uniforms, prints });
   scene.environment = weather.texture;
   for (const k of LAND_MAPS) (uniforms as Uniforms)[k] = { value: null };
-  const terrain = createTerrain(ground, uniforms, look),
-    dome = createDome(sky, uniforms);
+  const stand = createStand({ renderer, uniforms, quality });
+  const dome = createDome(sky, uniforms),
+    picture = createPicture({ renderer, scene, uniforms, on: quality > 0 }),
+    river = createRiver({ ground, uniforms, light, look, picture, dome });
+  const life = createLife({
+    planted: ground.planted,
+    uniforms,
+    look,
+    stand,
+    sun: light.sunColor,
+    tight: sun.tight,
+  });
+  life.turn(sky.direction);
+  const terrain = createTerrain(ground, uniforms, look);
   const world = {
     ground,
     light,
@@ -169,7 +185,7 @@ export async function createWorld({
   renderer.compile(terrain.mesh, camera, scene);
   mark('ground asked for');
   const [{ sunNear, sunFar, ...open }, rocks, places] = await Promise.all([
-      loadLand(assets, ground, look),
+      loadLand(assets, ground, river.water, look),
       loadRocks(assets, uniforms, look, ground, sun.tight),
       loadPlaces(assets, terrain.make, look),
     ]),
@@ -184,10 +200,21 @@ export async function createWorld({
   dome.material.uniforms.uDisc.value.copy(morning.lamp).multiplyScalar(90);
   const shade = createShade(ground, look.shade);
   const dust = createDust(uniforms, light);
-  const all = [terrain.mesh, rocks.group, places.group, shade, dome, dust.mesh, ...(litter ? [litter.group] : [])];
+  const all = [
+    terrain.mesh,
+    rocks.group,
+    places.group,
+    shade,
+    dome,
+    river.mesh,
+    life.group,
+    dust.mesh,
+    ...(litter ? [litter.group] : []),
+  ];
   scene.add(...all);
   mark('built');
   renderer.compile(scene, camera);
+  void picture.ready();
   mark('shaders asked for');
   onProgress(1);
   fine.show(0);
@@ -221,6 +248,7 @@ export async function createWorld({
       light.hazeDensity.value = hour.density;
       sun.turn(hour.direction);
       weather.day(hour);
+      life.turn(hour.direction);
       uniforms.uSkyBase.value = hour.smooth;
       uniforms.uFilm.value.copy(hour.film);
       uniforms.uGrains.value = hour.grains;
@@ -239,6 +267,7 @@ export async function createWorld({
     Object.getOwnPropertyDescriptors({
       update(dt, view = camera, focus, radius = 3, exact = 0) {
         now += dt;
+        picture.hook();
         uniforms.uNow.value = now;
         days.update();
         fine.update(dt);
@@ -259,17 +288,24 @@ export async function createWorld({
         rocks.update(renderer, view, focus, r, light.sunDirection.value, sun.windows);
         places.update(renderer, view);
         litter?.update(view, ground, sun.tight);
+        life.update(view);
         shade.follow(foot.x, foot.z);
         contact.draw(renderer, scene, focus, radius, all);
         dust.update(now);
       },
 
-      step({ x, y, z, heading = 0, radius = 0.05, force = 1, leg = 0, side = leg % 2 ? -1 : 1, toes, toe }) {
+      step({ x, y, z, heading = 0, radius = 0.05, force = 1, leg = 0, side = leg % 2 ? -1 : 1, toes, toe, mass }) {
         if (!(Math.abs(x) < 250 && Math.abs(z) < 250)) return;
         const f = Math.min(1, Math.max(0, force)),
           r = Math.min(1.2, Math.max(0.01, radius));
+        const water = ground.deep(x, z);
+        if (water > 0.02) {
+          river.ring(x, z, now, Math.min(0.5, 0.1 + r * 0.7) * (0.4 + 0.6 * f));
+          dust.splash(x, ground.base(x, z) + water, z, heading, r, f, now);
+          return;
+        }
         const onRock = Math.min(1, ground.stone(x, z) / 0.03);
-        if (onRock < 1) prints.add(x, z, heading, r, f, now, { toes, toe, side });
+        if (onRock < 1) prints.add(x, z, heading, r, f, now, { toes, toe, side, mass });
         dust.add(x, y ?? ground.height(x, z), z, heading, r, f, 1 - onRock * 0.8, now);
       },
 
@@ -309,6 +345,10 @@ export async function createWorld({
         rocks.dispose();
         places.dispose();
         litter?.dispose();
+        river.dispose();
+        life.dispose();
+        stand.dispose();
+        picture.dispose();
         contact.dispose();
         prints.dispose();
         dust.dispose();

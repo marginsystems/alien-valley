@@ -212,8 +212,8 @@ const hud = new Hud(touch),
   input = new Input(canvas);
 let game: Game = null!;
 const PARKED = [
-  { x: HOME.x + 9.5, z: HOME.z + 7, heading: HOME.heading + 0.25 },
-  { x: HOME.x + 5, z: HOME.z + 15, heading: HOME.heading + 0.1 },
+  { x: HOME.x + 5, z: HOME.z + 19, heading: HOME.heading + 0.1 },
+  { x: HOME.x - 4, z: HOME.z + 18, heading: HOME.heading + 0.15 },
 ];
 function park() {
   if (!rides) return;

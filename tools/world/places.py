@@ -12,7 +12,7 @@ import land
 from land import DIP, fbm, smooth
 
 STONES, RIVER_BEND, ARCH, CRATER, PAN, FALL, NEEDLE, BONES = (-152., -10.), (-52., 121.), (30., -148.), (-138., -128.), (117., 9.), (160., -62.), (164., 121.), (-116., 164.)
-RIVER = [(-226, 58), (-204, 70), (-178, 86), (-148, 86), (-116, 106), (-84, 102), (-52, 121), (-22, 146), (4, 168), (6, 198), (16, 226), (20, 250)]
+RIVER = [(-125, 105), (-112, 107), (-84, 102), (-52, 121), (-22, 146), (4, 168), (6, 198), (16, 226), (20, 250)]
 CRATER_R, PAN_R = 23., 30.
 PLACES = [(p['name'], p['x'], p['z'], p['r']) for p in json.loads((Path(__file__).parent / 'places.json').read_text())]
 assert [p[1:3] for p in PLACES] == [STONES, RIVER_BEND, ARCH, CRATER, PAN, FALL, NEEDLE, BONES]
@@ -94,6 +94,8 @@ def ways(h, tall):
     n = np.arange(512) - 256.; x, z = np.meshgrid(n, n); m = np.maximum(np.abs(x), np.abs(z))
     cost = 1 + (slope / .16) ** 2 * 2 + 60 * smooth(.26, .40, slope) + 200 * smooth(186, 196, m)
     free = distance_transform_edt(tall < .24); cost += np.where(m < 66, 26 * np.clip(3.4 - free, 0, 3.4), 0)
+    import stream
+    d, i, _ = stream.near(x, z); cost += 90 * (d < stream.L['half'][i] + 2.5) * (1 - stream.L['ford'][i])
     for name, cx, cz, r in PLACES:
         if name not in ('dry river', 'salt pan'): cost += 60 * (np.hypot(x - cx, z - cz) < r + 1)
     c = lambda p: (int(round(p[1])) + 256, int(round(p[0])) + 256)

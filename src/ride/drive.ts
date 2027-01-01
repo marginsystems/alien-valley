@@ -28,6 +28,7 @@ export interface Pedals {
 }
 
 export const STEP = 1 / 120;
+const PARKED = 0.6;
 const G = 9.81,
   N = UNITS.length,
   clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
@@ -111,6 +112,9 @@ export class Drive {
   declare want: Pedals;
   declare quiet: number;
   declare blocked: number;
+  declare parked: number;
+  declare stoodX: number;
+  declare stoodZ: number;
   declare wx: number;
   declare wy: number;
   declare wz: number;
@@ -148,6 +152,7 @@ export class Drive {
     this.want = { drive: 0, steer: 0, brake: true, boost: false };
     this.quiet = 0;
     this.blocked = 0;
+    this.parked = this.stoodX = this.stoodZ = 0;
     this.place(x, z, heading);
   }
   place(x: number, z: number, heading = 0): this {
@@ -254,7 +259,7 @@ export class Drive {
       const cos = Math.max(0.6, Math.cos(s[S.pitch]) * Math.cos(s[S.roll])),
         local = (s[hub] - this.wy) / cos / K,
         x = u.wheel ? u.side * hubX(clamp(local, WHEEL.low, WHEEL.top)) : u.x;
-      this.where(u, x * K, clamp(local, u.low, u.top) * K);
+      if (this.parked < PARKED) this.where(u, x * K, clamp(local, u.low, u.top) * K);
       const reach = still
           ? this.reach(u, this.px[i], this.pz[i], turned)
           : Math.min(this.reach(u, this.px[i], this.pz[i], turned), this.under[i] + 6 * dt),
@@ -326,11 +331,17 @@ export class Drive {
       this.vp *= 1 - 0.47 * dt;
       this.vr *= 1 - 0.52 * dt;
     }
-    if (still) {
-      this.vy *= 0.97;
-      this.vp *= 0.97;
-      this.vr *= 0.97;
+    const moved = Math.abs(s[S.v]) + Math.abs(this.push) + Math.hypot(s[S.x] - this.stoodX, s[S.z] - this.stoodZ);
+    if (feet && moved < 0.05 && !still) this.parked += dt;
+    else {
+      this.parked = 0;
+      this.stoodX = s[S.x];
+      this.stoodZ = s[S.z];
     }
+    const rub = still ? 0.03 : 0.03 * clamp((this.parked - PARKED) / 1.5, 0, 1);
+    this.vy *= 1 - rub;
+    this.vp *= 1 - rub;
+    this.vr *= 1 - rub;
     s[S.y] += this.vy * dt;
     s[S.pitch] += this.vp * dt;
     s[S.roll] += this.vr * dt;

@@ -15,6 +15,8 @@ export interface Terrain {
   height(x: number, z: number): number;
   half: number;
   push?(p: Point, radius: number): unknown;
+  deep?(x: number, z: number): number;
+  base?(x: number, z: number): number;
 }
 
 export type PlayerStep =
@@ -148,7 +150,10 @@ export class Player {
     this.crouch = clamp(this.low, 0, 1);
     this.down = Math.max(0, this.down - dt);
     const top =
-        (want.crouch ? SNEAK : want.run && want.z > 0.1 ? RUN : WALK) * (want.z < -0.1 ? 0.75 : 1) * (this.slow ?? 1),
+        (want.crouch ? SNEAK : want.run && want.z > 0.1 ? RUN : WALK) *
+        (want.z < -0.1 ? 0.75 : 1) *
+        (this.slow ?? 1) *
+        (1 - 0.55 * Math.min(1, Math.max(0, (this.ground.deep?.(pos.x, pos.z) ?? 0) - 0.12) / 0.8)),
       s = Math.sin(this.yaw),
       c = Math.cos(this.yaw);
     const gx = ok ? (s * want.z - c * want.x) * k * top : 0,
@@ -284,6 +289,11 @@ export class Player {
       this.y + tall + this.bob.y + this.dip + Math.sin(this.breath * Math.PI * 2) * 0.004 * (1 + this.puff * 2),
       this.pos.z + s * this.bob.x,
     );
+    const wet = this.ground.deep?.(this.pos.x, this.pos.z) ?? 0;
+    if (wet > 0) {
+      const bed = this.ground.base?.(this.pos.x, this.pos.z) ?? this.ground.height(this.pos.x, this.pos.z);
+      this.eye.y = Math.max(this.eye.y, bed + wet + 0.2);
+    }
     this.roll =
       Math.sin(p) * 0.0035 * m +
       (Math.sin(t * 31) + Math.sin(t * 23.7)) * 0.012 * q +

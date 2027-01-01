@@ -1,7 +1,6 @@
 [
-  { "what": "late morning: sky.json, sky_base.bin, sky_detail.webp", "asset": "qwantani_late_afternoon_puresky" },
   {
-    "what": "a low afternoon sun",
+    "what": "a low sun: sky.json, sky_base.bin, sky_detail.webp",
     "asset": "quarry_01_puresky",
     "azimuth": 62,
     "sun": [1, 0.77, 0.48],
@@ -28,5 +27,6 @@
     "near": [1.03, 0.92, 1.25],
     "low": [1.17, 0.91, 1.08],
     "film": [1.16, 0.96, 0.76, 0.5]
-  }
+  },
+  { "what": "the morning after, higher and clearer", "asset": "qwantani_late_afternoon_puresky" }
 ]

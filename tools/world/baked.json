@@ -1,11 +1,11 @@
 {
- "top.bin": "07b56b63a4ac0ee09ca0df490b58450b4d904fa7",
- "land_open.bin": "c7e93ef682a6a07bdc17e2ff5d1f32c209f4b3dc",
- "land_sun0.bin": "275e5b81ea847c360089518d211a69de2fb4c6d1",
- "land_sun1.bin": "cb5fc3ba59441be7fae3bf37e75e5148466f35a2",
- "land_sun2.bin": "de52b1e15feadecb41aa2bd2e20c86e6e78ff951",
- "cover_far.webp": "b2ebc53f65c840d690e33e8d08d6abd051d6ca3d",
- "day1_far.webp": "694d4e3954bd30519ef70f864a2d16b73d93ffd5",
- "day2_far.webp": "bce200e456f220ad994f027953ef3c52480a2874",
- "light_far.webp": "e3d8df3406443ef2909682e7c1d6dbb2da2ba126"
+ "top.bin": "1fdf3d142dcd90bf0495c5059feff7487f5ffe1a",
+ "land_open.bin": "fec087952f09e39ef8048e928bf400052b626114",
+ "land_sun0.bin": "d501d51d1974a2b1fbb818103f7042f9f0d633cb",
+ "land_sun1.bin": "fb039d41b0cf391fe1743221e8a05d8d2db32601",
+ "land_sun2.bin": "7dd67ecefdf8fa8cd969210d53d2ce877c2ea256",
+ "cover_far.webp": "464cde865b156c3f209fa49a3c49935f39586501",
+ "day1_far.webp": "dd37e3cffb2d9fc8c982f478eb69fc16b00efb73",
+ "day2_far.webp": "d9819e76df2db2a02aeee74e6d693a00abcc751d",
+ "light_far.webp": "378189f4346afa3df9d932a0b1d25c5892e60212"
 }

@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 from io import BytesIO
 from scipy.ndimage import gaussian_filter, uniform_filter
 sys.path.insert(0, str(Path(__file__).parent))
-import land, places, top
+import land, places, stream, top
 from land import DIP, smooth, fbm, ribs
 
 here = Path(__file__).parent; first = here / 'first'; out = here / '../../public/world'
@@ -81,11 +81,14 @@ def shape():
     h = h + more * (1 - calm) * smooth(62, 67, M) * (1 - smooth(238, 250, M))
     h = end(X, Z, h)
     roads, roam = places.ways(np.where(M < 63, B, h), tall_at_); h, near_road = places.drivable(X, Z, h, roads + [np.vstack([roam, roam[:1]])])
+    cut, wet = stream.carve(X, Z, h); wet = wet * own; h = h + (cut - h) * own
+    levels = {(p_[0], p_[1]): p_[2] for p_ in info['pools']}; h = h + (stream.pools(X, Z, h, [levels.get(p_[:2]) for p_ in stream.POOLS])[0] - h) * own
+    calm = np.maximum(calm, wet); few = few * (1 - .75 * wet)
     calm = np.maximum(calm, .9 * (1 - smooth(3, 7, near_road)) * own); big, rocky, less = big * (1 - calm), rocky * (1 - calm), less * (1 - calm)
     smoothA = gaussian_filter(A, .55 / .0625)[::8, ::8]
     inner = B.copy(); inner[384:640, 384:640] = smoothA
     e = smooth(60, 63.5, M)
-    return inner * (1 - e) + h * e, big, rocky, less, {'salt': salt, 'few': few, 'scree': scree, 'apex': apex, 'rim': rim, 'calm': calm, 'roads': roads, 'roam': roam, 'near_road': near_road}
+    return inner * (1 - e) + h * e, big, rocky, less, {'salt': salt, 'few': few, 'scree': scree, 'apex': apex, 'rim': rim, 'calm': calm, 'wet': wet, 'roads': roads, 'roam': roam, 'near_road': near_road}
 
 
 Bn, big, rocky, less, spot = shape()
@@ -134,6 +137,8 @@ def choose():
     bad = np.zeros((1024, 1024))
     for points, half, _ in land.WASHES: bad = np.maximum(bad, .05 * (1 - smooth(half * 1.2, half * 1.2 + 2, land.distance(X, Z, land.curve(points))[0])))
     bad = np.maximum(bad, .0035 * land.easy(X, Z))
+    d_, i_, _ = stream.near(X, Z); bad = np.maximum(bad, .06 * (d_ < stream.L['half'][i_] + 3.5))
+    for x_, z_, r_ in stream.POOLS: bad = np.maximum(bad, .06 * (np.hypot(X - x_, Z - z_) < r_ * 1.5))
     for o in old[near]:
         if o['r'] > 1.0: bad = np.maximum(bad, .010 * (np.hypot(X - o['p'][0], Z - o['p'][2]) < o['r'] + .6))
     bad = uniform_filter(bad, 20)
@@ -405,7 +410,7 @@ for px, pz, r, tall in large:
         a, d = rng.uniform(0, 6.283), r * (.8 + rng.exponential(.7)); s_ = min(tall * rng.uniform(.06, .32), .4)
         if s_ > .025: put('stone' if s_ > .07 else 'pebble', px + math.cos(a) * d, pz + math.sin(a) * d, s_, rng.uniform(.15, .4))
 def strew(w, n, kind, size, sink=(.2, .45)):
-    c = np.cumsum((w * (M > 66) * (M < 246)).ravel()); c /= c[-1]
+    c = np.cumsum((w * (M > 66) * (M < 246)).ravel().astype(np.float64)); c /= c[-1]
     return sum(put(kind, X.ravel()[i] + rng.uniform(-.25, .25), Z.ravel()[i] + rng.uniform(-.25, .25), size(), rng.uniform(*sink)) > 0 for i in np.searchsorted(c, rng.random(n)))
 ax, az, peak = spot['apex']; d_ = np.hypot(X - ax, Z - az); down = spot['scree'] * (Bn < peak + .5)
 counts = [strew(np.exp(-((d_ - 15) / 8) ** 2) * (Bn < peak - 1.5), 26, 'boulder', lambda: .9 + 1.5 * rng.random() ** 2), strew(np.exp(-((d_ - 10) / 8) ** 2) * (Bn < peak), 80, 'boulder', lambda: .45 + .45 * rng.random()),
@@ -413,6 +418,9 @@ counts = [strew(np.exp(-((d_ - 15) / 8) ** 2) * (Bn < peak - 1.5), 26, 'boulder'
           strew(np.exp(-((spot['rim'] - 1.25) / .3) ** 2), 80, 'boulder', lambda: .5 + 1.0 * rng.random() ** 2.5), strew(np.exp(-((spot['rim'] - 1.3) / .45) ** 2), 900, 'block', lambda: .16 + .35 * rng.random() ** 2)]
 bed = land.distance(X, Z, land.curve(np.array(places.RIVER, float)))[0]; spot['few'] = np.where(bed < 9, 1., spot['few'])
 counts += [strew((bed < 5.5) * (.15 + np.clip(fbm(X, Z, 7, 3, .55, 551), 0, 1)), 5200, 'pebble', lambda: .03 + .06 * rng.random()), strew((bed < 6) * (.1 + np.clip(fbm(X, Z, 9, 3, .55, 552), 0, 1)), 1500, 'stone', lambda: .08 + .14 * rng.random() ** 2), strew(np.exp(-((bed - 6) / 2.5) ** 2), 60, 'boulder', lambda: .5 + .9 * rng.random() ** 2)]
+rd, ri, _ = stream.near(X, Z); ru = rd / stream.L['half'][ri]; clear_ford = (1 - stream.L['ford'][ri]) ** 2; spot['few'] = np.where(ru < 1.6, 1., spot['few'])
+counts += [strew((ru < .85) * clear_ford * (.2 + np.clip(fbm(X, Z, 13, 3, .55, 554), 0, 1)), 46, 'boulder', lambda: .8 + 1.1 * rng.random() ** 2), strew(np.exp(-((ru - 1.08) / .14) ** 2) * clear_ford, 130, 'boulder', lambda: .4 + 1.1 * rng.random() ** 2),
+           strew((ru < 1.4) * (ru > .3) * clear_ford, 700, 'block', lambda: .15 + .35 * rng.random() ** 1.5), strew((ru < 1.5) * (ru > .6), 2600, 'stone', lambda: .07 + .13 * rng.random() ** 2), strew((ru < 1.6) * (ru > .7), 4200, 'pebble', lambda: .03 + .05 * rng.random())]
 for name in ('rock arch', 'balanced rock', 'standing stones'):
     c_ = np.array(solids[name]); d_ = (cKDTree(c_[:, :2]).query(np.stack([X.ravel(), Z.ravel()], 1), workers=-1)[0]).reshape(X.shape); w_ = np.exp(-np.maximum(d_ - 1, 0) / 2.4)
     counts += [strew(w_, 420, 'block', lambda: .15 + .5 * rng.random() ** 2), strew(w_, 1500, 'stone', lambda: .05 + .12 * rng.random() ** 1.5), strew(w_, 26, 'boulder', lambda: .5 + 1.1 * rng.random() ** 2)]
@@ -457,7 +465,7 @@ b = [top.pack(v_, v_.shape[1]) for v_ in tables]
 info2['stones'] = {'count': len(stones), 'cells': PIECES, 'per': add(np.bincount(cell, minlength=PIECES ** 2).astype('<u2').tobytes()), 'at': add(record.tobytes()), 'yaws': YAWS, 'size': [.015, 1.024], 'deep': [-1.3, 1.8],
                    'poses': [[round(c_, 6) for c_ in p] for p in POSES], 'wide': WIDE, 'step': .002, 'low': -.8,
                    'tops': [{'n': v_.shape[0], 'at': add(b_), 'bytes': len(b_), 'reach': round(s_[2], 4)} for v_, b_, s_ in zip(tables, b, sizes)]}
-for k in ('path', 'starts', 'sun'): info2[k] = info[k]
+for k in ('path', 'starts', 'sun', 'river', 'pools'): info2[k] = info[k]
 (out / 'top.bin').write_bytes(blob2); json.dump(info2, open(out / 'top.json', 'w'))
 old[kept].tofile(out / 'placed.bin')
 for d in (1, 2): np.fromfile(first / f'day{d}_stones.bin', np.uint8).reshape(-1, 2)[kept].tofile(out / f'day{d}_stones.bin')
@@ -613,7 +621,7 @@ def cover(k, h, cell_):
     crust = smooth(.12, .5, fbm(x, z, 75, 3, .5, 302)) * smooth(-.1, .25, hollow * 3 + .3 * fbm(x, z, 9, 3, .5, 303)) * (1 - smooth(.12, .3, slope)) * (1 - smooth(200, 480, np.abs(w_)))
     if k != 'B': crust = land.blades(x, z)[1]; bare = np.maximum(bare, crust)
     if k == 'B':
-        crust = np.maximum(np.minimum(crust, .58), spot['salt']); sand = np.maximum(sand * (1 - .8 * spot['salt']), .8 * (bed < 6) * smooth(-.25, .2, patch + .3 * fbm(x, z, 5, 3, .5, 304))); bare = bare * (1 - spot['salt'])
+        crust = np.maximum(np.minimum(crust, .58), spot['salt']); sand = np.maximum(sand * (1 - .8 * spot['salt']), .8 * np.maximum(bed < 6, spot['wet']) * smooth(-.25, .2, patch + .3 * fbm(x, z, 5, 3, .5, 304))); bare = bare * (1 - spot['salt'])
     return np.stack([gray(gaussian_filter(v_, .7)) for v_ in (sand, bare, crust)], -1)
 
 

@@ -67,6 +67,9 @@ How the crawler drives. Numbers in, numbers out, no Three.js, so it runs in Node
   wall, and `walls` pushes the machine out of it. A foot falls when the ground falls away and never goes below it.
 - No spring gets shorter than its stop. There the hull is carried up with the foot. The bump stop carries position,
   but only part (.76) of the unsprung hub's upward impulse reaches the much heavier cabin above the damper.
+- `parked`, `rub`: a swinging axle carries the tyre sideways. Over the edge of a stone that kicked the hull again and
+  again, and a parked machine hopped for ever. A tyre that stands keeps its place on the ground, so .6 s after standing
+  still the contact points are held and the swing is rubbed away. The rocking after braking stays.
 - `stop`: something hard under the hull. It is lifted out and loses the speed with which it came down.
 - `walls`: rocks that are too high. The outline of the machine is asked at a few points and pushed out where it is
   inside one. The differentials hang low in the middle, the bumpers high over the ground.

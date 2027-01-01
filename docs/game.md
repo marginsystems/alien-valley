@@ -218,6 +218,7 @@ Pictures
   is blocked it takes the first free direction to either side and slides along.
 - `ground.push` handles what stands in the land but is not part of the height.
 - `edge` is the border of the valley, told to the player as the reach of the suit's air.
+- The eye never goes under water, also crouching: the water has no underside.
 - `Player.y` follows the feet on a spring. The boots go over stones, the picture does not.
 
 ## profile.ts

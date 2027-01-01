@@ -32,8 +32,8 @@ test('a picture goes over in pieces that cover every row once', () => {
   }
 });
 
-test('the sun sinks and moves on the same way, and its light gets warmer', () => {
-  for (let i = 1; i < HOURS; i++) {
+test('the day opens with a low sun, it sinks further and its light gets warmer; the next morning is higher and whiter', () => {
+  for (let i = 1; i < HOURS - 1; i++) {
     const a = hours[i - 1],
       b = hours[i],
       p = lightOf(a, SOIL, 1),
@@ -45,8 +45,14 @@ test('the sun sinks and moves on the same way, and its light gets warmer', () =>
     assert.ok(lum(q.sun) / lum(p.sun) > 0.7 && lum(q.sun) <= lum(p.sun));
     assert.ok(Math.abs(Math.log2(lum(q.sky) / lum(p.sky))) < 0.5);
   }
-  const s = towards(hours[2].sun);
+  const s = towards(hours[1].sun),
+    [low, , high] = hours;
   assert.ok(Math.abs(s.length() - 1) < 1e-9 && s.y > 0.08 && s.y < 0.13);
+  assert.ok(low.sun.elevation < 0.19);
+  const p = lightOf(low, SOIL, 1),
+    q = lightOf(high, SOIL, 1);
+  assert.ok(high.sun.elevation > low.sun.elevation + 0.1 && q.sun.b / q.sun.r > p.sun.b / p.sun.r);
+  assert.ok(Math.abs(Math.log2(lum(q.sun) / lum(p.sun))) < 0.8 && Math.abs(Math.log2(lum(q.sky) / lum(p.sky))) < 0.8);
 });
 
 test('every hour is there, fits the first one and stays small', () => {

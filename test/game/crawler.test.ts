@@ -101,7 +101,7 @@ async function visit() {
       update() {},
     } as unknown as World,
     place = { x: 3, z: 32, heading: 1.15 },
-    r = machine(12.5, 39, 0.8);
+    r = machine(8, 51, 1.25);
   const g = new Game({
     scene: new T.Scene(),
     camera: new T.PerspectiveCamera(),
@@ -119,7 +119,7 @@ async function visit() {
   g.ready = true;
   g.begin();
   g.next = 9999;
-  g.player.place({ x: 12.5 + 3.2 * Math.cos(0.8), z: 39 - 3.2 * Math.sin(0.8), heading: 0 });
+  g.player.place({ x: 8 + 3.2 * Math.cos(1.25), z: 51 - 3.2 * Math.sin(1.25), heading: 0 });
   return { g, r };
 }
 const go = async (g: Game, secs: number, w: Partial<Keys> = {}) => {

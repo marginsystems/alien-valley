@@ -165,7 +165,7 @@ test('the seat view is where the head is and goes along with the machine', () =>
     assert.ok(camera.position.distanceTo(r.seat(0).eye) < 0.12);
   }
   const way = camera.getWorldDirection(new T.Vector3());
-  assert.ok(Math.abs(Math.atan2(way.x, way.z) - r.yaw) < 0.15);
+  assert.ok(Math.cos(Math.atan2(way.x, way.z) - r.yaw) > Math.cos(0.15));
   assert.equal(r.panes.visible, false);
   r.leave();
   assert.equal(r.panes.visible, true);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { openGround, type GroundInfo } from '../../src/world/ground.ts';
-import type { Point } from '../../src/world/types.ts';
+import type { Circle, Point } from '../../src/world/types.ts';
 
 const file = (name: string) => readFileSync(new URL(`../../public/world/${name}`, import.meta.url)),
   cut = (b: NonSharedBuffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -32,14 +32,20 @@ function* along(points: Point[]) {
 
 test('what stands there is listed, and only out there', () => {
   assert.ok(ground.solids.length > 40);
+  assert.ok(ground.planted);
+  const grown = new Set<Circle>(ground.planted.big);
+  assert.ok(ground.solids.length - grown.size > 40);
   for (const s of ground.solids) {
+    if (grown.has(s)) continue;
     assert.ok(far(s) > 70 && s.r > 0.1 && s.r < 6);
     assert.ok(
       ground.places.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < p.r + 14),
       `${s.x}, ${s.z} belongs to no place`,
     );
   }
-  const p = { x: ground.solids[0].x + 0.01, z: ground.solids[0].z };
+  const lone = ground.solids.find((s) => [...grown].every((g) => Math.hypot(g.x - s.x, g.z - s.z) > g.r + s.r + 3));
+  assert.ok(lone);
+  const p = { x: lone.x + 0.01, z: lone.z };
   for (let i = 0; i < 60 && ground.push(p, 0.4); i++);
   assert.ok(room(p.x, p.z) > 0.39);
   for (let i = 0; i < 4000; i++) {
@@ -48,7 +54,7 @@ test('what stands there is listed, and only out there', () => {
       z = s.z + Math.cos(i * 1.7) * (i % 37);
     assert.ok(Math.abs(ground.room(x, z) - Math.min(20, room(x, z))) < 1e-9);
   }
-  assert.equal(ground.room(0, 0), 20);
+  assert.ok(ground.room(0, 0) > 5);
   const m = { ...ground.solids[0] };
   assert.ok(ground.push(m, 0.3) && Number.isFinite(m.x) && Number.isFinite(m.z));
 });

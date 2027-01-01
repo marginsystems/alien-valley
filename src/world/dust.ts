@@ -53,6 +53,7 @@ export interface Dust {
     loose: number,
     now: number,
   ): void;
+  splash(x: number, y: number, z: number, heading: number, radius: number, force: number, now: number): void;
   update(now: number): void;
   clear(): void;
   dispose(): void;
@@ -141,6 +142,7 @@ export function createDust(uniforms: WorldUniforms, light: WorldLight): Dust {
           vec3 n = vec3(lean.x, sqrt(max(1. - dot(lean, lean), .02)), lean.y);
           vec3 soil = mix(textureLod(uGroundColour, vec3(.5, .5, 0.), 11.).rgb, textureLod(uGroundColour, vec3(.5, .5, 1.), 11.).rgb, smoothstep(.25, .75, cover.r));
           vLit = soil * (uSunLight * RECIPROCAL_PI * max(dot(n, uSunDirection), 0.) * land.b + mix(uGroundLight, uSkyLight, .5 + .5 * n.y) * land.a * .9);
+          if (look.w > 3.) vLit = uSkyLight * .50 + uSunLight * (.05 + .22 * pow(max(dot(normalize(c - cameraPosition), uSunDirection), 0.), 6.));   // a drop of water
           vLook.z *= 1. - .75 * cover.g;              // bare rock has little dust to give
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld + normalize(cameraPosition - vWorld) * pull, 1.);
         }
@@ -294,6 +296,31 @@ export function createDust(uniforms: WorldUniforms, light: WorldLight): Dust {
           1,
           1,
           1.01 + random() * 0.9,
+        );
+      }
+    },
+    splash(x, y, z, heading, radius, force, now) {
+      const big = Math.min(1, Math.max(0, (radius - 0.06) / 0.26)),
+        many = Math.round(5 + 9 * force + 26 * big),
+        sx = Math.sin(heading),
+        sz = Math.cos(heading);
+      for (let i = 0; i < many; i++) {
+        const a = random() * 6.2832,
+          v = (0.3 + 1.3 * Math.sqrt(radius)) * (0.3 + random()) * (0.5 + 0.7 * force),
+          up = (0.7 + 2.3 * Math.sqrt(radius)) * (0.35 + 0.8 * random()) * (0.5 + 0.6 * force);
+        put(
+          x + Math.sin(a) * radius,
+          y,
+          z + Math.cos(a) * radius,
+          now + random() * 0.05,
+          Math.sin(a) * v + sx * v * 0.7,
+          up,
+          Math.cos(a) * v + sz * v * 0.7,
+          up / 4.9,
+          (0.0035 + 0.011 * radius) * (0.4 + random()),
+          1,
+          1,
+          3.01 + random() * 0.9,
         );
       }
     },

@@ -4,7 +4,7 @@ base   512 x 136, half floats: the smooth light of the sky, sun disc taken out
 detail 4096 x 1088: how the photo differs from that, so 8 bits are enough and nothing bands
 json   where the sun stands, how strong it is, what the sky and the ground give
 Only the sky itself is kept (to 5.6 degrees below the horizon): the photo below is a mirrored fake.
-The late morning is the photo as it was measured. The later hours are turned so that their sun stands where the valley
+The late morning (the last one) is the photo as it was measured. The hours with a low sun are turned so that their sun stands where the valley
 is open, made as bright as a photographer would expose them, and their sun has the colour and the strength of days.json:
 those photos differ in haze and white balance, the hours of one day must not. `tint` balances the whole sky, `near` the glow
 around the sun, `low` the haze along the horizon; `film` is how src/world/glsl.ts holds the glare: its tint and how much
@@ -59,7 +59,7 @@ def pack(step):
     E_sky = (sky * (dw * np.cos(th)[:, None] * up)[..., None]).sum((0, 1))
     print('sky irradiance', E_sky, 'sun on level ground', E_sun * sun[1])
 
-    if step:
+    if 'sun' in day:
         Y = np.array([.2126, .7152, .0722])
         high = np.pi / 2 - th[:, None] + 0 * angle
         glowing = np.exp(-(angle / 26) ** 1.5)[..., None]; lying = (np.exp(-np.maximum(np.degrees(high), 0) / 7))[..., None] * (1 - glowing)
@@ -107,7 +107,7 @@ def pack(step):
     json.dump({
         'asset': day['asset'], 'source': [W, H], 'rows': rows, 'base': [W // 8, rows // 8], 'detail': R,
         'sun': {'azimuth': float(az), 'elevation': float(el), 'irradiance': E_sun.round(4).tolist()},
-        'skyIrradiance': E_sky.round(4).tolist(), 'horizon': haze.round(4).tolist(), **({'haze': day['haze'], 'film': day['film'], 'grains': day['grains']} if step else {}),
+        'skyIrradiance': E_sky.round(4).tolist(), 'horizon': haze.round(4).tolist(), **({'haze': day['haze'], 'film': day['film'], 'grains': day['grains']} if 'sun' in day else {}),
     }, open(out / name[2], 'w'), indent=1)
     for f in name[:2]:
         print(f, (out / f).stat().st_size)

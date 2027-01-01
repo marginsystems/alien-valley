@@ -566,7 +566,11 @@ export class Game {
         clamp(m / 90000, 0.3, 1.1) * e.force * clamp(1.15 - far / 34, 0, 1),
       );
     if (this.sounds && far < 90)
-      this.sounds.steps.step({ ...heard(a, e, this.camera, this.player.eye), quiet: this.inside > 0.5 ? 0.35 : 1 });
+      this.sounds.steps.step({
+        ...heard(a, e, this.camera, this.player.eye),
+        quiet: this.inside > 0.5 ? 0.35 : 1,
+        wet: this.ground.deep(e.x, e.z),
+      });
   }
   cry(mind: Mind, what: Call): void {
     this.net?.cry(mind, what);
@@ -696,7 +700,13 @@ export class Game {
       for (const e of p.steps)
         if (e.kind !== 'jump') {
           if (!pod.step?.(p.pos, e.force))
-            this.sounds.steps.step({ mass: 260, force: e.force, far: 1.4, pan: 0.1 * (e.side ?? 0) });
+            this.sounds.steps.step({
+              mass: 260,
+              force: e.force,
+              far: 1.4,
+              pan: 0.1 * (e.side ?? 0),
+              wet: this.ground.deep(p.pos.x, p.pos.z),
+            });
         }
     for (const e of p.steps)
       if (e.kind === 'step' && this.inside < 0.1 && pod.walk((this.tmp2 ??= new T.Vector3()).copy(p.pos), 0) === null)
@@ -706,6 +716,7 @@ export class Game {
           z: e.z,
           heading: e.heading,
           radius: 0.125,
+          mass: 130,
           force: e.force * 0.7,
           toes: 0,
           toe: 0,

@@ -1068,10 +1068,21 @@ The valley: sources, bakes, measurements. The page itself needs none of it. The 
 6. Copy `top.*`, `placed.bin`, `cover.webp` and `day?_stones.bin` from `public/world` to `tools/world/first`.
 7. `far.py`: the land around the middle.
 8. `node tools/world/places.ts`: levels of detail for what stands out there.
-9. `node tools/world/sizes.ts`: the list of files for the start screen.
+9. `node tools/world/starts.ts`: open places with room to run, into `top.json`. Run it, and step 10, whenever plants move.
+10. `node tools/world/sizes.ts`: the list of files for the start screen.
+
+On a test machine `bash tools/world/all.sh` does steps 5, 6, 7 and 9. Step 8 is only needed when `places.py` changes. The first hour in `days.json` is the one the middle is baked
+with, hours 1 and 2 follow it.
 
 A new hour of the day is a line in `days.json`, then `fetch.py skies`, `sky.py N` and, if its sun stands elsewhere,
 `bake.py` and what follows it.
+
+### stream.py
+
+The river: a course through fixed points, fords and narrows, a bed carved into the land, banks that hold it, pools beside it
+and the lake in the gully. `bake.py` and `far.py` both import it, so the middle and the land around agree. Water never
+runs uphill, `test/world/water.test.ts` checks it. At z -201 the river falls over a short rapid into the lake, which is level
+(`LAKE`) and nowhere deeper than `WADE`: nobody can swim, and the water has no underside.
 
 ### setup.sh, box.sh
 

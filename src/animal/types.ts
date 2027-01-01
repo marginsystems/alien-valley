@@ -58,6 +58,7 @@ export interface SkinPlan {
   patternScale: number;
   contrast: number;
   grain: number;
+  lamps?: number;
   dust: number;
   seed: number;
   eyeSeed?: number;
@@ -270,6 +271,7 @@ export interface StepEvent {
   toes: number;
   toe: number;
   side: number;
+  mass?: number;
 }
 
 export interface Spot {

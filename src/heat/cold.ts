@@ -95,6 +95,16 @@ void main() {
   give(clamp(cold, .03, .55), trail(vWorld.xz) * (1. - smoothstep(.1, .35, vUp)), 0., vWorld);
 }`;
 
+const WATER = `${HEAD}
+varying vec3 vWorld; varying vec2 vFlow; varying vec4 vState;
+void main() {
+  vec3 look = normalize(vWorld - cameraPosition); float fast = length(vFlow), low = pow(1. - clamp(-look.y, 0., 1.), 5.), far = distance(vWorld, cameraPosition);
+  vec2 way = fast > .01 ? vFlow / fast : vec2(1., 0.), at = vec2(dot(vWorld.xz, way), dot(vWorld.xz, vec2(-way.y, way.x)));
+  float threads = hum(vec3((at.x - uTick * .5 * min(fast, 1.2)) * .11, at.y * .62, .3)).r + .5 * hum(vec3((at.x - uTick * .7 * min(fast, 1.2)) * .31, at.y * 1.7, .7)).g - .75;
+  float cold = .088 + .034 * (1. - smoothstep(0., .22, vState.x)) + .030 * threads * smoothstep(.02, .5, fast) / (1. + far * .03);
+  give(mix(cold, .050, low * .8), 0., 0., vWorld);
+}`;
+
 const SKY = `
 #include <common>
 ${COMMON}
@@ -145,7 +155,7 @@ const KEEP =
 
 const nothing = new T.ShaderMaterial({ visible: false });
 type Painted = 'ground' | 'rock' | 'place' | 'thing' | 'person';
-type Kind = Painted | 'sky' | 'keep';
+type Kind = Painted | 'sky' | 'water' | 'keep';
 interface Found extends T.Material {
   readonly isMeshStandardMaterial?: boolean;
   readonly isMeshLambertMaterial?: boolean;
@@ -195,6 +205,13 @@ export function createCold({ uniforms, renderer, trail }: ColdOptions): Cold {
           vertexShader: m.vertexShader,
           fragmentShader: SKY,
           depthWrite: false,
+        });
+      if (kind === 'water')
+        return new T.ShaderMaterial({
+          name: 'heat water',
+          uniforms: u,
+          vertexShader: ours(m.vertexShader!, 'vec3(0., 1., 0.)', '(modelViewMatrix * vec4(position, 1.)).xyz'),
+          fragmentShader: WATER,
         });
       const vertexShader = ours(m.vertexShader!, 'vec3(0., 0., 1.)', '(modelViewMatrix * vec4(position, 1.)).xyz');
       return new T.ShaderMaterial({
@@ -259,20 +276,23 @@ export function createCold({ uniforms, renderer, trail }: ColdOptions): Cold {
           ? 'place'
           : m.name === 'valley sky'
             ? 'sky'
-            : m.name === 'scanner display'
-              ? 'keep'
-              : m.name === 'people'
-                ? 'person'
-                : 'thing';
+            : m.name === 'valley water'
+              ? 'water'
+              : m.name === 'scanner display'
+                ? 'keep'
+                : m.name === 'people'
+                  ? 'person'
+                  : 'thing';
   const hides = (m: Found) =>
     !m.visible ||
-    m.colorWrite === false ||
-    m.transparent ||
-    (m.opacity ?? 1) < 0.5 ||
-    m.isPointsMaterial ||
-    m.isLineBasicMaterial ||
-    m.isSpriteMaterial ||
-    !(LIT(m) || m.isShaderMaterial);
+    (m.name !== 'valley water' &&
+      (m.colorWrite === false ||
+        m.transparent ||
+        (m.opacity ?? 1) < 0.5 ||
+        m.isPointsMaterial ||
+        m.isLineBasicMaterial ||
+        m.isSpriteMaterial ||
+        !(LIT(m) || m.isShaderMaterial)));
   function of(m: T.Material, who: Who | null): T.Material {
     if (hides(m)) return nothing;
     const kind = kindOf(m),

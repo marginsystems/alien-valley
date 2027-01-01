@@ -193,6 +193,7 @@ export class Creature {
   update(dt: number, world?: Trodden | null): void {
     this.walker.update(dt);
     for (const e of this.walker.events) {
+      e.mass = this.plan.mass;
       world?.step(e);
       if (world) this.onStep?.(this, e);
     }

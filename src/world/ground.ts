@@ -1,4 +1,18 @@
-import type { Circle, Ground, NamedPlace, Point, Point3, Quat, Start, Stones, Way } from './types.ts';
+import { plant } from './planting.ts';
+import type {
+  Circle,
+  Ground,
+  NamedPlace,
+  Point,
+  Point3,
+  Pool,
+  Quat,
+  RiverRow,
+  Start,
+  Stones,
+  Stream,
+  Way,
+} from './types.ts';
 
 interface Packed {
   at: number;
@@ -46,6 +60,8 @@ export interface GroundInfo {
   stones: StonesInfo;
   path: [number, number][];
   starts: Start[];
+  river?: RiverRow[];
+  pools?: Pool[];
 }
 
 export interface GroundFile {
@@ -160,6 +176,62 @@ for (let k = 0; k < 8; k++) {
     ],
     k * 4,
   );
+}
+
+const GRAIN = 0.2,
+  SPAN = 512,
+  SPREAD = 14;
+interface Basin {
+  level: number;
+  side: number;
+  cells: Uint8Array;
+}
+
+function pour(base: (x: number, z: number) => number, x: number, z: number, y: number, r: number): Basin | null {
+  const n = Math.ceil((1.6 * r) / GRAIN),
+    side = 2 * n + 1,
+    bed = Float32Array.from({ length: side * side }, (_, k) =>
+      base(x + ((k % side) - n) * GRAIN, z + (Math.floor(k / side) - n) * GRAIN),
+    ),
+    far = (k: number) => Math.hypot((k % side) - n, Math.floor(k / side) - n);
+  let start = (side * side - 1) / 2;
+  for (let k = 0; k < bed.length; k++) if (far(k) < n / 2 && bed[k] < bed[start]) start = k;
+  const fill = (level: number): Uint8Array | null => {
+    const cells = new Uint8Array(side * side),
+      line = [start];
+    cells[start] = 1;
+    for (let k = line.pop(); k !== undefined; k = line.pop()) {
+      if (far(k) > n - 2) return null;
+      for (const q of [k - 1, k + 1, k - side, k + side])
+        if (!cells[q] && bed[q] < level) {
+          cells[q] = 1;
+          line.push(q);
+        }
+    }
+    return cells;
+  };
+  let level = y,
+    cells = fill(y);
+  if (!cells) {
+    let low = bed[start],
+      high = y;
+    for (let i = 0; i < 8; i++) {
+      const middle = (low + high) / 2,
+        held = fill(middle);
+      if (held) {
+        low = middle;
+        cells = held;
+      } else high = middle;
+    }
+    level = low;
+  }
+  if (!cells || level < bed[start] + 0.06) return null;
+  for (let ring = 2; ring < 4; ring++) {
+    const last = cells.slice();
+    for (let k = side; k < cells.length - side; k++)
+      if (!last[k] && (last[k - 1] || last[k + 1] || last[k - side] || last[k + side])) cells[k] = ring;
+  }
+  return { level, side, cells };
 }
 
 export function openGround({ top, info }: { top: GroundFile; info: GroundInfo }): Ground {
@@ -390,12 +462,13 @@ export function openGround({ top, info }: { top: GroundFile; info: GroundInfo })
   const half = info.half,
     solids = info.solids.map(([x, z, r]) => ({ x, z, r }));
   const stands: Stand[] = [];
-  for (const s of solids) {
+  function aside(s: Circle) {
     let g = stands.find((g) => Math.hypot(g.x - s.x, g.z - s.z) < 45);
     if (!g) stands.push((g = { x: s.x, z: s.z, r: 0, all: [] }));
     g.all.push(s);
     g.r = Math.max(g.r, Math.hypot(g.x - s.x, g.z - s.z) + s.r);
   }
+  for (const s of solids) aside(s);
   const room = (x: number, z: number) => {
     let best = 20;
     for (const g of stands) {
@@ -407,7 +480,137 @@ export function openGround({ top, info }: { top: GroundFile; info: GroundInfo })
     }
     return best;
   };
-  return {
+  const river = info.river ?? [],
+    W = 128,
+    nearest = new Int16Array(W * W).fill(-1),
+    gap = new Float32Array(W * W).fill(1e9);
+  river.forEach(([x, z, , wide], n) => {
+    const reach = Math.ceil((wide + 16) / 4),
+      ci = Math.floor(x / 4) + 64,
+      cj = Math.floor(z / 4) + 64;
+    for (let j = Math.max(0, cj - reach); j <= Math.min(W - 1, cj + reach); j++)
+      for (let i = Math.max(0, ci - reach); i <= Math.min(W - 1, ci + reach); i++) {
+        const d = Math.hypot(i * 4 - 254 - x, j * 4 - 254 - z),
+          k = j * W + i;
+        if (d < gap[k] && d < wide + 16) {
+          gap[k] = d;
+          nearest[k] = n;
+        }
+      }
+  });
+  const lake = river.at(-1)?.[2] ?? -Infinity,
+    mouth = river.findIndex(([, z]) => z < -200);
+  function stream(x: number, z: number, out: Partial<Stream> = {}): Stream | null {
+    if (!(x >= -256 && x < 256 && z >= -256 && z < 256)) return null;
+    const c = nearest[(Math.floor(z / 4) + 64) * W + Math.floor(x / 4) + 64];
+    if (c < 0) return null;
+    let best = 1e9,
+      k = 0,
+      t = 0;
+    for (let n = Math.max(0, c - 5), end = Math.min(river.length - 2, c + 5); n <= end; n++) {
+      const a = river[n],
+        b = river[n + 1],
+        dx = b[0] - a[0],
+        dz = b[1] - a[1],
+        u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))),
+        ex = a[0] + dx * u - x,
+        ez = a[1] + dz * u - z,
+        d = ex * ex + ez * ez;
+      if (d < best) {
+        best = d;
+        k = n;
+        t = u;
+      }
+    }
+    const a = river[k],
+      b = river[k + 1],
+      p = river[Math.max(0, k - 3)],
+      q = river[Math.min(river.length - 1, k + 4)],
+      of = (n: number) => a[n] + (b[n] - a[n]) * t,
+      l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const fall = Math.max(0, (p[2] - q[2]) / l),
+      ford = of(4),
+      mid = Math.max(0, 1 - Math.sqrt(best) / of(3));
+    out.away = Math.sqrt(best) - of(3);
+    out.level = of(2);
+    if (k >= mouth && out.away > -1.5) out.level += (lake - out.level) * Math.min(1, (out.away + 1.5) / 4);
+    out.half = of(3);
+    out.ford = ford;
+    out.k = k + t;
+    out.dx = (q[0] - p[0]) / l;
+    out.dz = (q[1] - p[1]) / l;
+    const quick = Math.min(1, Math.max(0, (fall - 0.008) / 0.05));
+    out.rough = Math.min(1, quick + ford * 0.22);
+    out.still = 1 - Math.min(1, fall / 0.012 + ford);
+    out.speed = (0.1 + 1.7 * Math.min(1, fall / 0.055) + 0.35 * ford) * (0.25 + 0.75 * Math.min(1, mid * 2.2));
+    return out as Stream;
+  }
+  const beside = {},
+    basins: Basin[] = [],
+    pools: Pool[] = [];
+  for (const [x, z, y, r] of info.pools ?? []) {
+    const basin = pour(base, x, z, y, r),
+      s = stream(x, z, beside);
+    if (!basin || (s && (s.away <= 1 || basin.level <= s.level + 0.04))) continue;
+    pools.push([x, z, basin.level, r]);
+    basins.push(basin);
+  }
+  function within(n: number, x: number, z: number, more = 0): boolean {
+    const { side, cells } = basins[n],
+      i = Math.round((x - pools[n][0]) / GRAIN) + (side - 1) / 2,
+      j = Math.round((z - pools[n][1]) / GRAIN) + (side - 1) / 2,
+      c = i >= 0 && j >= 0 && i < side && j < side ? cells[j * side + i] : 0;
+    return c > 0 && c <= 1 + more;
+  }
+  const flood: Partial<Stream> = {},
+    wet = new Uint8Array(SPAN * SPAN);
+  function under(x: number, z: number, level: number): boolean {
+    for (let j = 0; j <= 2; j++)
+      for (let i = 0; i <= 2; i++) if (base(x + i / 2, z + j / 2) < level + 0.03) return true;
+    return false;
+  }
+  function soak(line: number[], kind: number, level: (x: number, z: number) => number): void {
+    for (const k of line) wet[k] = kind;
+    for (let k = line.pop(); k !== undefined; k = line.pop())
+      for (const q of [k - 1, k + 1, k - SPAN, k + SPAN]) {
+        const x = (q % SPAN) - SPAN / 2,
+          z = Math.floor(q / SPAN) - SPAN / 2;
+        if (wet[q] || Math.max(Math.abs(x), Math.abs(z)) > 252 || !under(x, z, level(x, z))) continue;
+        wet[q] = kind;
+        line.push(q);
+      }
+  }
+  const square = (x: number, z: number) => (Math.floor(z) + SPAN / 2) * SPAN + Math.floor(x) + SPAN / 2;
+  soak([...new Set(river.map(([x, z]) => square(x, z)))], 1, (x, z) => {
+    const s = stream(x + 0.5, z + 0.5, flood);
+    return s && s.away < SPREAD ? s.level : -Infinity;
+  });
+  const end = river.at(-1);
+  if (end) {
+    const shore: number[] = [];
+    for (let k = 0; k < wet.length; k++) if (wet[k] && Math.floor(k / SPAN) - SPAN / 2 < -215) shore.push(k);
+    soak(shore, 2, (_, z) => (z < -196 ? lake : -Infinity));
+  }
+  function deep(x: number, z: number, soil?: number): number {
+    const kind = wet[square(x, z)];
+    if (kind) {
+      const d = (kind === 2 ? lake : (stream(x, z, flood)?.level ?? -Infinity)) - (soil ?? base(x, z));
+      if (d > 0) return d;
+    }
+    for (let n = 0; n < pools.length; n++)
+      if (within(n, x, z, 1)) {
+        const d = pools[n][2] - (soil ?? base(x, z));
+        if (d > 0) return d;
+      }
+    return 0;
+  }
+  const api = {
+    river,
+    pools,
+    within,
+    wet,
+    stream,
+    deep,
     half,
     starts: info.starts,
     dip: info.dip,
@@ -496,6 +699,12 @@ export function openGround({ top, info }: { top: GroundFile; info: GroundInfo })
       return p.x !== x || p.z !== z;
     },
   };
+  const planted = river.length ? plant(api) : null;
+  for (const s of planted?.big ?? []) {
+    solids.push(s);
+    aside(s);
+  }
+  return Object.assign(api, { planted });
 }
 
 function openStones(info: StonesInfo, bytes: Uint8Array, words: Words, base: (x: number, z: number) => number): Stones {

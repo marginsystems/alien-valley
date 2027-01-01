@@ -112,7 +112,6 @@ test('no word of another team that the shaders lean on has gone', () => {
     'uDip',
     'uRockColour',
     'uRockRelief',
-    'uCover',
     'uLandNear',
     'uLandFar',
     'uNoise',

@@ -14,6 +14,8 @@ import {
   skinLights,
   skinSky,
   haze,
+  lamp,
+  lampEnd,
   scan,
   scanPars,
   splitShadow,
@@ -65,6 +67,11 @@ const plainNumbers = (a?: T.BufferAttribute | T.InterleavedBufferAttribute) => {
   const top = 1 / (2 ** (a.array.BYTES_PER_ELEMENT * 8) - 1);
   return Float32Array.from(a.array, (v) => v * top);
 };
+
+const LAMPS = new Map<string | undefined, number>([
+  ['grazer', 1],
+  ['giant', 0.85],
+]);
 
 export function createSkin({ plan, light = {}, renderer, laid, twin }: SkinOptions): Skin {
   laid ??= twin?.laid;
@@ -123,6 +130,7 @@ export function createSkin({ plan, light = {}, renderer, laid, twin }: SkinOptio
             : [0.1 + 0.45 * dice(4), 0.12]) as [number, number]),
       ),
     },
+    skinLamp: { value: new T.Vector4(look.lamps ?? LAMPS.get(plan.form) ?? 0, luck * 40, luck, 0) },
     skinScan: { value: new T.Vector4(0, 0, 0.05, 0.5) },
     skinJiggle: { value: new T.Vector3() },
     skinFit: { value: bare.fit },
@@ -175,7 +183,8 @@ export function createSkin({ plan, light = {}, renderer, laid, twin }: SkinOptio
         #endif`,
       )
       .replace('#include <lights_fragment_maps>', skinSky)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + scan + haze);
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + lamp + scan + haze)
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>' + lampEnd);
   };
   material.customProgramCacheKey = () => 'alien skin ' + kind;
 
@@ -268,6 +277,7 @@ export function createSkin({ plan, light = {}, renderer, laid, twin }: SkinOptio
       if (renderer) for (const k of ['fit', 'spots', 'lists', 'shift'] as const) if (f[k]) renderer.initTexture(f[k]);
     },
     update(dt: number, { jiggle, blink = 0 }: { jiggle?: T.Vector3; blink?: number } = {}) {
+      uniforms.skinLamp.value.y += dt;
       uniforms.skinJiggle.value.copy(jiggle ?? target);
       closure.value = Math.sin(Math.PI * Math.min(1, blink)) ** 1.5;
     },

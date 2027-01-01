@@ -29,6 +29,7 @@ ground.height(x, z)                      // what a foot stands on, scanned rocks
 ground.normal(x, z, out, radius)         // unit normal averaged over `radius`, out is a Vector3
 ground.half                              // playable square is -half..half in x and z, at least 60
 ground.starts                            // [{x, z, heading}] open places with room to run
+ground.stream(x, z, out), ground.deep(x, z) // the river near a point; metres of water over the ground, 0 where it is dry
 ground.path(k)                           // {x, z}: a closed loop of rough but passable ground, k in 0..1
 
 // src/world/index.ts
@@ -39,7 +40,8 @@ world.light                              // uniforms the skin reads, see below
 world.update(dt, camera, focus, radius)  // focus Vector3 and radius: where the live shadow must be sharp
 world.step({x, y, z, normal, heading, radius, force})
     // A foot lands. radius in metres (0.02 to 0.8), force 0..1. Makes dust and leaves a print.
-    // Optional, for the shape of the print: toes (count), toe (their length in metres), side (1 left, -1 right).
+    // Optional, for the shape of the print: toes (count), toe (their length in metres), side (1 left, -1 right),
+    // and mass (kilograms of the whole animal): how deep it sinks in. In water a ring goes out instead.
 world.clear()                            // wipes all prints and dust, for the next animal on the same ground
 world.dispose()
 ```
@@ -70,6 +72,8 @@ skin.eye                      // material for an eyeball: unit sphere, pupil tow
 skin.update(dt, {jiggle})     // jiggle: Vector3 in metres, how far soft flesh lags behind
 skin.dispose()
 ```
+
+`plan.skin.lamps` (0 to 1) lights single scales along the flanks in the shade; without it grazers and giants have them.
 
 `plan.skin` holds what the seed chose:
 

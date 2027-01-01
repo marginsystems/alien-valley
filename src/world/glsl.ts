@@ -23,24 +23,45 @@ vec3 hazeLight(vec3 d) {
 }
 `;
 
+export const MIST = `
+float mistAlong(float from, float to, float far, float haze) {
+  float a = max((from + 2.2) / 5.5, -.4), b = max((to + 2.2) / 5.5, -.4);
+  float thin = abs(b - a) < .01 ? exp(-.5 * (a + b)) : (exp(-a) - exp(-b)) / (b - a);
+  return haze * 9.5 * max(far - 14., 0.) * thin;
+}
+`;
+
 export const HAZE = `
 uniform float uHaze;
 uniform vec3 uAir;                                   // 1 in clean air, less when a storm keeps the sun off it
+${MIST}
+float clearTo(vec3 world, float far) {
+  float a = max(cameraPosition.y, 0.) / 260., b = max(world.y, 0.) / 260.;
+  float thin = abs(b - a) < .001 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a);
+  return exp(-uHaze * far * thin - mistAlong(cameraPosition.y, world.y, far, uHaze));
+}
 vec3 inHaze(vec3 colour, vec3 world) {
   vec3 v = world - cameraPosition;
   float far = length(v);
-  float a = max(cameraPosition.y, 0.) / 260., b = max(world.y, 0.) / 260.;
-  float thin = abs(b - a) < .001 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a);
-  float through = exp(-uHaze * far * thin);
-  return mix(hazeLight(v / max(far, 1e-4)) * uAir, colour, through);
+  return mix(hazeLight(v / max(far, 1e-4)) * uAir, colour, clearTo(world, far));
+}
+// Against the light the edge of a rough thing shines: its dust and its smallest bumps pass the sun on. sun: what of it arrives there.
+vec3 rimLight(vec3 n, vec3 world, vec3 sun) {
+  vec3 toEye = normalize(cameraPosition - world); float against = max(-dot(toEye, uSunDirection), 0.);
+  return sun * pow(1. - clamp(dot(n, toEye), 0., 1.), 4.) * against * against * smoothstep(-.1, .35, dot(n, uSunDirection)) * .14;
 }
 `;
 
 const PIECES_AT = `
 #ifndef PIECES_AT
 #define PIECES_AT
-uniform highp sampler2D uPieces;                     // for 64 x 64 pieces of 8 m: how many metres from here to its place in the middle
-vec2 pieceAt(ivec2 c) { return texelFetch(uPieces, clamp(c, 0, 63), 0).rg; }
+uniform highp sampler2D uPieces;                     // for 64 x 64 pieces of 8 m: how many metres from here to its place in the middle; every 2 m: the water nearby
+vec2 pieceAt(ivec2 c) { return texelFetch(uPieces, clamp(c, 0, 63) * 4, 0).rg; }
+// Height of the nearest water, metres to its edge (negative in it), as src/world/river.ts laid it down.
+vec2 waterAt(vec2 p) {
+  vec2 f = p * .5 + 127.5; ivec2 i = clamp(ivec2(floor(f)), 0, 254); vec2 u = clamp(f - vec2(i), 0., 1.);
+  return mix(mix(texelFetch(uPieces, i, 0).ba, texelFetch(uPieces, i + ivec2(1, 0), 0).ba, u.x), mix(texelFetch(uPieces, i + ivec2(0, 1), 0).ba, texelFetch(uPieces, i + ivec2(1, 1), 0).ba, u.x), u.y);
+}
 // own: share of the piece one is in, along x and z; next: the nearer neighbour.
 void piecesAt(vec2 p, out ivec2 here, out ivec2 next, out vec2 own) {
   vec2 q = p * .125 + 32.; here = ivec2(floor(q));
@@ -105,7 +126,6 @@ export const LAND = `
 ${PIECES_AT}
 uniform sampler2D uLandNear, uCoverNear;
 uniform highp sampler2DArray uLandFar;
-uniform highp sampler2DArray uCover;
 uniform sampler2D uLandFine;
 uniform float uFineIn;                               // 0..1, how much of it is there
 uniform float uFineAt;                               // half a texel of the fine map, which is 2048 or 4096 across
@@ -128,7 +148,7 @@ Land landAt(vec2 p, vec2 dx, vec2 dy) {
   if (a < 1. && b > 0.) {
     vec3 q = vec3(p / 512. + .5 + .5 / 1024., 0.);
     vec4 w = textureGrad(uLandFar, q, dx / 512., dy / 512.);
-    vec3 wide = textureGrad(uCover, q, dx / 512., dy / 512.).rgb, near = vec3(0.);
+    vec3 wide = textureGrad(uLandFar, q + vec3(0., 0., 3.), dx / 512., dy / 512.).rgb, near = vec3(0.);
     vec2 lean = leanOf(w.xy), own; ivec2 here, next; piecesAt(p, here, next, own);
     bring(here, own.x * own.y, p, dx, dy, lean, near);
     if (own.x < .999) bring(ivec2(next.x, here.y), (1. - own.x) * own.y, p, dx, dy, lean, near);
@@ -150,12 +170,12 @@ Land landAt(vec2 p, vec2 dx, vec2 dy) {
   if (b < 1. && c > 0.) {
     vec3 q = vec3(p / 2048. + .5 + .5 / 1024., 1.);
     v += (1. - b) * c * textureGrad(uLandFar, q, dx / 2048., dy / 2048.);
-    k += (1. - b) * c * textureGrad(uCover, q, dx / 2048., dy / 2048.).rgb;
+    k += (1. - b) * c * textureGrad(uLandFar, q + vec3(0., 0., 3.), dx / 2048., dy / 2048.).rgb;
   }
   if (c < 1.) {
     vec3 q = vec3(p / 8192. + .5 + .5 / 1024., 2.);
     v += (1. - c) * textureGrad(uLandFar, q, dx / 8192., dy / 8192.);
-    k += (1. - c) * textureGrad(uCover, q, dx / 8192., dy / 8192.).rgb;
+    k += (1. - c) * textureGrad(uLandFar, q + vec3(0., 0., 3.), dx / 8192., dy / 8192.).rgb;
   }
   vec2 n = (v.xy * 255. - 128.) / 127.;
   return Land(normalize(vec3(n.x, sqrt(max(1. - dot(n, n), .02)), n.y)), v.z, v.w, k, salt);
@@ -164,7 +184,7 @@ Land landAt(vec2 p, vec2 dx, vec2 dy) {
 export const LAND_ROUGH = `
 ${PIECES_AT}
 uniform sampler2D uLandNear, uCoverNear;
-uniform highp sampler2DArray uLandFar, uCover;
+uniform highp sampler2DArray uLandFar;
 // How much of the middle's own maps a point takes, as in landAt.
 float middleAt(vec2 p) { return 1. - smoothstep(60., 62.5, max(abs(p.x), abs(p.y))); }
 vec2 leanOf(vec2 raw) { vec2 n = (raw * 255. - 128.) / 127.; return n / sqrt(max(1. - dot(n, n), .02)); }
@@ -193,7 +213,7 @@ vec3 coverRough(vec2 p, float lod) {
   if (a > 0.) v += a * coverNear(p, lod);
   if (a < 1.) {
     // Out there the finer cover comes with the pieces.
-    vec3 wide = textureLod(uCover, vec3(p / 512. + .5 + .5 / 1024., 0.), max(0., lod - 2.)).rgb, near;
+    vec3 wide = textureLod(uLandFar, vec3(p / 512. + .5 + .5 / 1024., 3.), max(0., lod - 2.)).rgb, near;
     ivec2 here, next; vec2 own; piecesAt(p, here, next, own);
     near = own.x * own.y * coverNear(p + pieceAt(here), lod);
     if (own.x < .999) near += (1. - own.x) * own.y * coverNear(p + pieceAt(ivec2(next.x, here.y)), lod);
@@ -210,5 +230,14 @@ uniform highp sampler2D uNoise;                       // 256 x 256 random values
 float noise1(vec2 p) {
   vec2 i = floor(p), f = p - i;
   return textureLod(uNoise, (i + f * f * (3. - 2. * f) + .5) / 256., 0.).r;
+}
+`;
+
+export const WET = `
+${PIECES_AT}
+float soaked(vec3 p, float grain) {
+  if (max(abs(p.x), abs(p.z)) > 252.) return 0.;
+  vec2 w = waterAt(p.xz); if (w.y > 9.) return 0.;
+  return (1. - smoothstep(.05, .30 + .30 * grain, p.y - w.x)) * (1. - smoothstep(4., 8., w.y));
 }
 `;

@@ -1,5 +1,6 @@
 import { facePars, faceMarks } from './face.ts';
 import { hideDetail, wetDetail, scaleDetail } from './surface.ts';
+import { MIST } from '../world/glsl.ts';
 import type { Coat } from '../animal/types.ts';
 
 export const skinVertexPars = `
@@ -24,6 +25,7 @@ export const jiggle = `
 `;
 
 export const worldPars = `
+${MIST}
 uniform vec3 sunDirection, skyColor, groundColor, hazeColor; uniform float hazeDensity;
 uniform highp sampler3D skinNoise;
 vec3 skReach = vec3(0.);   // how far towards the sun a shadow is looked up, metres in the world
@@ -60,6 +62,8 @@ uniform sampler2D skinMap; uniform vec4 skinMapSize; // tile in grains, steepnes
 uniform vec3 skinBase, skinBack, skinBelly, skinMark, skinHorn, skinDisplay;
 uniform vec2 skinHead; // length and relative width
 ${facePars}
+uniform vec4 skinLamp;  // light organs: how strong, their clock, their own number
+float skLamp = 0.;
 uniform vec4 skinLook;  // grain, pattern size, contrast, dust
 uniform vec4 skinBody;  // hip height, pattern, two numbers of the seed
 uniform float skinFolds; uniform vec2 skinLegs; uniform vec4 skinStyle; // depth of the net, wrinkles, size of the net, worn
@@ -173,7 +177,7 @@ export const skinSurface = `
 
   #ifdef SKIN_SCALES
     float size = vRestN.w, show = (1. - smoothstep(.13, .42, pixel / size)) * flesh * (1. - smoothstep(.6, .95, vPart.y));
-    float bare = 1.; vec4 luck = vec4(.5);
+    float bare = 1., litScale = .10; vec4 luck = vec4(.5);
     if (show > 0.) {
       Scale s = skScales(P, N, G, B, pixel); bare = 1. - smoothstep(-.2, -.12, s.top); luck = s.luck;
       slope += (G * s.slope.x + B * s.slope.y) * (1. - bare) * show * (1. - smoothstep(.1, .3, pixel / size)); spot = mix(P, s.at, .85 * show * (1. - bare));
@@ -182,6 +186,7 @@ export const skinSurface = `
       float worn = smoothstep(.45, .8, s.rim) * (1. - edge) * step(0., s.where.x);
       tint = mix(1., (.76 + .5 * luck.x) * (1. + .16 * worn) * (1. - .3 * edge) * mix(1., .7, bare), show);
       high = mix(.5, .5 + s.top, show); lost += (1. - show) * .05;
+      litScale = mix(.10, step(.66, fract(luck.y * 7.31 + luck.z * 3.17)) * (1. - bare) * (1. - smoothstep(.35, .95, s.rim)) * (.45 + .55 * fract(luck.z * 9.7)), show);
       { ${scaleDetail} }
     } else lost += .05 * flesh;
     if (pixel < grain * .12) { float k = 1. - smoothstep(.05, .12, pixel / grain); vec4 b = skRelief(P + 3.1, dx, dy, w, skinMapSize.x * grain * .22, grain * .018 * k * (1. + 2. * bare), l1); slope += b.xyz * flesh; tint *= 1. + (b.w - .5) * .22 * k; }
@@ -357,6 +362,26 @@ export const skinSurface = `
     }
   #endif
 
+  // Light organs. On scales it is single scales in a band along the flank that shine through, on bare skin a row of small round spots.
+  // The light travels slowly from the head to the tail.
+  if (skinLamp.x > 0. && limb < .02) {
+    float flankOf = smoothstep(.35, .72, abs(N.x)) * flesh * (1. - smoothstep(.0, .3, face)), wave = .5 + .5 * sin(skinLamp.y * .8 + P.z / tall * 2.6 + skinLamp.z * 6.), breath = .40 + .60 * wave * wave;
+    #ifdef SKIN_SCALES
+      float line1 = (back - .53 - .05 * sin(P.z / tall * 5.1 + skinLamp.z * 9.)) / .115; skLamp = litScale * exp(-line1 * line1);
+      skin *= 1. - .55 * skLamp; skRough = mix(skRough, .32, skLamp);
+    #else
+      float turn = length(vec2(dFdx(back), dFdy(back))) / max(pixel * 1.4, 1e-6);
+      for (float k = 0.; k < 2.; k++) {
+        float gap = tall * (k < .5 ? .118 : .047), u = P.z / gap + k * .37 + step(0., P.x) * .21, cell = floor(u), luck1 = fract(sin(cell * 12.9898 + k * 7.1 + skinLamp.z * 41.) * 43758.5453);
+        vec2 d = vec2((fract(u) - .5 + .24 * (luck1 - .5)) * gap, (back - (k < .5 ? .50 : .64) - .06 * (fract(luck1 * 17.) - .5)) / max(turn, 1.2 / tall));
+        float r = tall * (k < .5 ? .010 + .009 * luck1 : .0045 + .003 * luck1), at0 = length(d) / r, soft1 = max(.4, pixel / r), lens = 1. - smoothstep(1. - soft1, 1. + soft1, at0);
+        skLamp = max(skLamp, lens / (1. + pixel / r)); skin *= 1. - .4 * (1. - smoothstep(1., 2.1, at0)) * flankOf;
+      }
+      skRough = mix(skRough, .3, skLamp * .7);
+    #endif
+    skLamp *= skinLamp.x * flankOf * breath;
+  }
+
   float level = length(slope); slope *= 1. / (1. + .28 * level); // no groove is steeper than light can show
   slope -= N * dot(N, slope);
   skFlat = normalize(vTurn * N); skNormal = normalize(vTurn * normalize(N - slope));
@@ -393,6 +418,9 @@ void RE_Direct_Skin(const in IncidentLight directLight, const in vec3 geometryPo
   vec3 veil = vec3(pow(shade, 1. - .28 * skSoft), shade, pow(shade, 1. + .1 * skSoft));
   vec3 F = F_Schlick(material.specularColor, material.specularF90, saturate(dot(geometryViewDir, normalize(l + geometryViewDir))));
   reflectedLight.directDiffuse += d * veil * directLight.color * BRDF_Lambert(material.diffuseContribution) * (1. - F);
+  // Against the light the fuzz and the dust on it draw a bright edge.
+  float against = saturate(-dot(geometryViewDir, l)), rim = pow(1. - saturate(dot(skFlat, geometryViewDir)), 3.5) * against * against * smoothstep(-.2, .3, flat1) * shade;
+  reflectedLight.directDiffuse += rim * directLight.color * (.05 + .30 * sqrt(material.diffuseContribution));
   // Sun behind a thin sheet of skin.
   float through = saturate(-flat1 * .85 + .15) * .5 + .8 * pow(saturate(dot(-geometryViewDir, normalize(l + skFlat * .25))), 5.);
   reflectedLight.directDiffuse += skThin * through * shade * directLight.color * skGlow * RECIPROCAL_PI * 1.05;
@@ -431,9 +459,15 @@ if (skinScan.y > 0.) {
   gl_FragColor.rgb += vec3(1., .75, .4) * (sheet * 1.48 + rings * .53) * facing * skinScan.y;
 }
 `;
+export const lamp = `
+float lampOut = skLamp * (1. - .9 * smoothstep(.02, .22, dot(outgoingLight, vec3(.2126, .7152, .0722))));
+gl_FragColor.rgb += mix(vec3(.02, .50, .36), vec3(.16, .82, .60), lampOut) * lampOut;
+`;
+export const lampEnd =
+  '\ngl_FragColor.a = 1. - clamp(lampOut * lampOut, 0., 1.) * exp(-length(vViewPosition) * .006);\n';
 export const haze = `
 #ifndef USE_FOG
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor, 1. - exp(-hazeDensity * length(vViewPosition)));
+  { float far = length(vViewPosition), up = cameraPosition.y - dot(vec3(viewMatrix[1][0], viewMatrix[1][1], viewMatrix[1][2]), vViewPosition); gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor, 1. - exp(-hazeDensity * far - mistAlong(cameraPosition.y, up, far, hazeDensity))); }
 #endif
 `;
 

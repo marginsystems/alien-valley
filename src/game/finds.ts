@@ -44,6 +44,8 @@ export interface Search {
   quiet: boolean;
 }
 
+const TRIES = 160;
+
 export class Finds {
   declare g: Game;
   declare r: Random;
@@ -112,10 +114,11 @@ export class Finds {
         let best: { cost: number; x: number; z: number } | null = null;
         const p = { x: 0, z: 0 },
           first = wave === 0 && !fresh;
-        for (let i = 0; i < 160; i++) {
+        for (let i = 0; i % TRIES > 0 || (!best && i < TRIES * 20); i++) {
           if (first) {
-            const a = heading + r.range(-0.5, 0.5),
-              d = r.range(9.5, 15);
+            const wider = Math.floor(i / TRIES),
+              a = heading + r.range(-0.5, 0.5) * (1 + wider),
+              d = r.range(9.5, 15 + wider * 2);
             p.x = x + Math.sin(a) * d;
             p.z = z + Math.cos(a) * d;
           } else {
@@ -123,6 +126,7 @@ export class Finds {
             p.x += r.range(-3, 3);
             p.z += r.range(-3, 3);
           }
+          if (G.deep && G.deep(p.x, p.z) > 0) continue;
           const d = Math.hypot(p.x - x, p.z - z);
           let cost = first ? 0 : Math.max(0, 11 - d) * 3 + Math.max(0, d - 31) * 0.6;
           if (Math.max(Math.abs(p.x), Math.abs(p.z)) > G.half - 8) cost += 40;
@@ -134,12 +138,13 @@ export class Finds {
             lift = Math.max(lift, Math.abs(G.height(u, v) - h));
             cost += G.stone(u, v) > 0.004 ? 1.5 : 0;
           }
-          cost += (G.stone(p.x, p.z) > 0.004 ? 8 : 0) + lift * 24;
+          cost += (G.stone(p.x, p.z) > 0.004 ? 8 : 0) + lift * 24 + (G.room?.(p.x, p.z) < 1.2 ? 60 : 0);
           for (const o of this.list)
             if (o !== f && o.state === 'lying') cost += Math.max(0, 11 - Math.hypot(o.at.x - p.x, o.at.z - p.z)) * 2;
           if (!best || cost < best.cost) best = { cost, x: p.x, z: p.z };
         }
-        this.put(f, best!.x, best!.z, r.range(0, 6.28));
+        if (!best) continue;
+        this.put(f, best.x, best.z, r.range(0, 6.28));
         fresh++;
       }
     return fresh;

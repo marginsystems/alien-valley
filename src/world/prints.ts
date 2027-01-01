@@ -32,16 +32,16 @@ float pressed(vec2 q, float seed, float toes, float reach, float side) {
   // A flat floor and a short wall. Soil lies outside only where the foot pushed it: behind and to the outside.
   float floorAt = -(1. - smoothstep(-.24, .05, edge)) * (.94 + .20 * rough);
   float pushed = smoothstep(-.15, .9, dot(normalize(q + 1e-4), vec2(side * .55, -.83))) * smoothstep(.22, .68, noise1(q * 2.9 + seed + 9.));
-  float rim = .34 * pushed * smoothstep(-.02, .08, edge) * (1. - smoothstep(.06, .24 + .3 * pushed, edge)) * (.7 + 1.2 * fine);
+  float rim = .46 * pushed * smoothstep(-.02, .08, edge) * (1. - smoothstep(.06, .24 + .3 * pushed, edge)) * (.7 + 1.2 * fine);
   return floorAt + rim + fine * .13 * smoothstep(-.3, .0, edge) * (1. - smoothstep(.02, .32, edge));
 }
-// x, y: how the normal leans. z: lighter or darker soil. w: closed to the sky.
-vec4 printsAt(vec2 p, vec3 world) {
+// x, y: how the normal leans. z: lighter or darker soil. w: closed to the sky. gives: how soft the soil is here, 1 for gravel and sand mixed.
+vec4 printsAt(vec2 p, vec3 world, float gives) {
   vec4 sum = vec4(0.);
   printShade = 0.;
   if (distance(world, cameraPosition) > 70.) return sum;
   ivec2 c = (ivec2(floor(p * 2.)) + ${CELLS * 8 + CELLS / 2}) & ${CELLS - 1}, at = ivec2(c.x * ${SLOTS * 2}, c.y);
-  float flatSun = length(uSunDirection.xz), rise = uSunDirection.y / flatSun;
+  float flatSun = length(uSunDirection.xz), rise = uSunDirection.y / flatSun; vec3 eye = cameraPosition - world; float away = length(eye); eye /= away;
   for (int i = 0; i < ${SLOTS}; i++) {
     vec4 a = texelFetch(uPrints, at + ivec2(i * 2, 0), 0);
     if (a.z <= 0.) break;
@@ -53,22 +53,24 @@ vec4 printsAt(vec2 p, vec3 world) {
     float far = max(1.6, reach + .4);
     if (dot(d, d) > far * far) continue;
     float age = uNow - b.x;
-    float fresh = (1. - smoothstep(${(LASTS * 0.4).toFixed(1)}, ${LASTS.toFixed(1)}, age)) * smoothstep(0., .06, age) * uKeep, left = b.y * fresh;
+    float fresh = (1. - smoothstep(${(LASTS * 0.4).toFixed(1)}, ${LASTS.toFixed(1)}, age)) * smoothstep(0., .06, age) * uKeep, left = b.y * fresh * gives;
     if (left <= 0.) continue;
     vec2 f = vec2(sin(a.w), cos(a.w)), s = vec2(f.y, -f.x);
     vec2 q = vec2(dot(d, s), dot(d, f));
+    // One looks into it: the floor lies deeper than the ground around it, so the near wall hides a part of it and the far one shows.
+    if (away < 26.) { vec2 way = vec2(dot(eye.xz, s), dot(eye.xz, f)) / max(eye.y, .24), q0 = q; for (int k = 0; k < 2; k++) q = q0 + way * pressed(q, b.z, toes, reach, side) * left * .62 * (1. - smoothstep(16., 26., away)); }
     float e = .05, h = pressed(q, b.z, toes, reach, side), hx = pressed(q + vec2(e, 0.), b.z, toes, reach, side), hy = pressed(q + vec2(0., e), b.z, toes, reach, side);
     vec2 g = vec2(hx - h, hy - h) / e * left;
     sum.xy -= g.x * s + g.y * f;
     // The floor is damper and darker, thrown out soil dry and paler.
-    sum.z += fresh * (h < 0. ? h * .20 : h * .30);
-    sum.w = max(sum.w, clamp(-h * fresh * .28, 0., .34));
+    sum.z += fresh * min(gives, 1.4) * (h < 0. ? h * (.12 + .40 * b.y) : h * .30);
+    sum.w = max(sum.w, clamp(-h * fresh * (.08 + 1.1 * b.y) * min(gives, 1.5), 0., .72));
     // The wall towards the low sun shades the floor.
     vec2 sun = uSunDirection.xz / flatSun, k = vec2(dot(sun, s), dot(sun, f));
     for (float t = .12; t < .5; t += .15)
-      printShade = max(printShade, .52 * fresh * smoothstep(-.02, .09, (pressed(q + k * t, b.z, toes, reach, side) - h) * b.y - t * rise));
+      printShade = max(printShade, .52 * fresh * smoothstep(-.02, .09, (pressed(q + k * t, b.z, toes, reach, side) - h) * b.y * gives - t * rise));
   }
-  sum.z = clamp(sum.z, -.22, .16);
+  sum.z = clamp(sum.z, -.42, .20);
   // Loose sand holds no steep wall: however hard the foot, its sides lean less than forty degrees.
   sum.xy /= 1. + 1.19 * length(sum.xy);
   return sum;
@@ -84,7 +86,7 @@ export interface Prints {
     radius: number,
     force: number,
     now: number,
-    foot: Pick<Footfall, 'toes' | 'toe'> & { side: number },
+    foot: Pick<Footfall, 'toes' | 'toe' | 'mass'> & { side: number },
   ): void;
   clear(): void;
   dispose(): void;
@@ -98,11 +100,16 @@ export function createPrints(_ground?: Ground): Prints {
   let seed = 0;
   return {
     texture,
-    add(x, z, heading, radius, force, now, { toes, toe, side }) {
+    add(x, z, heading, radius, force, now, { toes, toe, side, mass }) {
       toes = Math.min(7, Math.max(1, Math.round(toes ?? (radius < 0.2 ? 3 : 5))));
       const long = toes > 4 || toes < 2 ? 1.1 : Math.min(5.5, Math.max(1.3, (toe ?? radius * 2) / radius));
       const reach = radius * Math.max(1.6, long + 0.4);
-      const deep = (0.24 - 0.07 * Math.min(1, radius / 0.5)) * (0.35 + 0.65 * force) * (long > 2.5 ? 0.8 : 1);
+      mass ??= 6000 * radius ** 1.5;
+      const deep =
+        Math.min(0.66, Math.max(0.1, 0.12 + 0.145 * Math.log10(mass / 10))) *
+        (0.35 + 0.65 * force) *
+        (long > 2.5 ? 0.8 : 1);
+      radius *= 1 + 0.16 * Math.min(1, Math.max(0, Math.log10(mass / 200)));
       seed = (seed + 7.31) % 97;
       const x0 = Math.floor((x - reach) * 2) + CELLS / 2,
         x1 = Math.floor((x + reach) * 2) + CELLS / 2;

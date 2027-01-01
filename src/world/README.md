@@ -28,14 +28,25 @@ new THREE.PerspectiveCamera(fov, aspect, 0.05, 12000); // the ranges stand up to
 - The ground is drawn at its finest, every 6 cm, within 6 m of the eye: there it and `ground.height` agree to a millimetre or two. Further off it is coarser and may
   miss a crack by a few centimetres. `world.update(dt, camera, focus, radius, 6)` draws it as finely within 6 m of `focus` too: for wheels seen from a chase camera.
 - Pebbles show below 5 m over the ground, grow in over the last metres and cast shadows in the tight window only.
-- **The day moves on** (`days.ts`). `await world.prepareDay(step)` fetches an hour (0 late morning, 1 a low afternoon sun, 2 the last golden
-  light; 2.7 MB each) and unpacks it in a worker. `world.day(step)` puts it in place and returns true, or false while it is not here yet: call it
+- **The day moves on** (`days.ts`). `await world.prepareDay(step)` fetches an hour (0 the low sun the game opens with, 1 the last golden
+  light, 2 the next morning, higher and clearer; 2.7 MB each) and unpacks it in a worker. `world.day(step)` puts it in place and returns true, or false while it is not here yet: call it
   every frame while the dust is thick, then it never comes late in the open. In a storm the large pictures go over in pieces, one per frame, .4 s
   in all; in calm air everything is there when the call returns. `world.today` is the hour. Sun, `world.light`, `scene.environment`, haze and
   baked shade change together, always in the same objects; the storm goes over to the new light in about 4 s. `world.clear()` goes back to the
-  morning in calm air, in a storm it only wipes prints. An hour that has passed is let go and would be fetched again.
+  first hour in calm air, in a storm it only wipes prints. An hour that has passed is let go and would be fetched again.
 - A new hour: a line in `tools/world/days.json`, then `fetch.py skies`, `sky.py N` and, when its sun stands elsewhere, `bake.py`.
   `tools/storm/shots.sh d1_ d2_ m1_ m2_` shows them, `tools/storm/hours.ts` shows them in the game.
+- **Water** (`river.ts`; its course and heights are carved by `tools/world/stream.py`). `ground.river` is a row of `[x, z, level, half width, ford]` every two
+  metres, `ground.pools` are `[x, z, level, r]`. `ground.stream(x, z, out)` says how high, how far, which way and how fast it is there, `ground.deep(x, z)` how many metres
+  stand over the ground (at most 1.2, so everybody can wade). `ground.height` is the bed. The surface is drawn after everything solid: it bends the picture drawn so far
+  (`picture.ts`), takes light away by depth and mirrors what it finds in the same picture along the reflected ray, else the sky. `world.step` in water makes a ring instead of a print.
+- **The picture** (`picture.ts`). The page is drawn into a target of our own with the shaders it had anyway. Alpha says what glows: 1 is an ordinary surface, lower shines, and only
+  that gets a soft light around it. Whoever wants something to glow writes `gl_FragColor.a` in its last line and nothing else (`life.ts`, `src/skin/shader.ts`).
+- **What grows** (`planting.ts` where, `flora.ts` what, `life.ts` how it looks and moves). Worked out from the land by every computer alike, nothing is stored. `HEROES` sets one picture by
+  hand for each place. The big ones are in `ground.planted.big` with a radius; the far side (x and z large) stays bare. Three levels each, they change dot by dot.
+- **Air.** `HAZE` and `MIST` in `glsl.ts`: far things fade into the colour of the sky behind them, and the ground mist lies up to about ten metres high. `rimLight` gives edges against the sun.
+- **Prints** (`prints.ts`). `world.step({mass})`: how deep a foot sinks goes with the logarithm of the mass; soft sand gives more than gravel, mud by the water most, crust hardly.
+- The ground's shader uses all 16 textures a fragment shader may have. One more and it does not link: put new numbers into a free channel of `uLandFar` or `uPieces`.
 - `weather.fill(seed, x, z)` and `weather.drift(share)` lay fresh sand, on the lee side of stones and in tongues along the wind. `clear()` takes it away.
 - **The wide land.** People and vehicles may go anywhere within `ground.half` (224 m) of the middle, in x and in z. It ends by itself: a dry gully
   or a step of rock, 4 to 5 m high, wanders along 200 to 221 m out. Down into the gully it goes gently, so a crawler that runs in lands on its wheels and
