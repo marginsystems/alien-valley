@@ -14,6 +14,10 @@ export class SunShade {
   declare private readonly material: T.ShaderMaterial;
   declare private readonly reach: number;
   declare private readonly middle: T.Vector3;
+  private readonly up = new T.Vector3(0.13, 1, 0.07).normalize();
+  private readonly position = new T.Vector3();
+  private readonly local = new T.Matrix4();
+  private readonly parents: (T.Object3D | null)[] = [];
 
   constructor(size: number, reach: number, middle: T.Vector3, joints: T.Matrix4[]) {
     this.material = new T.ShaderMaterial({
@@ -36,7 +40,14 @@ export class SunShade {
     depth.compareFunction = T.LessEqualCompare;
     depth.minFilter = T.LinearFilter;
     depth.magFilter = T.LinearFilter;
-    this.target = new T.WebGLRenderTarget(size, size, { depthTexture: depth });
+    this.target = new T.WebGLRenderTarget(size, size, {
+      format: T.RedFormat,
+      type: T.UnsignedByteType,
+      depthTexture: depth,
+      minFilter: T.NearestFilter,
+      magFilter: T.NearestFilter,
+      generateMipmaps: false,
+    });
     this.map = { value: depth };
     this.camera = new T.OrthographicCamera(-reach, reach, reach, -reach, 0.5, reach * 4);
     this.scene.overrideMaterial = this.material;
@@ -44,10 +55,8 @@ export class SunShade {
   }
 
   draw(renderer: T.WebGLRenderer, ship: T.Object3D, casters: T.Object3D[], sunWay: T.Vector3): void {
-    const position = this.middle.clone().addScaledVector(sunWay, this.reach * 2);
-    const local = new T.Matrix4()
-      .lookAt(position, this.middle, new T.Vector3(0.13, 1, 0.07).normalize())
-      .setPosition(position);
+    const position = this.position.copy(this.middle).addScaledVector(sunWay, this.reach * 2);
+    const local = this.local.lookAt(position, this.middle, this.up).setPosition(position);
     this.camera.matrixAutoUpdate = false;
     this.camera.matrix.multiplyMatrices(ship.matrixWorld, local);
     this.camera.matrixWorld.copy(this.camera.matrix);
@@ -59,7 +68,9 @@ export class SunShade {
     const { autoClear } = renderer;
     const { autoUpdate } = renderer.shadowMap;
     const { autoReset } = renderer.info;
-    const parents = casters.map((caster) => caster.parent);
+    const { parents } = this;
+    parents.length = casters.length;
+    for (let i = 0; i < casters.length; i++) parents[i] = casters[i].parent;
     renderer.autoClear = true;
     renderer.shadowMap.autoUpdate = false;
     renderer.info.autoReset = false;
@@ -68,9 +79,8 @@ export class SunShade {
     renderer.render(this.scene, this.camera);
     renderer.setRenderTarget(before);
     this.scene.children = [];
-    casters.forEach((caster, i) => {
-      caster.parent = parents[i];
-    });
+    for (let i = 0; i < casters.length; i++) casters[i].parent = parents[i];
+    parents.length = 0;
     renderer.autoClear = autoClear;
     renderer.shadowMap.autoUpdate = autoUpdate;
     renderer.info.autoReset = autoReset;

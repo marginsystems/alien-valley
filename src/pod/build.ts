@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { gone, once } from '../animal/thrift.ts';
 import { buildModel, DESK, SHEET } from './model.ts';
 import { DOOR, PANE, HULL, RAMP, LEG, strut, type StrutPose } from './plan.ts';
 import { createPaint, type Paint } from './paint.ts';
@@ -10,7 +11,7 @@ import { createBeacon } from './beacon.ts';
 import type { World } from '../world/types.ts';
 import type { Board } from './board.ts';
 import type { Spot } from './level.ts';
-import type { Model, Packed } from './shape.ts';
+import type { Packed } from './shape.ts';
 
 export type Baked = Omit<Packed, 'small'>;
 
@@ -40,7 +41,6 @@ export interface PodNow {
 export interface PodModel {
   group: T.Group;
   hull: T.Group;
-  model: Model;
   bake: BakedLight;
   paint: Paint;
   own: OwnShadow;
@@ -65,12 +65,13 @@ const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)),
 
 function mesh(bin: Baked, material: T.Material): T.Mesh {
   const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.BufferAttribute(bin.position, 3));
-  g.setAttribute('normal', new T.BufferAttribute(bin.normal, 3));
-  g.setAttribute('uv', new T.BufferAttribute(bin.uv, 2));
-  g.setAttribute('bakeUv', new T.BufferAttribute(bin.uv2, 2));
-  g.setAttribute('tag', new T.BufferAttribute(bin.tag, 4, true));
-  g.setIndex(new T.BufferAttribute(bin.index, 1));
+  g.setAttribute('position', once(new T.BufferAttribute(bin.position, 3)));
+  g.setAttribute('normal', once(new T.BufferAttribute(bin.normal, 3)));
+  g.setAttribute('uv', once(new T.BufferAttribute(bin.uv, 2)));
+  g.setAttribute('bakeUv', once(new T.BufferAttribute(bin.uv2, 2)));
+  g.setAttribute('tag', once(new T.BufferAttribute(bin.tag, 4, true)));
+  g.setIndex(once(new T.BufferAttribute(bin.index, 1)));
+  g.computeBoundingSphere();
   const m = new T.Mesh(g, material);
   m.castShadow = m.receiveShadow = true;
   return m;
@@ -78,7 +79,8 @@ function mesh(bin: Baked, material: T.Material): T.Mesh {
 function fine(of: T.Mesh, bin: Packed): T.Mesh {
   const g = new T.BufferGeometry();
   for (const k in of.geometry.attributes) g.setAttribute(k, of.geometry.attributes[k]);
-  g.setIndex(new T.BufferAttribute(bin.small, 1));
+  g.setIndex(once(new T.BufferAttribute(bin.small, 1)));
+  g.boundingSphere = of.geometry.boundingSphere;
   const m = new T.Mesh(g, of.material);
   m.receiveShadow = true;
   return m;
@@ -132,10 +134,13 @@ function gather(list: [Baked, T.Matrix4][]): Baked {
 }
 async function readLight(url: string, mark: number, quality: number): Promise<BakedLight> {
   try {
-    const about = (await (await fetch(`${url}light.json`)).json()) as { size: number; mark: number },
+    const [about, blob] = await Promise.all([
+        fetch(`${url}light.json`).then((r) => r.json() as Promise<{ size: number; mark: number }>),
+        fetch(`${url}light.webp`).then((r) => r.blob()),
+      ]),
       whole = about.size,
       size = quality ? whole : whole / 2,
-      bitmap = await createImageBitmap(await (await fetch(`${url}light.webp`)).blob(), {
+      bitmap = await createImageBitmap(blob, {
         colorSpaceConversion: 'none',
         premultiplyAlpha: 'none',
       });
@@ -157,12 +162,12 @@ async function readLight(url: string, mark: number, quality: number): Promise<Ba
     t.needsUpdate = true;
     t.fits = about.mark === mark;
     if (!t.fits) console.warn('The baked light of the pod is older than its shape: run tools/pod/bake.sh');
-    return t;
+    return gone(t);
   } catch (e) {
     console.warn('No baked light for the pod', (e as Error).message);
     const t = new T.DataTexture(new Uint8Array([215, 140, 40, 60]), 1, 1);
     t.needsUpdate = true;
-    return t;
+    return gone(t);
   }
 }
 
@@ -296,7 +301,6 @@ export async function buildPod({
   return {
     group,
     hull,
-    model,
     bake,
     paint,
     own,

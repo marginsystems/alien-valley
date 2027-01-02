@@ -175,7 +175,7 @@ export async function loadSurfaces(
   tell: Tell,
 ): Promise<THREE.DataArrayTexture> {
   const [relief, tone] = await Promise.all([loadPicture(reliefUrl, size, tell), loadPicture(toneUrl, size, tell)]);
-  const data = new Uint8Array(relief.data);
+  const data = new Uint8Array(relief.data.buffer, relief.data.byteOffset, relief.data.byteLength);
   for (let i = 0; i < data.length; i += 4) data[i + 3] = tone.data[i];
   const layers = new THREE.DataArrayTexture(data, relief.width, relief.width, relief.height / relief.width);
   return finish(layers, { repeat: true, anisotropy });

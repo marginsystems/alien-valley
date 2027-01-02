@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { once } from './thrift.ts';
 import type { Hull, Wear } from './types.ts';
 
 export interface Shared {
@@ -41,14 +42,16 @@ export function sharedBody(body: Hull): Shared {
     weight: 4,
   })) {
     const name = key === 'bone' ? 'skinIndex' : key === 'weight' ? 'skinWeight' : key;
-    geometry.setAttribute(name, new T.BufferAttribute(body[key as keyof Hull], size));
+    geometry.setAttribute(name, once(new T.BufferAttribute(body[key as keyof Hull], size)));
   }
-  geometry.setIndex(new T.BufferAttribute(body.index, 1));
+  geometry.setIndex(once(new T.BufferAttribute(body.index, 1)));
   const shadow = new T.BufferGeometry(),
     hidden = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   for (const [name, a] of Object.entries(geometry.attributes)) shadow.setAttribute(name, a);
   shadow.setIndex(geometry.index);
   geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  shadow.boundingSphere = geometry.boundingSphere;
   const { min, max } = geometry.boundingBox!;
   const wear: Wear = { looks: [geometry], shades: [shadow], span: [min.z, max.z] };
   function shadowFor(mesh: T.SkinnedMesh, skin: { depth: T.Material }) {

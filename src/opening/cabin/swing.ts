@@ -83,6 +83,12 @@ export class Pen {
   readonly turn = new T.Quaternion();
   readonly spin = new T.Vector3(0.35, 0.22, -0.16);
   private readonly speed = new T.Vector3(0.006, 0.004, -0.011);
+  private readonly axis = new T.Vector3();
+  private readonly stepTurn = new T.Quaternion();
+  private readonly along = new T.Vector3();
+  private readonly lying = new T.Vector3();
+  private readonly down = new T.Quaternion();
+  private readonly settleTurn = new T.Quaternion();
   declare private readonly half: number;
   private rest = 0;
 
@@ -101,15 +107,16 @@ export class Pen {
       knock = Math.max(knock, this.bounce(weight.length() > 2));
       const rate = this.spin.length();
       if (rate > 1e-4) {
-        const step = new T.Quaternion().setFromAxisAngle(this.spin.clone().divideScalar(rate), rate * STEP);
-        this.turn.premultiply(step).normalize();
+        this.axis.copy(this.spin).divideScalar(rate);
+        this.stepTurn.setFromAxisAngle(this.axis, rate * STEP);
+        this.turn.premultiply(this.stepTurn).normalize();
       }
     }
     return knock;
   }
 
   private bounce(heavy: boolean): number {
-    const along = new T.Vector3(0, 1, 0).applyQuaternion(this.turn);
+    const along = this.along.set(0, 1, 0).applyQuaternion(this.turn);
     const low = 0.0045 + Math.abs(along.y) * this.half;
     let knock = 0;
     if (this.at.y < low) {
@@ -131,9 +138,10 @@ export class Pen {
 
   private settle(along: T.Vector3): void {
     if (Math.abs(this.speed.y) > 0.06) return;
-    const lying = new T.Vector3(along.x, 0, along.z).normalize();
-    const down = new T.Quaternion().setFromUnitVectors(along, lying);
-    this.turn.premultiply(new T.Quaternion().slerp(down, 0.05));
+    this.lying.set(along.x, 0, along.z).normalize();
+    this.down.setFromUnitVectors(along, this.lying);
+    this.settleTurn.identity().slerp(this.down, 0.05);
+    this.turn.premultiply(this.settleTurn);
     this.spin.multiplyScalar(0.96);
     this.speed.x *= 0.985;
     this.speed.z *= 0.985;

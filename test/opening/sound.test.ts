@@ -2,7 +2,17 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 import { SHIP } from '../../src/opening/plan.ts';
-import { FILE_CUES, FILE_LOOPS, seam } from '../../src/opening/sound/files.ts';
+import {
+  FILE_CUES,
+  FILE_LOOPS,
+  forget,
+  prepare,
+  releaseFlight,
+  seam,
+  trimPrepared,
+  type Library,
+  type SoundName,
+} from '../../src/opening/sound/files.ts';
 import { createSound } from '../../src/opening/sound/index.ts';
 import { LINES, LINE_IDS } from '../../src/opening/sound/lines.ts';
 import { placed } from '../../src/opening/sound/place.ts';
@@ -235,4 +245,67 @@ test('places aboard turn with the ship', () => {
   near(Math.atan2(nose[0] - SHIP.x, nose[2] - SHIP.z), SHIP.heading);
   const fromSeat = placed(DOOR_AT, { x: SHIP.x, y: 1.2, z: SHIP.z, heading: SHIP.heading }, EVERYWHERE);
   assert.ok(fromSeat.pan < -0.3, 'the door is on the left');
+});
+
+test('releaseFlight drops voice lines and flight buffers while keeping ground wreck audio', async () => {
+  const dummy = {} as AudioBuffer;
+  const sounds = new Map<SoundName, AudioBuffer>([
+    ['voice/wake', dummy],
+    ['voice/pod', dummy],
+    ['bang', dummy],
+    ['impact', dummy],
+    ['music', dummy],
+    ['pen', dummy],
+    ['panel', dummy],
+    ['creak', dummy],
+    ['tick', dummy],
+    ['drop', dummy],
+  ]);
+  const loops = new Map([
+    ['fire' as const, { buffer: dummy, secs: 1 }],
+    ['hum' as const, { buffer: dummy, secs: 1 }],
+    ['engine' as const, { buffer: dummy, secs: 1 }],
+    ['wind' as const, { buffer: dummy, secs: 1 }],
+    ['shake' as const, { buffer: dummy, secs: 1 }],
+    ['alarm' as const, { buffer: dummy, secs: 1 }],
+  ]);
+  const library: Library = { sounds, loops, ready: Promise.resolve({ missing: [] }) };
+  releaseFlight(library);
+  await library.ready;
+  assert.deepEqual([...sounds.keys()].sort(), ['creak', 'drop', 'panel', 'pen', 'tick']);
+  assert.deepEqual([...loops.keys()].sort(), ['fire', 'hum']);
+  const sound = createSound(null, null);
+  sound.trim();
+  sound.dispose();
+  sound.trim();
+});
+
+test('trimmed prepare fetches only post-opening wreck cues and loops', async () => {
+  const seen: string[] = [];
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  globalThis.fetch = ((input: string | URL | Request): Promise<Response> => {
+    seen.push(String(input));
+    return Promise.resolve(new Response(null, { status: 404 }));
+  }) as typeof fetch;
+  console.warn = () => {};
+  try {
+    const folder = './test-trimmed-opening/';
+    const library = prepare(folder, true);
+    await library.ready;
+    assert.deepEqual(seen.sort(), [
+      './test-trimmed-opening/creak.mp3',
+      './test-trimmed-opening/drop.mp3',
+      './test-trimmed-opening/fire.mp3',
+      './test-trimmed-opening/hum.mp3',
+      './test-trimmed-opening/panel.mp3',
+      './test-trimmed-opening/pen.mp3',
+      './test-trimmed-opening/tick.mp3',
+    ]);
+    trimPrepared(folder);
+    forget(folder);
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
 });

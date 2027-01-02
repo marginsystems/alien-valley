@@ -78,6 +78,7 @@ export function makeGloves({ geometry, grain }: ToolGlove, light?: Pick<CabinLig
   const g = new T.BufferGeometry();
   for (const [name, a] of Object.entries(geometry.attributes)) g.setAttribute(name, a);
   g.setIndex(geometry.index);
+  if (geometry.boundingSphere) g.boundingSphere = geometry.boundingSphere;
   const short = g.index!.count - 6 * SLEEVE.rows * SLEEVE.columns;
   const mat = new T.MeshStandardMaterial({ roughness: 0.82 });
   const suit = new T.Color(),

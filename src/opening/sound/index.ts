@@ -1,6 +1,6 @@
 import { clamp, seeded } from '../../animal/random.ts';
 import type { Vec3 } from '../plan.ts';
-import { DEFAULT_FOLDER, forget, prepare } from './files.ts';
+import { DEFAULT_FOLDER, forget, prepare, releaseFlight, trimPrepared } from './files.ts';
 import type { Library, Loaded, SoundName } from './files.ts';
 import { LINES } from './lines.ts';
 import type { LineId } from './lines.ts';
@@ -26,12 +26,13 @@ export interface OpeningSound {
   readonly phase: number;
   readonly voice: Voice<LineId>;
   readonly levels: Readonly<Record<LevelName, number>>;
-  load: () => Promise<Loaded>;
+  load: (trimmed?: boolean) => Promise<Loaded>;
   cue: (name: CueName, options?: CueOptions) => CuePlay;
   set: (name: LevelName, value: number, options?: SetOptions) => void;
   say: (id: LineId, options?: SayOptions) => Promise<boolean>;
   still: (secs?: number) => void;
   quiet: (secs?: number) => void;
+  trim: () => void;
   update: (dt: number, listener?: Listener) => void;
   dispose: () => void;
 }
@@ -101,9 +102,9 @@ export function createSound(
     stop: () => stage?.hush(),
   });
 
-  async function load(): Promise<Loaded> {
+  async function load(trimmed = false): Promise<Loaded> {
     if (!ctx || over) return { missing: [] };
-    library = prepare(folder);
+    library = prepare(folder, trimmed);
     return library.ready;
   }
 
@@ -222,6 +223,16 @@ export function createSound(
     return (now() / ALARM_ROUND) % 1;
   }
 
+  function trim(): void {
+    if (over) return;
+    if (library) {
+      releaseFlight(library);
+      forget(folder);
+    } else {
+      trimPrepared(folder);
+    }
+  }
+
   function dispose(): void {
     if (over) return;
     quiet(0.05);
@@ -245,6 +256,7 @@ export function createSound(
     say,
     still,
     quiet,
+    trim,
     update,
     dispose,
   };

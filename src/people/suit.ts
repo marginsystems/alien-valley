@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { once } from '../animal/thrift.ts';
 import { BIND, BONE, AT, COUNT } from './plan.ts';
 import { J } from './body.ts';
 
@@ -144,7 +145,7 @@ export function unpack(buffer: ArrayBuffer): Suit {
     }
   const g = new T.BufferGeometry(),
     put = (n: string, a: T.TypedArray, s: number, norm?: boolean) =>
-      g.setAttribute(n, new T.BufferAttribute(a, s, norm));
+      g.setAttribute(n, once(new T.BufferAttribute(a, s, norm)));
   put('position', P, 3);
   put('normal', R, 4, true);
   put('mark', K, 4);
@@ -162,7 +163,9 @@ export function unpack(buffer: ArrayBuffer): Suit {
     levels.push({ start: c, count: l.length });
     c += l.length;
   }
-  g.setIndex(new T.BufferAttribute(all > 65535 ? Uint32Array.from(lists.flat()) : Uint16Array.from(lists.flat()), 1));
+  g.setIndex(
+    once(new T.BufferAttribute(all > 65535 ? Uint32Array.from(lists.flat()) : Uint16Array.from(lists.flat()), 1)),
+  );
   g.boundingSphere = new T.Sphere(new T.Vector3(0, 0.95, 0), 1.3);
   g.boundingBox = new T.Box3(new T.Vector3(-1, -0.1, -1), new T.Vector3(1, 2, 1));
   return { geometry: g, levels, seated: { legs, left, both } };

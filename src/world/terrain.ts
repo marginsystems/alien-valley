@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { gone } from '../animal/thrift.ts';
 import { HAZE, HEIGHT, LAND, NOISE, SKY, WET } from './glsl.ts';
-import { layers, pixels, surface, type Pixels, type SurfaceOptions } from './load.ts';
+import { bytes, decode, layers, surface, type Pixels } from './load.ts';
 import { PRINTS } from './prints.ts';
 import { CONTACT } from './contact.ts';
 import { withSun } from './sun.ts';
@@ -68,18 +68,20 @@ export async function loadLand(
   { fine: anisotropy, texture, quality }: Pick<Look, 'fine' | 'texture' | 'quality'>,
   renderer: THREE.WebGLRenderer,
 ): Promise<Land> {
-  const [near, far, coverNear, cover, colour, relief] = (await Promise.all(
-    (
-      [
-        ['light_near.webp'],
-        ['light_far.webp'],
-        ['cover_near.webp'],
-        ['cover_far.webp'],
-        ['ground_colour.avif', { srgb: true, repeat: true, anisotropy }],
-        ['ground_relief.avif', { repeat: true, anisotropy }],
-      ] as [string, SurfaceOptions?][]
-    ).map(([n, as]) => pixels(at + n, n.startsWith('ground') ? texture : 0).then((p) => (as ? layers(p, as) : p))),
-  )) as [Pixels, Pixels, Pixels, Pixels, THREE.DataArrayTexture, THREE.DataArrayTexture];
+  const names = [
+    'light_near.webp',
+    'light_far.webp',
+    'cover_near.webp',
+    'cover_far.webp',
+    'ground_colour.avif',
+    'ground_relief.avif',
+  ] as const;
+  const raw: (ArrayBuffer | null)[] = await Promise.all(names.map((n) => bytes(at + n)));
+  const take = async (index: number, most = 0): Promise<Pixels> => {
+    const data = raw[index]!;
+    raw[index] = null;
+    return decode(data, at + names[index], most);
+  };
   const [A, B, C, D] = ground.grids;
 
   function land(g: HeightGrid, light: Pixels, row: number, out: Uint8Array, o: number) {
@@ -110,8 +112,11 @@ export async function loadLand(
     farMap = new Uint8Array(B.n * B.n * 4 * 7);
   const sunNear = new Uint8Array(A.n * A.n),
     sunFar = new Uint8Array(B.n * B.n * 3);
-  land(A, near, 0, nearMap, 0);
-  [B, C, D].forEach((g, i) => land(g, far, i * 2, farMap, i * B.n * B.n * 4));
+  land(A, await take(0), 0, nearMap, 0);
+  {
+    const far = await take(1);
+    [B, C, D].forEach((g, i) => land(g, far, i * 2, farMap, i * B.n * B.n * 4));
+  }
   const shades: [Kind, Rgb[]][] = [
     [
       'tree',
@@ -150,10 +155,18 @@ export async function loadLand(
             }
         }
       }
-  farMap.set(new Uint8Array(cover.data.buffer, cover.data.byteOffset, B.n * B.n * 12), B.n * B.n * 12);
-  farMap.set(new Uint8Array(coverNear.data.buffer, coverNear.data.byteOffset, B.n * B.n * 4), B.n * B.n * 24);
+  {
+    const cover = await take(3);
+    farMap.set(new Uint8Array(cover.data.buffer, cover.data.byteOffset, B.n * B.n * 12), B.n * B.n * 12);
+  }
+  {
+    const coverNear = await take(2);
+    farMap.set(new Uint8Array(coverNear.data.buffer, coverNear.data.byteOffset, B.n * B.n * 4), B.n * B.n * 24);
+  }
   for (let i = 0; i < sunNear.length; i++) sunNear[i] = nearMap[i * 4 + 2];
   for (let i = 0; i < sunFar.length; i++) sunFar[i] = farMap[i * 4 + 2];
+  const colour = layers(await take(4, texture), { srgb: true, repeat: true, anisotropy });
+  const relief = layers(await take(5, texture), { repeat: true, anisotropy });
 
   const { shift, relief: fine, step } = ground.pieces,
     skip = quality ? 1 : 2,
@@ -625,6 +638,16 @@ export function createTerrain(
     nodes.set(count * 4 < sorted.length ? sorted.subarray(0, count * 4) : sorted);
   }
 
+  const lastMatrix = new Float64Array(16);
+  let hasLast = false,
+    lastEx = 0,
+    lastEy = 0,
+    lastEz = 0,
+    lastFx = 0,
+    lastFz = 0,
+    lastRadius = 0,
+    lastExact: number | undefined;
+
   return {
     mesh,
     material,
@@ -633,13 +656,38 @@ export function createTerrain(
     update(camera, focus, radius, exact) {
       camera.updateMatrixWorld();
       const e = camera.matrixWorld.elements;
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const m = matrix.elements;
+      if (
+        hasLast &&
+        e[12] === lastEx &&
+        e[13] === lastEy &&
+        e[14] === lastEz &&
+        focus.x === lastFx &&
+        focus.z === lastFz &&
+        radius === lastRadius &&
+        exact === lastExact
+      ) {
+        let same = true;
+        for (let i = 0; i < 16; i++)
+          if (m[i] !== lastMatrix[i]) {
+            same = false;
+            break;
+          }
+        if (same) return;
+      }
+      hasLast = true;
+      lastEx = e[12];
+      lastEy = e[13];
+      lastEz = e[14];
+      lastFx = focus.x;
+      lastFz = focus.z;
+      lastRadius = radius;
+      lastExact = exact;
+      for (let i = 0; i < 16; i++) lastMatrix[i] = m[i];
       own.uEye.value.set(e[12], e[14], Math.max(0, e[13] - ground.base(e[12], e[14])));
       own.uFocus.value.set(focus.x, focus.z, exact ? RANGE[0] * look.slide - exact : 3 + radius * 1.3);
-      frustum.setFromProjectionMatrix(
-        matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-        camera.coordinateSystem,
-        camera.reversedDepth,
-      );
+      frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
       count = 0;
       const top = PATCH * 2 ** LEVELS;
       for (let z = -4096; z < 4096; z += top) for (let x = -4096; x < 4096; x += top) pick(LEVELS, x, z);
@@ -701,6 +749,7 @@ export function createShade(ground: Pick<Ground, 'base'>, S: number): Shade {
     new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
   ) as Shade;
   mesh.name = 'shade of the land';
+  mesh.layers.set(1);
   mesh.frustumCulled = false;
   mesh.castShadow = true;
   mesh.onBeforeShadow = () => geometry.setDrawRange(0, Infinity);

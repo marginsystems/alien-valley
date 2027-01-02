@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { once, sent } from '../animal/thrift.ts';
 import { buildTool, LCD } from './shape.ts';
 import { createToolPaint, type HandUniforms, type ToolPaint } from './paint.ts';
 import { createOwnShadow } from '../pod/own.ts';
@@ -24,11 +25,14 @@ export interface HandOptions {
 }
 
 const attribute = (g: T.BufferGeometry, n: string, a: T.TypedArray, size: number, even?: boolean) =>
-  g.setAttribute(n, new T.BufferAttribute(a, size, even));
+  g.setAttribute(n, once(new T.BufferAttribute(a, size, even)));
 async function readBake(url: string, mark: number) {
-  const about = (await (await fetch(`${url}scanner.json`)).json()) as { size: number; mark: number },
+  const [about, blob] = await Promise.all([
+      fetch(`${url}scanner.json`).then((r) => r.json() as Promise<{ size: number; mark: number }>),
+      fetch(`${url}scanner.webp`).then((r) => r.blob()),
+    ]),
     size = about.size,
-    bitmap = await createImageBitmap(await (await fetch(`${url}scanner.webp`)).blob(), {
+    bitmap = await createImageBitmap(blob, {
       colorSpaceConversion: 'none',
     }),
     canvas = document.createElement('canvas');
@@ -52,7 +56,7 @@ async function readBake(url: string, mark: number) {
   t.needsUpdate = true;
   if (about.mark !== mark)
     console.warn('The baked light of the scanner is older than its shape: run tools/pod/bake.sh');
-  return t;
+  return sent(t);
 }
 async function readGlove(url: string) {
   const b = await (await fetch(`${url}glove.bin`)).arrayBuffer(),
@@ -64,7 +68,8 @@ async function readGlove(url: string) {
   attribute(g, 'position', at, 3);
   attribute(g, 'normal', new Int8Array(b, 8 + n * 8, n * 4), 4, true);
   attribute(g, 'tag', new Uint8Array(b, 8 + n * 12, n * 4), 4, true);
-  g.setIndex(new T.BufferAttribute(new Uint32Array(b, 8 + n * 16, f), 1));
+  g.setIndex(once(new T.BufferAttribute(new Uint32Array(b, 8 + n * 16, f), 1)));
+  g.computeBoundingSphere();
   return g;
 }
 export async function buildHand({
@@ -91,7 +96,8 @@ export async function buildHand({
   attribute(g, 'uv', bin.uv, 2);
   attribute(g, 'bakeUv', bin.uv2, 2);
   attribute(g, 'tag', bin.tag, 4, true);
-  g.setIndex(new T.BufferAttribute(bin.index, 1));
+  g.setIndex(once(new T.BufferAttribute(bin.index, 1)));
+  g.computeBoundingSphere();
   const glass = new T.PlaneGeometry(LCD.w, LCD.h);
   glass.translate(0, LCD.y, LCD.z);
   attribute(glass, 'bakeUv', glass.attributes.uv.array as T.TypedArray, 2);
@@ -112,6 +118,8 @@ export async function buildHand({
   const middle = new T.Vector3(0.01, -0.05, 0.02),
     sun = new T.Vector3(),
     was = new T.Vector3(),
+    pos = new T.Vector3(),
+    scale = new T.Vector3(),
     turn = new T.Quaternion();
   return {
     group,
@@ -121,7 +129,7 @@ export async function buildHand({
     triangles: (bin.index.length + soft.index!.count) / 3,
     shade(world2) {
       sun.copy(world2);
-      group.matrixWorld.decompose(new T.Vector3(), turn, new T.Vector3());
+      group.matrixWorld.decompose(pos, turn, scale);
       sun.applyQuaternion(turn.invert());
       if (sun.distanceToSquared(was) < 4e-6) return;
       was.copy(sun);

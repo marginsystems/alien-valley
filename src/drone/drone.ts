@@ -52,6 +52,9 @@ export class Drone implements BeamSource {
     this.hideBodyFromContactPass();
     this.shadow = this.skinned('warden shadow', parts.model.far, parts.unseen);
     this.shadow.castShadow = true;
+    this.shadow.onBeforeRender = (_r, _s, _c, g, m) => g.setDrawRange(0, m.name === 'valley contact' ? Infinity : 0);
+    this.shadow.onAfterRender = (_r, _s, _c, g) => g.setDrawRange(0, Infinity);
+    this.shadow.onBeforeShadow = (_r, _o, _c, _sc, g) => g.setDrawRange(0, Infinity);
     this.warmBodies = [
       this.warm(parts.motor, new T.Vector3(), 0.55),
       ...this.rig.podPivots.map((pivot) => this.warm(parts.nozzle, pivot, 0.85)),

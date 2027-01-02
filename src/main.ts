@@ -145,9 +145,32 @@ const room = new Room({
 let self: Explorer | null = null;
 if (!film || relay) void net.join(number, { look: profile.look });
 thrift.on = quality === 0;
+let audio: PageSounds | null = null,
+  opening: Conductor | null = null,
+  paused = false,
+  contextLost = false,
+  loop: ((t: number) => void) | null = null,
+  last = performance.now();
+const stopLoop = () => {
+  renderer.setAnimationLoop(null);
+};
+const startLoop = () => {
+  if (!loop || contextLost) return;
+  last = performance.now();
+  renderer.setAnimationLoop(loop);
+};
 let flight: Promise<Flight> | null = thrift.on ? null : loadFlight({ renderer, quality, landing }),
   wreck: Promise<Wreck> | null = null;
-if (thrift.on) canvas.addEventListener('webglcontextrestored', () => location.reload());
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  contextLost = true;
+  stopLoop();
+  if (audio?.c.state === 'running') void audio.c.suspend().catch(() => {});
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  profile.save();
+  location.reload();
+});
 const nursery = new Nursery(thrift.on ? { many: 1, fresh: true } : {}),
   grow = (seed: number, wish?: Wish) => nursery.grow(seed, wish),
   here = valley(number);
@@ -250,8 +273,6 @@ function park() {
   for (const p of opening?.landing ? LANDED : PARKED) rides.add(p);
   if (audio) for (const r of rides.list) r.sound(audio.c, audio.steps.out);
 }
-let audio: PageSounds | null = null,
-  opening: Conductor | null = null;
 flight ??= loadFlight({ renderer, quality, landing });
 wreck ??= loadWreck({ renderer, scene, world, quality });
 opening = await createOpening({
@@ -461,12 +482,17 @@ const rehearse: Rehearsal = (g) =>
           o.onBeforeShadow = idle;
         }
       });
-      renderer.render(scene, camera);
-      for (const [o, visible, culled, count, before] of was) {
-        o.visible = visible;
-        o.frustumCulled = culled;
-        o.onBeforeShadow = before;
-        if (count !== undefined) o.geometry!.instanceCount = count;
+      camera.layers.enable(1);
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        camera.layers.disable(1);
+        for (const [o, visible, culled, count, before] of was) {
+          o.visible = visible;
+          o.frustumCulled = culled;
+          o.onBeforeShadow = before;
+          if (count !== undefined) o.geometry!.instanceCount = count;
+        }
       }
       await breath();
     }
@@ -532,10 +558,15 @@ game = await arrive(here);
 bar.style.transform = 'scaleX(1)';
 
 let loud = !film && !ask.has('bot') && !ask.has('mute');
+function wakeAudio() {
+  if (!document.hidden && !paused && loud && audio && audio.c.state !== 'running' && audio.c.state !== 'closed')
+    void audio.c.resume().catch(() => {});
+}
 function listen(on = !loud, start = game.state !== 'title') {
   if (on && start && !audio) {
     const c = new AudioContext(),
       out = c.createGain();
+    c.addEventListener('statechange', wakeAudio);
     out.gain.value = 0;
     const steps = new Sound(c, out);
     out.connect(c.destination);
@@ -622,7 +653,6 @@ const lines = touch
       )
       .join(' ');
 $('#keysline').innerHTML = lines;
-let paused = false;
 const play = () => {
   paused = game.resting = false;
   void audio?.c.resume();
@@ -707,12 +737,29 @@ input.onFree = () => {
   rest();
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) rest();
-  net.leaveScreen(document.hidden);
+  if (document.hidden) {
+    rest();
+    net.leaveScreen(true);
+    if (audio?.c.state === 'running') void audio.c.suspend().catch(() => {});
+    if (!auto) stopLoop();
+  } else {
+    net.leaveScreen(false);
+    if (!auto) startLoop();
+    wakeAudio();
+  }
 });
-addEventListener('pagehide', () => {
+addEventListener('pointerdown', wakeAudio, { passive: true });
+addEventListener('keydown', wakeAudio, { passive: true });
+addEventListener('pagehide', (e) => {
   profile.save();
   room.leave();
+  if (audio && audio.c.state !== 'closed') void audio.c.suspend().catch(() => {});
+  if (e.persisted) return;
+  stopLoop();
+  nursery.dispose();
+  if (audio && audio.c.state !== 'closed') void audio.c.close().catch(() => {});
+  opening?.dispose();
+  world.dispose();
 });
 const pad = (id: string, down: () => unknown, up?: () => void) => {
   const b = $(id);
@@ -793,6 +840,7 @@ self = new Explorer({
 });
 self.who(!relay);
 function step(dt: number, want: Keys | null) {
+  if (contextLost) return;
   game.advance(dt, opening!.update(dt, want ?? nothing));
   self!.update(dt);
   game.draw(dt);
@@ -840,15 +888,15 @@ if (film) {
   nursery.limit = Infinity;
   nursery.next();
   void Promise.resolve(g.met).then(later);
-  let last = performance.now(),
-    slow = 0,
+  let slow = 0,
     count = 0,
     late = 0,
     calm = 0,
     tries = 0;
   const most = sharp,
     least = touch ? 0.65 : 1;
-  renderer.setAnimationLoop((t) => {
+  loop = (t) => {
+    if (contextLost) return;
     const raw = (t - last) / 1000;
     last = t;
     if ((elsewhere as Busy).busy) return;
@@ -891,5 +939,6 @@ if (film) {
         }
       }
     }
-  });
+  };
+  if (!document.hidden || auto) startLoop();
 }

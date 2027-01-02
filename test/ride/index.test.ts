@@ -188,6 +188,24 @@ test('a second machine follows the first', () => {
   a.remove();
   b.remove();
 });
+test('shadow proxy skips the main colour pass and restores for contact and shadow passes', () => {
+  const r = rides.add(spot);
+  const shadow = r.group.getObjectByName('ride shadow') as T.SkinnedMesh;
+  const g = shadow.geometry;
+  const renderer = {} as T.WebGLRenderer;
+  const camera = new T.PerspectiveCamera();
+  shadow.onBeforeRender(renderer, scene, camera, g, shadow.material as T.Material, null!);
+  assert.equal(g.drawRange.count, 0);
+  const contact = new T.MeshBasicMaterial({ name: 'valley contact' });
+  shadow.onBeforeRender(renderer, scene, camera, g, contact, null!);
+  assert.equal(g.drawRange.count, Infinity);
+  shadow.onBeforeRender(renderer, scene, camera, g, shadow.material as T.Material, null!);
+  assert.equal(g.drawRange.count, 0);
+  shadow.onBeforeShadow(renderer, scene, camera, camera, g, shadow.material as T.Material, null!);
+  assert.equal(g.drawRange.count, Infinity);
+  contact.dispose();
+  r.remove();
+});
 test('leaves nothing behind', () => {
   rides.add(spot);
   rides.dispose();

@@ -159,6 +159,7 @@ export class Conductor implements Stage {
   private outFor = 0;
   private unseen = 1;
   private blow: (() => void) | null = null;
+  private settled = false;
 
   constructor(options: OpeningOptions, cabin: Cabin | null, wreck: Wreck, fall: Fall | null) {
     this.options = options;
@@ -209,8 +210,26 @@ export class Conductor implements Stage {
   }
 
   listen(context: AudioContext, out: AudioNode, blow: () => void): void {
-    this.sound = createSound(context, out);
-    void this.sound.load();
+    if (this.settled) {
+      blow();
+      return;
+    }
+    const before = this.sound.levels;
+    const sound = (this.sound = createSound(context, out));
+    const ready = sound.load(this.phase === 'over');
+    if (this.phase === 'over') {
+      sound.trim();
+      sound.set('inside', before.inside, { over: 0.001 });
+      sound.set('drip', before.drip);
+      void ready.then(() => {
+        if (before.hum > 0) sound.set('hum', before.hum);
+        if (before.fire > 0) sound.set('fire', before.fire);
+      });
+    } else if (this.phase === 'ground' && before.fire > 0) {
+      void ready.then(() => {
+        if (this.phase !== 'title') sound.set('fire', before.fire);
+      });
+    }
     if (this.flying) this.blow = blow;
     else blow();
   }
@@ -394,10 +413,12 @@ export class Conductor implements Stage {
 
   private settle(): void {
     this.phase = 'over';
+    this.settled = true;
     this.hatch = 1;
     this.time = 999;
     this.now = beat(this.time);
     this.handed = 1;
+    this.sound.dispose();
     this.endFall();
     this.moveIn();
     this.pose.at.set(SHIP.x, SHIP.y, SHIP.z);
@@ -614,7 +635,10 @@ export class Conductor implements Stage {
     this.sound.set('music', this.guide.goal === 'step out' ? this.now.music : this.guide.goal === 'done' ? 0 : 0.7);
     this.sound.set('hum', 0.1);
     this.sound.set('drip', 0.8 * sight.inShip);
-    if (this.guide.goal === 'done') this.phase = 'over';
+    if (this.guide.goal === 'done') {
+      this.phase = 'over';
+      this.sound.trim();
+    }
   }
 
   private herdOn(dt: number, sight: Sight): void {

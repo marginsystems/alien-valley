@@ -54,6 +54,8 @@ export class Drones {
   declare private readonly cover: Cover;
   private readonly clock = valleyClock();
   private readonly spare: Drone[] = [];
+  private readonly activeWardens: Warden[] = [];
+  private readonly watchers: Watcher[] = [];
   private readonly viewer = new T.Vector3();
   private readonly hunters = new Map<Warden, RemotePlayer>();
   private home: Home | null = null;
@@ -95,6 +97,7 @@ export class Drones {
       const drone = this.spare.pop() ?? new Drone(this.parts, warden, id * 0.137 + 0.05);
       drone.enter(warden);
       this.list.push(drone);
+      this.activeWardens.push(warden);
       this.warm.push(...drone.warmBodies);
     });
     this.placed = false;
@@ -108,6 +111,7 @@ export class Drones {
     for (const drone of this.list) drone.leave();
     this.spare.push(...this.list);
     this.list.length = 0;
+    this.activeWardens.length = 0;
     this.warm.length = 0;
     this.hunters.clear();
     this.beams.forget();
@@ -201,7 +205,7 @@ export class Drones {
   }
 
   get wardens(): Warden[] {
-    return this.list.map((drone) => drone.warden);
+    return this.activeWardens;
   }
 
   private topOf(x: number, z: number): number {
@@ -393,32 +397,38 @@ export class Drones {
   }
 
   private showHelmet(dt: number, visit: Visit, prey: Prey, ride: Ride | null): void {
-    const local = this.wardens.filter((warden) => !this.hunters.has(warden));
-    const watchers = prey.exposed ? local.flatMap((warden) => this.watcherOf(warden, visit, prey)) : [];
-    const light = Math.max(0, ...local.map((warden) => warden.lightOnPrey));
-    const alarm = Math.max(0, ...local.filter((warden) => warden.lightOnPrey > 0.02).map((warden) => warden.alarm));
-    const nearest = Math.min(Infinity, ...local.map((warden) => flatDistance(warden.position, prey)));
+    const watchers = this.watchers;
+    watchers.length = 0;
+    let light = 0;
+    let alarm = 0;
+    let nearest = Infinity;
+    const sin = Math.sin(visit.player.yaw);
+    const cos = Math.cos(visit.player.yaw);
+    for (const warden of this.activeWardens) {
+      if (this.hunters.has(warden)) continue;
+      if (warden.lightOnPrey > light) light = warden.lightOnPrey;
+      if (warden.lightOnPrey > 0.02 && warden.alarm > alarm) alarm = warden.alarm;
+      const distance = flatDistance(warden.position, prey);
+      if (distance < nearest) nearest = distance;
+      if (!prey.exposed) continue;
+      const { state, suspicion, eager, position } = warden;
+      const alert = state === 'stare' || state === 'lock' || (state === 'search' && eager);
+      if (distance > WATCHER_WITHIN || (suspicion < 0.04 && !alert)) continue;
+      const dx = position.x - prey.x;
+      const dz = position.z - prey.z;
+      const bearing = Math.atan2(dz * sin - dx * cos, dx * sin + dz * cos);
+      watchers.push({ key: warden, bearing, suspicion, locked: state === 'lock' });
+    }
+    watchers.sort((a, b) => Number(b.locked) - Number(a.locked) || b.suspicion - a.suspicion);
     const { amount, charge, raised } = this.cloak;
     const relevant = raised || charge < 1 || watchers.length > 0 || nearest < CLOAK_HINT_WITHIN;
     this.helmet?.update(dt, {
-      watchers: watchers.sort((a, b) => Number(b.locked) - Number(a.locked) || b.suspicion - a.suspicion),
+      watchers,
       light,
       alarm,
       cloak: { amount, charge, raised },
       showCloak: visit.state === 'play' && !ride && relevant && !visit.opening?.landing,
     });
-  }
-
-  private watcherOf(warden: Warden, visit: Visit, prey: Prey): Watcher[] {
-    const { state, suspicion, eager, position } = warden;
-    const alert = state === 'stare' || state === 'lock' || (state === 'search' && eager);
-    if (flatDistance(position, prey) > WATCHER_WITHIN || (suspicion < 0.04 && !alert)) return [];
-    const dx = position.x - prey.x;
-    const dz = position.z - prey.z;
-    const sin = Math.sin(visit.player.yaw);
-    const cos = Math.cos(visit.player.yaw);
-    const bearing = Math.atan2(dz * sin - dx * cos, dx * sin + dz * cos);
-    return [{ key: warden, bearing, suspicion, locked: state === 'lock' }];
   }
 }
 

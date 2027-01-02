@@ -93,10 +93,13 @@ async function unpack(file: Blob, one: boolean, other: Blob | null, side: number
     const image = await createImageBitmap(f, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }),
       width = side || image.width,
       height = side || image.height;
-    const pen = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
+    const canvas = new OffscreenCanvas(width, height),
+      pen = canvas.getContext('2d', { willReadFrequently: true })!;
     pen.drawImage(image, 0, 0, width, height);
     image.close();
-    return new Uint8Array(pen.getImageData(0, 0, width, height).data.buffer);
+    const data = new Uint8Array(pen.getImageData(0, 0, width, height).data.buffer);
+    canvas.width = canvas.height = 1;
+    return data;
   };
   const all = await read(file);
   if (!one) return all;
@@ -137,6 +140,8 @@ export function unpacker(): Unpacker {
     } catch {
       worker = null;
       return;
+    } finally {
+      URL.revokeObjectURL(url);
     }
     worker.onmessage = ({ data: { id, data } }: MessageEvent<Unpacked>) => {
       const a = asked.get(id);

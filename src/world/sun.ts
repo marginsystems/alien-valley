@@ -82,6 +82,8 @@ class Windows extends SunLightShadow {
   constructor(size: number, direction: THREE.Vector3) {
     super();
     this.mapSize.set(size, size);
+    this.camera.layers.enable(1);
+    for (const c of this._cameras) c.layers.enable(1);
     this.push = [0, 0];
     this.seen = [0, 1].map(() => ({ a: 0, b: 0, half: 0, grain: 0 }));
     this.turn(direction);

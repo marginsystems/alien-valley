@@ -1,5 +1,6 @@
 // The crawler: CR-07 of our own game Caldera Run (MIT).
 import * as T from 'three';
+import { thrift } from '../animal/thrift.ts';
 import { surface } from '../world/load.ts';
 import { Drive, S } from './drive.ts';
 import type { Circle, Place, Point, Point3 } from '../world/types.ts';
@@ -30,8 +31,14 @@ export async function createRides({
   const picture = async () => {
     const r = await fetch(`${at}${quality ? 'shade' : 'shade-low'}.webp`);
     if (!r.ok) throw new Error(`shade ${r.status}`);
-    const t = new T.Texture(await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' }));
+    const bitmap = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
+    const t = new T.Texture(bitmap);
     t.flipY = false;
+    if (thrift.on)
+      t.onUpdate = () => {
+        bitmap.close();
+        t.onUpdate = null;
+      };
     return surface(t, { anisotropy: 4 });
   };
   const [model, shade, light] = await Promise.all([loadModel({ at, quality }), picture(), cabinLight(at)]),
@@ -120,6 +127,8 @@ export async function createRides({
       this.shadow = skinned(model.shade, dark);
       this.shadow.castShadow = true;
       this.shadow.name = 'ride shadow';
+      this.shadow.onBeforeRender = (_r, _s, _c, g, m) => g.setDrawRange(0, m.name === 'valley contact' ? Infinity : 0);
+      this.shadow.onBeforeShadow = (_r, _o, _c, _sc, g) => g.setDrawRange(0, Infinity);
       this.light = light;
       this.room = light.dress(paint.body(true));
       this.cabin = skinned(model.room, this.room);
@@ -396,6 +405,7 @@ export async function createRides({
       light.dispose();
       gauges?.dispose();
       dark.dispose();
+      (shade.image as { close?: () => void } | null)?.close?.();
       shade.dispose();
       for (const g of Object.values(HOT)) g.dispose();
     },

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { once } from '../../animal/thrift.ts';
 import type { Pivots } from './controls.ts';
 import { GROUPS, kindIndex } from './names.ts';
 
@@ -124,14 +125,14 @@ function readGeometry(blob: Uint8Array, entry: MeshEntry, unit: number, uvUnit: 
 
   const position = runningSum(joinBytes(part(entry.pos), points * 3), 3);
   const positions = interleave(position, points, 3, new Float32Array(points * 3), (value) => signed(value) * unit);
-  geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
+  geometry.setAttribute('position', once(new T.BufferAttribute(positions, 3)));
   geometry.setAttribute(
     'normal',
-    new T.BufferAttribute(readNormals(joinBytes(part(entry.nor), points * 2), points), 4, true),
+    once(new T.BufferAttribute(readNormals(joinBytes(part(entry.nor), points * 2), points), 4, true)),
   );
 
   const tag = interleave(part(entry.tag), points, 4, new Uint8Array(points * 4), same);
-  geometry.setAttribute('tag', new T.BufferAttribute(tag, 4));
+  geometry.setAttribute('tag', once(new T.BufferAttribute(tag, 4)));
 
   const scan = runningSum(joinBytes(part(entry.uv), points * 2), 2);
   const scanUv = interleave(scan, points, 2, new Float32Array(points * 2), (value) => value * uvUnit);
@@ -140,25 +141,26 @@ function readGeometry(blob: Uint8Array, entry: MeshEntry, unit: number, uvUnit: 
     scanUv[i * 2] /= FINE_STEPS;
     scanUv[i * 2 + 1] /= FINE_STEPS;
   }
-  geometry.setAttribute('uv', new T.BufferAttribute(scanUv, 2));
+  geometry.setAttribute('uv', once(new T.BufferAttribute(scanUv, 2)));
 
   const tint = interleave(part(entry.tint), points, 4, new Uint8Array(points * 4), same);
-  geometry.setAttribute('tint', new T.BufferAttribute(tint, 4, true));
+  geometry.setAttribute('tint', once(new T.BufferAttribute(tint, 4, true)));
 
   if (entry.light) {
     const light = runningSum(joinBytes(part(entry.light), points * 2), 2);
     const lightUv = interleave(light, points, 2, new Uint16Array(points * 2), same);
-    geometry.setAttribute('lightUv', new T.BufferAttribute(lightUv, 2, true));
+    geometry.setAttribute('lightUv', once(new T.BufferAttribute(lightUv, 2, true)));
   }
   if (entry.lit) {
     const lit = part(entry.lit);
     for (let set = 0; set < 3; set++) {
       const columns = lit.subarray(set * 3 * points, (set + 1) * 3 * points);
       const values = interleave(columns, points, 3, new Uint8Array(points * 4), same, 4);
-      geometry.setAttribute(`lit${set}`, new T.BufferAttribute(values, 4, true));
+      geometry.setAttribute(`lit${set}`, once(new T.BufferAttribute(values, 4, true)));
     }
   }
-  geometry.setIndex(new T.BufferAttribute(readIndex(part(entry.index), entry.index[2], points), 1));
+  geometry.setIndex(once(new T.BufferAttribute(readIndex(part(entry.index), entry.index[2], points), 1)));
+  geometry.computeBoundingSphere();
   return geometry;
 }
 

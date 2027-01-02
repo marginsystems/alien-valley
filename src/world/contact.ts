@@ -45,7 +45,7 @@ export interface Contact {
 export function createContact(size: number): Contact {
   const target = new THREE.WebGLRenderTarget(size, size, {
     type: THREE.HalfFloatType,
-    format: THREE.RGBAFormat,
+    format: THREE.RGFormat,
     depthBuffer: false,
     generateMipmaps: false,
     minFilter: THREE.LinearFilter,

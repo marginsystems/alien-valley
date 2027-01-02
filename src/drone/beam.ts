@@ -57,6 +57,7 @@ class Beam {
   declare readonly patch: T.Mesh;
   declare private readonly airSides: Sides;
   declare private readonly patchSides: Sides;
+  private readonly offset = new T.Vector3();
   private readiness = 0;
 
   constructor(
@@ -180,7 +181,7 @@ class Beam {
   }
 
   private dazzle({ eye, look }: BeamSource, view: T.Vector3): number {
-    const offset = view.clone().sub(eye);
+    const offset = this.offset.subVectors(view, eye);
     const along = offset.dot(look);
     if (along <= 0) return 0;
     const aside = Math.sqrt(Math.max(0, offset.lengthSq() - along * along));
@@ -188,7 +189,7 @@ class Beam {
   }
 
   private surrounds({ warden, eye, look }: BeamSource, view: T.Vector3): boolean {
-    const offset = view.clone().sub(eye);
+    const offset = this.offset.subVectors(view, eye);
     const along = offset.dot(look);
     const aside = Math.sqrt(Math.max(0, offset.lengthSq() - along * along));
     return along > -0.6 && along < warden.reach + 0.6 && aside < EYE.spread * Math.max(0, along) * 1.06 + 0.5;
@@ -201,6 +202,7 @@ class Flares {
   declare private readonly shine: T.InstancedBufferAttribute;
   declare private readonly material: T.ShaderMaterial;
   declare private readonly mesh: T.Mesh;
+  private readonly toView = new T.Vector3();
 
   constructor(scene: T.Scene, count: number) {
     this.quad.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -221,15 +223,17 @@ class Flares {
   }
 
   update(sources: readonly BeamSource[], view: T.Vector3): void {
-    sources.forEach(({ warden, eye, look }, i) => {
-      const toView = view.clone().sub(eye);
+    for (let i = 0; i < sources.length; i++) {
+      const { warden, eye, look } = sources[i];
+      const toView = this.toView.subVectors(view, eye);
       const distance = toView.length();
-      const facing = Math.max(0, toView.normalize().dot(look));
+      const facing = distance > 0 ? Math.max(0, toView.dot(look) / distance) : 0;
       const light = warden.beam * warden.flicker;
       const glare = (0.1 + 0.6 * light) * (0.05 * facing + 0.95 * facing ** 14) + 0.05 * light;
       this.place.setXYZW(i, eye.x, eye.y, eye.z, 0.32 + Math.min(1.6, distance * 0.035) * (0.4 + light));
-      this.shine.setXYZW(i, ...turnOfLight(SCAN_BLUE, ALARM_RED, warden.alarm), glare);
-    });
+      const [r, g, b] = turnOfLight(SCAN_BLUE, ALARM_RED, warden.alarm);
+      this.shine.setXYZW(i, r, g, b, glare);
+    }
     this.quad.instanceCount = sources.length;
     this.mesh.visible = sources.length > 0;
     this.place.needsUpdate = this.shine.needsUpdate = true;
@@ -255,6 +259,8 @@ export class Beams {
   declare private readonly flares: Flares;
   declare private readonly cone: T.BufferGeometry;
   private readonly drift = new T.Vector3();
+  private readonly nearest: BeamSource[] = [];
+  private readonly nearestDist: number[] = [];
 
   constructor(options: { scene: T.Scene; quality: number; count: number; heightAt: (x: number, z: number) => number }) {
     const { scene, quality, count, heightAt } = options;
@@ -305,10 +311,26 @@ export class Beams {
   }
 
   private shareWindows(sources: readonly BeamSource[], view: T.Vector3): void {
-    const nearest = [...sources]
-      .sort((a, b) => a.eye.distanceToSquared(view) - b.eye.distanceToSquared(view))
-      .slice(0, SHADOWED_BEAMS)
-      .filter((source) => source.eye.distanceTo(view) < SHADOWS_WITHIN);
+    const nearest = this.nearest;
+    const dists = this.nearestDist;
+    nearest.length = 0;
+    dists.length = 0;
+    const limitSq = SHADOWS_WITHIN * SHADOWS_WITHIN;
+    for (let i = 0; i < sources.length; i++) {
+      const source = sources[i];
+      const dSq = source.eye.distanceToSquared(view);
+      if (dSq >= limitSq) continue;
+      let at = nearest.length;
+      while (at > 0 && dSq < dists[at - 1]) at--;
+      if (at < SHADOWED_BEAMS) {
+        for (let j = Math.min(nearest.length, SHADOWED_BEAMS - 1); j > at; j--) {
+          nearest[j] = nearest[j - 1];
+          dists[j] = dists[j - 1];
+        }
+        nearest[at] = source;
+        dists[at] = dSq;
+      }
+    }
     for (const window of this.windows) {
       if (window.owner && !nearest.some((source) => source.warden === window.owner)) window.release();
     }

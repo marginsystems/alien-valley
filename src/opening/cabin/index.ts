@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { thrift } from '../../animal/thrift.ts';
 import { DOOR } from '../plan.ts';
 import { Controls, shoulder } from './controls.ts';
 import { glassMaterial, labelMaterial, sharedUniforms, surfaceMaterial, type SharedUniforms } from './material.ts';
@@ -146,6 +147,13 @@ async function loadLabel(fetchFile: Fetch, anisotropy: number): Promise<T.Textur
   label.generateMipmaps = true;
   label.minFilter = T.LinearMipmapLinearFilter;
   label.anisotropy = anisotropy;
+  if (thrift.on) {
+    label.onUpdate = () => {
+      const image = label.image as { close?: () => void } | null;
+      image?.close?.();
+      label.onUpdate = null;
+    };
+  }
   return label;
 }
 
@@ -304,6 +312,8 @@ function assemble(room: Room, works: Works): Cabin {
   const inverse = new T.Matrix4();
   const turn = new T.Quaternion();
   const matrix = new T.Matrix4();
+  const shift = new T.Matrix4();
+  const tilt = new T.Euler();
   const one = new T.Vector3(1, 1, 1);
   const pivot = new T.Vector3(DOOR.hinge.x, -0.02, DOOR.z);
   const forward = new T.Vector3(0, 0, 1);
@@ -312,7 +322,7 @@ function assemble(room: Room, works: Works): Cabin {
   room.group.add(motes.points, sparks.lines);
 
   const around = (centre: T.Vector3, rotation: T.Quaternion): T.Matrix4 =>
-    matrix.compose(centre, rotation, one).multiply(new T.Matrix4().makeTranslation(-centre.x, -centre.y, -centre.z));
+    matrix.compose(centre, rotation, one).multiply(shift.makeTranslation(-centre.x, -centre.y, -centre.z));
 
   const move = (dt: number, mood: CabinMood): CabinKnocks => {
     const knocks = { panel: flap.update(dt, mood.weight), pen: pen.update(dt, mood.weight) };
@@ -324,7 +334,7 @@ function assemble(room: Room, works: Works): Cabin {
     for (const part of room.ramp) room.place(part, around(pivot, turn), 1 - Math.min(1, mood.open * 1.6));
     turn.setFromAxisAngle(hinge.along, -flap.angle);
     room.place(room.panel, around(hinge.at, turn));
-    turn.setFromEuler(new T.Euler(-charm.tilt.y, 0, charm.tilt.x));
+    turn.setFromEuler(tilt.set(-charm.tilt.y, 0, charm.tilt.x));
     room.place(room.charm, matrix.compose(CHARM_AT, turn, one));
     room.place(room.pen, matrix.compose(pen.at, pen.turn, one));
     return knocks;
@@ -377,7 +387,7 @@ function assemble(room: Room, works: Works): Cabin {
       mix.dispose();
       shade.dispose();
       reflections.dispose();
-      works.label.dispose();
+      closePicture(works.label);
       for (const target of works.targets) target.dispose();
     },
   };

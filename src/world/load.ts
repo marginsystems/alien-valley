@@ -62,14 +62,17 @@ async function fetched(url: string, tell?: Tell): Promise<ArrayBuffer> {
 export const json = async <T>(url: string): Promise<T> => JSON.parse(new TextDecoder().decode(await bytes(url))) as T;
 
 export function pixels(url: string, most = 0): Promise<Pixels> {
-  if (!line) return opened(url, most);
-  const mine = line.then(() => opened(url, most));
+  return bytes(url).then((data) => decode(data, url, most));
+}
+export function decode(data: ArrayBuffer, url: string, most = 0): Promise<Pixels> {
+  if (!line) return opened(data, url, most);
+  const mine = line.then(() => opened(data, url, most));
   line = mine.catch(() => {});
   return mine;
 }
 let line: Promise<Pixels | void> | null = null;
-async function opened(url: string, most: number): Promise<Pixels> {
-  const blob = new Blob([await bytes(url)], { type: url.endsWith('.avif') ? 'image/avif' : 'image/webp' });
+async function opened(raw: ArrayBuffer, url: string, most: number): Promise<Pixels> {
+  const blob = new Blob([raw], { type: url.endsWith('.avif') ? 'image/avif' : 'image/webp' });
   let image = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   if (most && image.width > most) {
     const whole = image,

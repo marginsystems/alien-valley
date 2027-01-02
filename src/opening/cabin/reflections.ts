@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { thrift } from '../../animal/thrift.ts';
 import { GROUPS } from './names.ts';
 import type { LightMix } from './mix.ts';
 import { Pass } from './pass.ts';
@@ -41,6 +42,15 @@ export class Reflections {
       loadPicture(fetchFile, 'round2.avif'),
       loadPicture(fetchFile, 'round3.webp'),
     ]);
+    if (thrift.on) {
+      for (const sheet of sheets) {
+        sheet.onUpdate = () => {
+          const image = sheet.image as { close?: () => void } | null;
+          image?.close?.();
+          sheet.onUpdate = null;
+        };
+      }
+    }
     return new Reflections(sheets, top);
   }
 

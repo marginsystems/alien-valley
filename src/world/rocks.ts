@@ -293,36 +293,40 @@ export async function loadRocks(
   group.name = 'rocks';
   const total = new Uint32Array(meta.rocks.length);
   for (let i = 0; i < count; i++) total[K[i]]++;
+  const castMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const lists: RockList[] = [],
     casts: RockList[] = [];
   meta.rocks.forEach((rock, k) => {
     rock.lods.forEach((l, level) => {
       const part = (T: new (file: ArrayBuffer, from: number, n: number) => THREE.TypedArray, n: number, o: number) =>
         new T(geo, o, n);
-      const make = (shadow: boolean): RockList => {
+      const make = (base?: THREE.InstancedBufferGeometry): RockList => {
         const g = new THREE.InstancedBufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(part(Int16Array, l.vertices * 4, l.position), 4, true));
-        if (!shadow) {
+        if (base) {
+          g.setAttribute('position', base.getAttribute('position'));
+          g.setIndex(base.getIndex());
+        } else {
+          g.setAttribute('position', new THREE.BufferAttribute(part(Int16Array, l.vertices * 4, l.position), 4, true));
           g.setAttribute('normal', new THREE.BufferAttribute(part(Int8Array, l.vertices * 4, l.normal), 4, true));
           g.setAttribute('at', new THREE.BufferAttribute(part(Uint16Array, l.vertices * 2, l.uv), 2, true));
+          g.setIndex(new THREE.BufferAttribute(part(Uint16Array, l.indices, l.index), 1));
         }
-        g.setIndex(new THREE.BufferAttribute(part(Uint16Array, l.indices, l.index), 1));
         const id = new THREE.InstancedBufferAttribute(new Float32Array(total[k]), 1).setUsage(THREE.DynamicDrawUsage);
         g.setAttribute('id', id);
         g.instanceCount = 0;
-        const mesh = new THREE.Mesh(g, material);
+        const mesh = new THREE.Mesh(g, base ? castMaterial : material);
         mesh.frustumCulled = false;
         mesh.matrixAutoUpdate = false;
         group.add(mesh);
         return { mesh, geometry: g, id, count: 0 };
       };
-      const list = make(false);
+      const list = make();
       list.mesh.receiveShadow = true;
       list.mesh.renderOrder = -1;
       lists.push(list);
       for (const near of [true, false]) {
-        const cast = make(true);
-        cast.mesh.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+        const cast = make(list.geometry);
+        cast.mesh.layers.set(1);
         cast.mesh.castShadow = true;
         cast.mesh.customDepthMaterial = depth;
         cast.mesh.onBeforeShadow = (r, o, view, window) => {
@@ -341,7 +345,30 @@ export async function loadRocks(
     size = new THREE.Vector2(),
     eye = new THREE.Vector3(),
     sides = new Float64Array(24),
+    lastMatrix = new Float64Array(16),
     errors = meta.rocks.map((rock) => rock.lods.map((lod) => lod.error));
+  let hasLast = false,
+    lastW = 0,
+    lastH = 0,
+    lastP5 = 0,
+    lastEx = 0,
+    lastEy = 0,
+    lastEz = 0,
+    lastFx = 0,
+    lastFz = 0,
+    lastRadius = 0,
+    lastSx = 0,
+    lastSz = 0,
+    lastCa = 0,
+    lastCb = 0,
+    lastCh = 0,
+    lastWg = 0,
+    lastRx = 0,
+    lastRz = 0,
+    lastUx = 0,
+    lastUy = 0,
+    lastUz = 0,
+    lastApart: boolean | undefined;
   const flush = (list: RockList) => {
     list.id.clearUpdateRanges();
     if (list.count) {
@@ -358,6 +385,7 @@ export async function loadRocks(
     materialWith,
     stones,
     shade(sun) {
+      hasLast = false;
       for (let i = 0; i < own_; i++) {
         const t = (Math.floor(i / 256) * 768 + (i % 256) * 3) * 4 + 9;
         table[t] = sun[i * 2] / 255;
@@ -368,13 +396,75 @@ export async function loadRocks(
     update(renderer, camera, focus, radius, sun, { seen: [close, wide], right, up, apart }) {
       renderer.getDrawingBufferSize(size);
       eye.setFromMatrixPosition(camera.matrixWorld);
-      frustum.setFromProjectionMatrix(
-        matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-        camera.coordinateSystem,
-        camera.reversedDepth,
-      );
-      frustum.planes.forEach(({ normal, constant }, p) => sides.set([normal.x, normal.y, normal.z, constant], p * 4));
-      const scale = size.y * 0.5 * camera.projectionMatrix.elements[5];
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const m = matrix.elements,
+        p5 = camera.projectionMatrix.elements[5];
+      if (
+        hasLast &&
+        size.x === lastW &&
+        size.y === lastH &&
+        p5 === lastP5 &&
+        eye.x === lastEx &&
+        eye.y === lastEy &&
+        eye.z === lastEz &&
+        focus.x === lastFx &&
+        focus.z === lastFz &&
+        radius === lastRadius &&
+        sun.x === lastSx &&
+        sun.z === lastSz &&
+        close.a === lastCa &&
+        close.b === lastCb &&
+        close.half === lastCh &&
+        wide.grain === lastWg &&
+        right.x === lastRx &&
+        right.z === lastRz &&
+        up.x === lastUx &&
+        up.y === lastUy &&
+        up.z === lastUz &&
+        apart === lastApart
+      ) {
+        let same = true;
+        for (let i = 0; i < 16; i++)
+          if (m[i] !== lastMatrix[i]) {
+            same = false;
+            break;
+          }
+        if (same) return;
+      }
+      hasLast = true;
+      lastW = size.x;
+      lastH = size.y;
+      lastP5 = p5;
+      lastEx = eye.x;
+      lastEy = eye.y;
+      lastEz = eye.z;
+      lastFx = focus.x;
+      lastFz = focus.z;
+      lastRadius = radius;
+      lastSx = sun.x;
+      lastSz = sun.z;
+      lastCa = close.a;
+      lastCb = close.b;
+      lastCh = close.half;
+      lastWg = wide.grain;
+      lastRx = right.x;
+      lastRz = right.z;
+      lastUx = up.x;
+      lastUy = up.y;
+      lastUz = up.z;
+      lastApart = apart;
+      for (let i = 0; i < 16; i++) lastMatrix[i] = m[i];
+      frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
+      const planes = frustum.planes;
+      for (let p = 0; p < 6; p++) {
+        const plane = planes[p],
+          o = p * 4;
+        sides[o] = plane.normal.x;
+        sides[o + 1] = plane.normal.y;
+        sides[o + 2] = plane.normal.z;
+        sides[o + 3] = plane.constant;
+      }
+      const scale = size.y * 0.5 * p5;
       for (const l of lists) l.count = 0;
       for (const l of casts) l.count = 0;
       const reach = radius + 1,
@@ -461,11 +551,9 @@ export async function loadRocks(
       for (const l of casts) flush(l);
     },
     dispose() {
-      for (const l of [...lists, ...casts]) {
-        l.geometry.dispose();
-        l.mesh.material.dispose();
-      }
+      for (const l of [...lists, ...casts]) l.geometry.dispose();
       material.dispose();
+      castMaterial.dispose();
       depth.dispose();
       for (const u of Object.values(own)) u.value.dispose();
     },

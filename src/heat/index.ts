@@ -157,6 +157,8 @@ export function createHeat({ renderer, scene, camera, world, quality = 1 }: Heat
   const make = (w: number, h: number): Pictures => {
     const map = new T.WebGLRenderTarget(w, h, {
         samples,
+        resolveDepthBuffer: false,
+        storeMultisampledDepthBuffer: false,
         generateMipmaps: false,
         minFilter: T.LinearFilter,
         magFilter: T.LinearFilter,
@@ -442,22 +444,21 @@ export function createHeat({ renderer, scene, camera, world, quality = 1 }: Heat
       return (presence = createPresence(ctx, out));
     },
     async warm(lists = none) {
-      fit();
-      const t = renderer.getRenderTarget();
-      uniforms.uCam.value.copy(camera.matrixWorld);
-      bodies.update(lists.animals ?? [], camera, heat!.h);
+      const t = renderer.getRenderTarget(),
+        small = make(16, 9);
       let ready: Promise<unknown> | undefined;
       try {
-        wear(lists, true);
-        renderer.setRenderTarget(heat!.map);
-        ready = renderer.compileAsync(scene, camera);
-      } finally {
-        bare();
-        renderer.setRenderTarget(t);
-      }
-      await ready;
-      const small = make(16, 9);
-      try {
+        uniforms.uCam.value.copy(camera.matrixWorld);
+        bodies.update(lists.animals ?? [], camera, small.h);
+        try {
+          wear(lists, true);
+          renderer.setRenderTarget(small.map);
+          ready = renderer.compileAsync(scene, camera);
+        } finally {
+          bare();
+          renderer.setRenderTarget(t);
+        }
+        await ready;
         trail.draw(time, eye.setFromMatrixPosition(camera.matrixWorld), 0, 1, true);
         draw(camera, small, lists);
       } finally {

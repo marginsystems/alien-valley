@@ -52,11 +52,13 @@ export function mapTexture(bitmap: ImageBitmap, kind: 'colour' | 'grey', anisotr
 
 function unpackBillows(bitmap: ImageBitmap): Uint8Array<ArrayBuffer> {
   const { width, height } = bitmap;
-  const pen = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+  const canvas = new OffscreenCanvas(width, height);
+  const pen = canvas.getContext('2d', { willReadFrequently: true });
   if (!pen) throw new Error('This browser has no 2D canvas to unpack billows.webp');
   pen.drawImage(bitmap, 0, 0);
   const { data } = pen.getImageData(0, 0, width, height);
   bitmap.close();
+  canvas.width = canvas.height = 1;
 
   const out = new Uint8Array(SIDE ** 3 * 2);
   let to = 0;

@@ -93,24 +93,45 @@ export function createLitter(
   });
   const planes = new THREE.Frustum(),
     matrix = new THREE.Matrix4(),
-    ball = new THREE.Sphere(new THREE.Vector3(), 0.42);
+    ball = new THREE.Sphere(new THREE.Vector3(), 0.42),
+    lastMatrix = new Float64Array(16),
+    reachSq = REACH * REACH;
+  let hasLast = false,
+    lastEx = 0,
+    lastEy = 0,
+    lastEz = 0,
+    lastGround: Ground | null = null;
   return {
     group,
     update(camera, ground, window) {
       tight = window;
       const e = camera.matrixWorld.elements,
         x = e[12],
+        y = e[13],
         z = e[14];
-      const above = e[13] - ground.base(x, z),
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const m = matrix.elements;
+      if (hasLast && x === lastEx && y === lastEy && z === lastEz && ground === lastGround) {
+        let same = true;
+        for (let i = 0; i < 16; i++)
+          if (m[i] !== lastMatrix[i]) {
+            same = false;
+            break;
+          }
+        if (same) return;
+      }
+      hasLast = true;
+      lastEx = x;
+      lastEy = y;
+      lastEz = z;
+      lastGround = ground;
+      for (let i = 0; i < 16; i++) lastMatrix[i] = m[i];
+      const above = y - ground.base(x, z),
         high = Math.min(1, Math.max(0, (REACH * 0.6 - above) / (REACH * 0.3)));
       eyeAt.value.set(x, high * high * (3 - 2 * high), z);
       let n = 0;
       if (above < REACH * 0.6) {
-        planes.setFromProjectionMatrix(
-          matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-          camera.coordinateSystem,
-          camera.reversedDepth,
-        );
+        planes.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
         const i0 = Math.floor((x - REACH) / CELL),
           i1 = Math.floor((x + REACH) / CELL),
           j0 = Math.floor((z - REACH) / CELL),
@@ -118,8 +139,10 @@ export function createLitter(
         for (let j = j0; j <= j1; j++)
           for (let i = i0; i <= i1; i++) {
             const cx = (i + 0.5) * CELL,
-              cz = (j + 0.5) * CELL;
-            if (Math.hypot(cx - x, cz - z) > REACH || Math.abs(cx) > 246 || Math.abs(cz) > 246 || n >= most) continue;
+              cz = (j + 0.5) * CELL,
+              dx = cx - x,
+              dz = cz - z;
+            if (dx * dx + dz * dz > reachSq || Math.abs(cx) > 246 || Math.abs(cz) > 246 || n >= most) continue;
             ball.center.set(cx, ground.base(cx, cz), cz);
             if (!planes.intersectsSphere(ball)) continue;
             for (const l of lists) {

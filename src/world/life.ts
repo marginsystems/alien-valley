@@ -309,7 +309,12 @@ export function createLife({ planted, uniforms, look, stand, sun, tight }: LifeO
 
   const planes = new THREE.Frustum(),
     matrix = new THREE.Matrix4(),
-    eye = new THREE.Vector3();
+    eye = new THREE.Vector3(),
+    lastMatrix = new Float64Array(16);
+  let hasLast = false,
+    lastEx = 0,
+    lastEy = 0,
+    lastEz = 0;
   return {
     group,
     get shown() {
@@ -319,12 +324,25 @@ export function createLife({ planted, uniforms, look, stand, sun, tight }: LifeO
       if (casts.length) stand.draw(casts, direction);
     },
     update(camera: THREE.Camera) {
-      eyeAt.value.copy(eye.setFromMatrixPosition(camera.matrixWorld));
-      planes.setFromProjectionMatrix(
-        matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-        camera.coordinateSystem,
-        camera.reversedDepth,
-      );
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const m = matrix.elements;
+      if (hasLast && eye.x === lastEx && eye.y === lastEy && eye.z === lastEz) {
+        let same = true;
+        for (let i = 0; i < 16; i++)
+          if (m[i] !== lastMatrix[i]) {
+            same = false;
+            break;
+          }
+        if (same) return;
+      }
+      hasLast = true;
+      lastEx = eye.x;
+      lastEy = eye.y;
+      lastEz = eye.z;
+      for (let i = 0; i < 16; i++) lastMatrix[i] = m[i];
+      eyeAt.value.copy(eye);
+      planes.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
       for (const {
         all,
         cells,
@@ -334,15 +352,20 @@ export function createLife({ planted, uniforms, look, stand, sun, tight }: LifeO
         let a = 0,
           b = 0;
         const A = fine.buffer.array,
-          B = rough.buffer.array;
+          B = rough.buffer.array,
+          farSq = far * far;
         for (const c of cells) {
           const d = c.box.distanceToPoint(eye);
           if (d > far || (d > 7 && !planes.intersectsBox(c.box))) continue;
           for (let i = c.from; i < c.to; i++) {
             const o = i * WIDE,
-              away = Math.hypot(all[o] - eye.x, all[o + 1] - eye.y, all[o + 2] - eye.z);
-            if (away > far) continue;
-            const t = (near - away) / (near * 0.07);
+              dx = all[o] - eye.x,
+              dy = all[o + 1] - eye.y,
+              dz = all[o + 2] - eye.z,
+              dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq > farSq) continue;
+            const away = Math.sqrt(dSq),
+              t = (near - away) / (near * 0.07);
             if (t > 0) {
               for (let k = 0, q = a * WIDE; k < WIDE; k++) A[q + k] = all[o + k];
               A[a++ * WIDE + 10] = t >= 1 ? 0 : 0.01 + 0.48 * t;

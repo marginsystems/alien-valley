@@ -19,6 +19,8 @@ export interface OwnShadow {
 
 export function createOwnShadow({ renderer, world, size = 2048, reach = 3.9 }: OwnShadowOptions): OwnShadow {
   const target = new T.WebGLRenderTarget(size, size, {
+    format: T.RedFormat,
+    type: T.UnsignedByteType,
     depthTexture: new T.DepthTexture(size, size, T.UnsignedIntType),
     minFilter: T.NearestFilter,
     magFilter: T.NearestFilter,

@@ -165,7 +165,7 @@ export function createPicture({ renderer, scene, uniforms, on }: PictureOptions)
       h = Math.max(1, size.y);
     if (page && page.width === w && page.height === h) return;
     drop();
-    page = sheet(w, h, { samples });
+    page = sheet(w, h, { samples, resolveDepthBuffer: false, storeMultisampledDepthBuffer: false });
     page.texture.name = 'the picture';
     for (let i = 0, a = w, b = h; i < LEVELS; i++) {
       a = Math.max(2, a >> 1);

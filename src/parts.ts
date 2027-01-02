@@ -26,12 +26,24 @@ const from = async <F>(folder: string, name: string, other: unknown): Promise<F>
   all[`./${folder}/index.ts`] && !ask.get('bare')?.includes(folder)
     ? ((await all[`./${folder}/index.ts`]())[name] as F)
     : (other as F);
-export const createWorld = await from<typeof MakeWorld>('world', 'createWorld', plain.createWorld);
-export const createSkin = await from<typeof MakeSkin>('skin', 'createSkin', plain.createSkin);
-export const createStorm = await from<typeof MakeStorm>('storm', 'createStorm', bare.createStorm);
-export const createPod = await from<typeof MakePod>('pod', 'createPod', bare.createPod);
-export const createTool = await from<typeof MakeTool>('tool', 'createTool', bare.createTool);
-export const createRides = await from<typeof MakeRides | null>('ride', 'createRides', null);
-export const createHeat = await from<typeof MakeHeat | null>('heat', 'createHeat', null);
-export const createPeople = await from<typeof MakePeople | null>('people', 'createPeople', null);
-export const createDrones = await from<typeof MakeDrones | null>('drone', 'createDrones', null);
+export const [
+  createWorld,
+  createSkin,
+  createStorm,
+  createPod,
+  createTool,
+  createRides,
+  createHeat,
+  createPeople,
+  createDrones,
+] = await Promise.all([
+  from<typeof MakeWorld>('world', 'createWorld', plain.createWorld),
+  from<typeof MakeSkin>('skin', 'createSkin', plain.createSkin),
+  from<typeof MakeStorm>('storm', 'createStorm', bare.createStorm),
+  from<typeof MakePod>('pod', 'createPod', bare.createPod),
+  from<typeof MakeTool>('tool', 'createTool', bare.createTool),
+  from<typeof MakeRides | null>('ride', 'createRides', null),
+  from<typeof MakeHeat | null>('heat', 'createHeat', null),
+  from<typeof MakePeople | null>('people', 'createPeople', null),
+  from<typeof MakeDrones | null>('drone', 'createDrones', null),
+]);

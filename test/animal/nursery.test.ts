@@ -67,3 +67,19 @@ test('when a worker breaks, another one does its body', async () => {
   y.finish();
   assert.equal((await a).seed, 7);
 });
+
+test('dispose clears the queue and terminates workers safely even when terminate is absent', () => {
+  const n = new Nursery({ many: 2 });
+  let terminated = 0;
+  (n.hands[0].worker as unknown as { terminate?: () => void }).terminate = () => {
+    terminated++;
+  };
+  void n.grow(11);
+  void n.grow(12);
+  void n.grow(13);
+  assert.equal(n.queue.length, 1);
+  n.dispose();
+  assert.equal(terminated, 1);
+  assert.equal(n.hands.length, 0);
+  assert.equal(n.queue.length, 0);
+});

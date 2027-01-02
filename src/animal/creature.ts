@@ -318,4 +318,13 @@ export class Nursery {
     const { raise } = await import('./raise.ts');
     return raise({ seed, wish, plain: this.plain });
   }
+  dispose(): void {
+    this.queue.length = 0;
+    for (const hand of this.hands) {
+      hand.job = null;
+      hand.worker?.terminate?.();
+      hand.worker = null;
+    }
+    this.hands.length = 0;
+  }
 }

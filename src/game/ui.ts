@@ -37,6 +37,8 @@ interface TagShown {
   faint?: number;
   x?: number;
   y?: number;
+  opacity?: string;
+  transform?: string;
 }
 export interface Page {
   page: HTMLCanvasElement | null;
@@ -213,6 +215,14 @@ export class Hud {
   declare nameBox: HTMLElement;
   declare dark: HTMLElement;
   declare black: HTMLElement;
+  declare driveEl: HTMLElement;
+  declare padDoorEl: HTMLElement;
+  declare padViewEl: HTMLElement;
+  declare padLowEl: HTMLElement;
+  declare padLampEl: HTMLElement;
+  declare roadSpeedEl: HTMLElement;
+  declare rangeEl: HTMLElement;
+  declare cameraModeEl: HTMLElement;
   declare shows: Show[];
   declare words: Words[];
   declare cell: { el: HTMLElement; state: string }[];
@@ -221,6 +231,17 @@ export class Hud {
   declare aboard?: string;
   declare room?: PadRoom | null;
   declare wantRing?: number;
+  declare lastCompact?: boolean;
+  declare lastLamps?: boolean;
+  declare lastDash?: string;
+  declare lastMarkerLeft?: string;
+  declare lastMarkerTop?: string;
+  declare lastMarkerArrow?: string;
+  declare lastDotSize?: string;
+  declare lastDotBg?: string;
+  declare lastDotBorder?: string;
+  declare lastDark?: string;
+  declare lastBlack?: string;
   constructor(touch: boolean) {
     this.touch = touch;
     this.root = $('#hud');
@@ -249,6 +270,14 @@ export class Hud {
     this.nameBox = $('#names');
     this.dark = $('#dark');
     this.black = $('#black');
+    this.driveEl = $('#drive');
+    this.padDoorEl = $('#padDoor');
+    this.padViewEl = $('#padView');
+    this.padLowEl = $('#padLow');
+    this.padLampEl = $('#padLamp');
+    this.roadSpeedEl = $('#roadSpeed');
+    this.rangeEl = $('#range');
+    this.cameraModeEl = $('#cameraMode');
     this.shows = [
       this.all,
       this.line,
@@ -280,26 +309,34 @@ export class Hud {
     const state = !ride ? '' : seat ? 'passenger' : 'driver';
     if (state !== this.aboard) {
       this.aboard = state;
-      $('#drive').hidden = !ride;
-      $('#drive').classList.toggle('riding', seat! > 0);
-      $('#pads').classList.toggle('driving', state === 'driver');
-      $('#padDoor').textContent = ride ? 'Exit' : 'Use';
-      if (!ride) $('#padView').textContent = 'View';
-      $('#padLow').textContent = ride ? 'Brake' : 'Crouch';
-      $('#padLow').hidden = seat! > 0;
+      this.driveEl.hidden = !ride;
+      this.driveEl.classList.toggle('riding', seat! > 0);
+      this.pads.el.classList.toggle('driving', state === 'driver');
+      this.padDoorEl.textContent = ride ? 'Exit' : 'Use';
+      if (!ride) this.padViewEl.textContent = 'View';
+      this.padLowEl.textContent = ride ? 'Brake' : 'Crouch';
+      this.padLowEl.hidden = seat! > 0;
       this.room = null;
     }
     if (!ride) return;
-    $('#drive').classList.toggle('compact', !expanded);
+    const compact = !expanded;
+    if (compact !== this.lastCompact) {
+      this.lastCompact = compact;
+      this.driveEl.classList.toggle('compact', compact);
+    }
     const write = (el: HTMLElement, value: string) => {
       if (el.textContent !== value) el.textContent = value;
     };
-    write($('#roadSpeed'), mph(ride.speed));
-    write($('#range'), seat ? 'Passenger' : ride.speed < -0.18 ? 'Reverse' : gear ? 'Gear ' + gear : 'Auto');
-    write($('#cameraMode'), chase ? 'Cabin' : 'Chase');
+    write(this.roadSpeedEl, mph(ride.speed));
+    write(this.rangeEl, seat ? 'Passenger' : ride.speed < -0.18 ? 'Reverse' : gear ? 'Gear ' + gear : 'Auto');
+    write(this.cameraModeEl, chase ? 'Cabin' : 'Chase');
     if (this.touch) {
-      write($('#padView'), chase ? 'Cabin' : 'Chase');
-      $('#padLamp').setAttribute('aria-pressed', String(!!lamps));
+      write(this.padViewEl, chase ? 'Cabin' : 'Chase');
+      const on = !!lamps;
+      if (on !== this.lastLamps) {
+        this.lastLamps = on;
+        this.padLampEl.setAttribute('aria-pressed', String(on));
+      }
     }
   }
   padRoom(): PadRoom | undefined {
@@ -324,7 +361,10 @@ export class Hud {
     this.wantRing = aim ? (aim.close ? 1 : 0.55) : 0;
     const share = aim?.share ?? 0;
     this.line.set(share > 0);
-    if (share > 0) this.bar.style.strokeDashoffset = (100 - share * 100).toFixed(2);
+    if (share > 0) {
+      const dash = (100 - share * 100).toFixed(2);
+      if (dash !== this.lastDash) this.bar.style.strokeDashoffset = this.lastDash = dash;
+    }
     const count = share > 0 && aim!.quiet ? Math.floor(share * 100) + '%' : '';
     if (this.percent.textContent !== count) this.percent.textContent = count;
   }
@@ -338,11 +378,14 @@ export class Hud {
     this.pod.set(show);
     this.podPin = show ? { x: x!, y: y! } : null;
     if (!show) return;
-    const s = $('#pod').style;
-    s.left = `clamp(100px, ${(x! * 100).toFixed(2)}%, calc(100% - 100px))`;
-    s.top = (y! * 100).toFixed(2) + '%';
+    const s = this.pod.el.style;
+    const left = `clamp(100px, ${(x! * 100).toFixed(2)}%, calc(100% - 100px))`;
+    if (left !== this.lastMarkerLeft) s.left = this.lastMarkerLeft = left;
+    const top = (y! * 100).toFixed(2) + '%';
+    if (top !== this.lastMarkerTop) s.top = this.lastMarkerTop = top;
     if (this.podText.textContent !== text) this.podText.textContent = text!;
-    this.podArrow.style.transform = `rotate(${angle!.toFixed(3)}rad)`;
+    const arrow = `rotate(${angle!.toFixed(3)}rad)`;
+    if (arrow !== this.lastMarkerArrow) this.podArrow.style.transform = this.lastMarkerArrow = arrow;
   }
   card(kind: Pick<Kind, 'name' | 'mood'>, page: HTMLElement, facts: string): void {
     const f = $('#found');
@@ -428,9 +471,12 @@ export class Hud {
       }
       t.seen = false;
       const s = t.el.style;
-      s.opacity = (t.a < 0.01 ? 0 : t.a.toFixed(2)) as string;
-      if (t.x !== undefined)
-        s.transform = `translate(${(t.x * innerWidth).toFixed(1)}px, ${(t.y! * innerHeight).toFixed(1)}px) translate(-50%, -100%)`;
+      const opacity = t.a < 0.01 ? '0' : t.a.toFixed(2);
+      if (opacity !== t.opacity) s.opacity = t.opacity = opacity;
+      if (t.x !== undefined) {
+        const transform = `translate(${(t.x * innerWidth).toFixed(1)}px, ${(t.y! * innerHeight).toFixed(1)}px) translate(-50%, -100%)`;
+        if (transform !== t.transform) s.transform = t.transform = transform;
+      }
     }
   }
   forget(): void {
@@ -449,14 +495,19 @@ export class Hud {
     this.vRing += (260 * ((this.wantRing ?? 0) - this.ring) - 26 * this.vRing) * dt;
     this.ring += this.vRing * dt;
     const r = 5 + this.ring * 25;
-    this.dot.style.width = this.dot.style.height = r.toFixed(1) + 'px';
-    this.dot.style.backgroundColor = `rgba(255, 246, 232, ${(0.85 * clamp(1 - this.ring * 1.6, 0, 1)).toFixed(3)})`;
-    this.dot.style.borderColor = `rgba(255, 246, 232, ${clamp(this.ring * 1.2, 0, 0.96).toFixed(3)})`;
+    const dotSize = r.toFixed(1) + 'px';
+    if (dotSize !== this.lastDotSize) this.dot.style.width = this.dot.style.height = this.lastDotSize = dotSize;
+    const dotBg = `rgba(255, 246, 232, ${(0.85 * clamp(1 - this.ring * 1.6, 0, 1)).toFixed(3)})`;
+    if (dotBg !== this.lastDotBg) this.dot.style.backgroundColor = this.lastDotBg = dotBg;
+    const dotBorder = `rgba(255, 246, 232, ${clamp(this.ring * 1.2, 0, 0.96).toFixed(3)})`;
+    if (dotBorder !== this.lastDotBorder) this.dot.style.borderColor = this.lastDotBorder = dotBorder;
     for (const s of this.shows) s.update(dt);
     for (const w of this.words) w.update(dt);
   }
   shade(faint: number, black: number): void {
-    this.dark.style.opacity = clamp(faint, 0, 1).toFixed(3);
-    this.black.style.opacity = clamp(black, 0, 1).toFixed(3);
+    const dark = clamp(faint, 0, 1).toFixed(3);
+    if (dark !== this.lastDark) this.dark.style.opacity = this.lastDark = dark;
+    const dim = clamp(black, 0, 1).toFixed(3);
+    if (dim !== this.lastBlack) this.black.style.opacity = this.lastBlack = dim;
   }
 }
